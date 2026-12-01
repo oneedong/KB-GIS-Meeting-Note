@@ -146,7 +146,7 @@ def generic_table(s, hr, r0, r1, c0, c1, title=None, tid=None, total_words=("합
             # 머리글이 빈 열은 데이터가 있을 때만(병합 머리글의 나머지 칸)
             if not any(s.v(r, c) is not None for r in range(r0, r1 + 1)): continue
             h = ""
-        keys.append(c); cols.append(col(CL(c), h.replace("\n", " "), "text"))
+        keys.append(c); cols.append(col(CL(c), h.replace("\n", " ").strip(), "text"))
     rows, foot = [], []
     for r in s.rows(r0, r1):
         vals = {}
@@ -342,14 +342,14 @@ def v_demo(s, ctx):
             if (s.t(rr, c) or "").startswith(("*", "※")): break
             if s.v(rr, c) is not None: last = rr
             rr += 1
-        tot_c = next((cc for cc in range(c, c + 20) if (s.t(hdr, cc) or "").strip() == "총합"), None)
+        tot_c = next((cc for cc in range(c, c + 20) if (s.t(hdr, cc) or "").strip() in ("총합", "종합")), None)   # 2026-11 표부터 '종합'
         c1 = tot_c or c
         if not tot_c:
             for cc in range(c, c + 14):
                 if s.t(hdr, cc): c1 = cc
         title = s.t(r, c).split("  ")[0].strip()
         b = generic_table(s, hdr, hdr + 1, last, c, c1, title=title, tid="hf", sub="억원",
-                          total_words=("총합", "PBS+헤지"))
+                          total_words=("총합", "종합", "PBS+헤지", "비용", "비용차감후"))
         b["compact"] = True
         b["foot"] = [x for x in b.get("foot", [])]
         notes = [s.t(x, c) for x in range(last + 1, last + 5) if (s.t(x, c) or "").strip().startswith(("*", "※"))]

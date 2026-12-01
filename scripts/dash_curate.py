@@ -232,7 +232,7 @@ def _seed_by_approval(d):
 # 수수료·약정·수익·NAV 같은 금액 칸의 표시 형식을 2자리로 바꾼다. 건수·비율·원(₩) 단위 금액(소수 없음)은 그대로.
 #   usd → usd2, usdk → usdk2, amt → amt2, eok1 → eok, 금액인 n0·n1·n2 → m2 (app dash.js 의 fmt 형식, 금액이 0 이면 '-')
 F2 = {"usd": "usd2", "usdk": "usdk2", "amt": "amt2", "eok1": "eok"}
-MONEY_LABEL = re.compile(r"약정|수수료|Fee|금액|Cash|발생|판매|투자금액|NAV|분배|인출|수익|USD|EUR|억|조원|mil|^Q\d$|^\d{1,2}월$|총합")
+MONEY_LABEL = re.compile(r"약정|수수료|Fee|금액|Cash|발생|판매|투자금액|NAV|분배|인출|수익|USD|EUR|억|조원|mil|^Q\d$|^\d{1,2}월$|총합|^종합$")
 NOT_MONEY = re.compile(r"KRW|원\)|부외부채|건수|횟수|개수|^No$|순위|비중|율$")
 MONEY_UNIT = re.compile(r"^(USD M|USD천|USD|EUR M|억원|조원)$")
 
