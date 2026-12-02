@@ -454,7 +454,7 @@ body.gs-on{overflow:hidden}
 .mbody>.mcol,.mbody>.mside,.obody>.ocol,.obody>.oside{display:contents}
 .mbody>.mcol>.seg{order:1}.mbody>.mside>.next{order:2}.mbody>.mside>.attendees{order:3}.mbody>.mcol>.memo,.mbody>.mcol>.raw{order:4}
 .mbody>.mcol>.cutline{order:5}.mbody>.mcol>.trunc{order:6}.mbody>.mside>.warnbox{order:7}.mbody>.mside>.meta{order:8}.mbody>.pn{order:9}
-.obody .o-st{order:1}.obody .o-kv{order:2}.obody .o-own{order:3}.obody .o-sig{order:4}.obody .o-tap{order:4}.obody #oDash{order:5}.obody .o-ppl{order:6}.obody .o-tl{order:7}.obody>.o-bs{order:8}
+.obody .o-st{order:1}.obody .o-kv{order:2}.obody .o-own{order:3}.obody .o-rg{order:3}.obody .o-sig{order:4}.obody .o-tap{order:4}.obody #oDash{order:5}.obody .o-ppl{order:6}.obody .o-tl{order:7}.obody>.o-bs{order:8}
 @container dmain (min-width:1000px){
   .mbody{grid-template-columns:minmax(0,1fr) clamp(300px,30%,420px);column-gap:30px;align-items:start}
   .mbody>.mcol,.mbody>.mside{display:grid;gap:20px;align-content:start;min-width:0}
@@ -589,3 +589,27 @@ body.gs-on .band{z-index:31}
 .taprow .tpt.t4{background:var(--s-no-bg);color:var(--s-no)}
 .taprow .st{font-weight:600}
 .taprow .ac{flex-basis:100%;color:var(--muted);font-size:12.5px}
+/* 조직·인사 변동(2026-12-02) — 날짜·종류 | 내용(이전 → 이후)·출처. 종류 색: 조직개편 파랑, 선임·승진 초록, 이동·퇴임 주황, 내정·거론(보도) 노랑 점선 */
+.rg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rg-i{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:9px 11px;border:1px solid var(--line);border-left:4px solid var(--s-done);border-radius:9px;background:var(--panel)}
+.rg-i.k-up{border-left-color:var(--s-go)} .rg-i.k-mv{border-left-color:var(--s-hold)} .rg-i.k-rep,.rg-i.rep{border-left-color:var(--kb-yellow);border-style:dashed;border-left-style:solid}
+.rg-m{display:flex;flex-direction:column;gap:3px}
+.rg-d{font:600 12px/1.3 var(--f-mono,ui-monospace,monospace);color:var(--muted)}
+.rg-k{align-self:flex-start;font:700 11px/1.7 var(--f-body);padding:0 7px;border-radius:4px;background:var(--s-done-bg);color:var(--s-done)}
+.k-up .rg-k{background:var(--s-go-bg);color:var(--s-go)} .k-mv .rg-k{background:var(--s-hold-bg);color:var(--s-hold)} .k-rep .rg-k,.rep .rg-k{background:var(--s-watch-bg);color:var(--s-watch)}
+.rg-b{min-width:0;font-size:13px;line-height:1.5}
+.rg-b>b{display:block;font-weight:700}
+.rg-ft{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;margin-top:4px}
+.rg-ft .f{padding:1px 7px;border-radius:5px;background:var(--soft);color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
+.rg-ft .to{padding:1px 7px;border-radius:5px;background:var(--sel);font-weight:600}
+.rg-ft .ar{color:var(--muted);font-weight:700}
+.rg-n{margin-top:3px;color:var(--muted);font-size:12.5px}
+.rg-s{margin-top:4px;font-size:12px;color:var(--muted)}
+.rg-s a{color:inherit;text-decoration:underline;text-decoration-color:var(--kb-yellow);text-underline-offset:2px}
+.rg-more{margin:6px 0 0}
+.rgflag{display:inline-block;margin-left:6px;font:700 10.5px/1.6 var(--f-body);padding:0 6px;border-radius:4px;background:var(--s-done-bg);color:var(--s-done);vertical-align:1px}
+.oc-rg{display:inline-block;margin-left:5px;font:700 10.5px/1.55 var(--f-body);padding:0 5px;border-radius:4px;background:var(--s-done-bg);color:var(--s-done);vertical-align:1px;white-space:nowrap}
+.oc-rg.k-up{background:var(--s-go-bg);color:var(--s-go)} .oc-rg.k-mv{background:var(--s-hold-bg);color:var(--s-hold)} .oc-rg.k-rep{background:var(--s-watch-bg);color:var(--s-watch)}
+.oc-rgsec{margin-bottom:14px}
+.oc-rgsec h3 small{font-weight:500;margin-left:6px}
+@media (max-width:760px){.rg-i{grid-template-columns:1fr;gap:4px}.rg-m{flex-direction:row;align-items:center;gap:8px}}

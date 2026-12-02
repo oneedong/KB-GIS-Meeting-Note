@@ -269,7 +269,7 @@ function renderOList(){const f=oFiltered(),L=$("#oList");$("#oCnt").textContent=
   if(!f.length){L.innerHTML=`<div class="empty">${oStarOnly&&!ns?"★ 표시한 기관이 없습니다. 기관 상세에서 ‘☆ 관심’을 누르세요(이 기기에만 저장).":"조건에 맞는 기관이 없습니다."}</div>`;return}
   L.innerHTML=f.map(({o,last,n})=>{const sg=Object.entries(o.signals||{}).filter(([k,v])=>v.s==="진행"||v.s==="관심");
     return `<button type="button" class="item noDate${o.id===oSel?" on":""}" data-id="${esc(o.id)}"><div style="min-width:0">
-      <div class="ttl">${STAR.o.has(o.id)?`<span class="smark" title="관심">★</span>`:""}${esc(o.name)}</div><div class="sub2">${esc(o.type)}${o.own&&o.own.group&&!OWN_PUB.test(o.own.group)?` · ${esc(o.own.group)}${(o.own.pending||[]).some(p=>p.grp)?" → "+esc(o.own.pending.find(p=>p.grp).grp):""}`:""} · 미팅 ${n}건${last?` · 최근 ${esc(last.slice(5).replace("-","/"))}`:""}</div>
+      <div class="ttl">${STAR.o.has(o.id)?`<span class="smark" title="관심">★</span>`:""}${esc(o.name)}${rgRecent(o).length?`<span class="rgflag" title="${esc(rgRecent(o)[0].t)}">조직·인사 ${esc(rgDay(rgRecent(o)[0].d).slice(5))}</span>`:""}</div><div class="sub2">${esc(o.type)}${o.own&&o.own.group&&!OWN_PUB.test(o.own.group)?` · ${esc(o.own.group)}${(o.own.pending||[]).some(p=>p.grp)?" → "+esc(o.own.pending.find(p=>p.grp).grp):""}`:""} · 미팅 ${n}건${last?` · 최근 ${esc(last.slice(5).replace("-","/"))}`:""}</div>
       <div class="chips">${sg.slice(0,4).map(([k,v])=>`<span class="sg s-${esc(v.s)}" style="font-size:10.5px;padding:0 6px">${esc(SHORT[k]||k)}</span>`).join("")}</div></div></button>`}).join("")}
 function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm();
   const o=O.find(x=>x.id===oSel);if(!o){const f=!isMob()&&$("#oList .item");if(f&&f.dataset.id!==oSel){oSel=f.dataset.id;renderOList();return renderOMain()}
@@ -287,6 +287,7 @@ function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm(
       return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">✂ 잘림</span>`:""}<span class="s">${esc(first)}</span>${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
   </div><aside class="oside">
     ${o.own?`<div class="sec o-own">${ownHtml(o)}</div>`:""}
+    ${rgList(o).length?`<div class="sec o-rg"><h3>조직·인사 변동</h3>${reorgHtml(o,3)}</div>`:""}
     <div id="oDash" class="sec dzorg" hidden></div>
     ${ps.length?`<div class="sec o-ppl"><h3>인물</h3><div class="pgrid">${ps.sort((a,b)=>(b.lastSeen||"").localeCompare(a.lastSeen||"")).slice(0,18).map(p=>`<button type="button" class="pcard" data-pid="${esc(p.id)}"><b>${esc(p.name)}</b> ${esc(p.title||"")}<div class="sub2">${esc([p.dept,p.team].filter(Boolean).join(" · ")||p.note||"")}</div></button>`).join("")}</div>${ps.length>18?`<p class="basis">외 ${ps.length-18}명은 인물·조직도 탭에서 볼 수 있습니다.</p>`:""}</div>`:""}
   </aside>
@@ -369,17 +370,19 @@ function renderPList(){pOrg=$("#pOrg").value;const f=pFiltered(),L=$("#pList");$
     <div class="sub2">${hl(esc([p.dept,p.team].filter(Boolean).join(" · ")||p.note||""),q)}</div></div></button>`}).join("")+(f.length>400?`<div class="empty">상위 400명만 표시 — 검색으로 좁혀 보세요.</div>`:"")}
 // 조직도(사용자 요청 2026-11-23: 앱과 어울리게) — 맨 위 기관, 그 아래 부서 카드(부서장·팀 수·인원), 카드 안 팀별 인물(팀장 먼저·내선 순).
 // 동그라미 = 이름 첫 글자(노랑 = 팀장·부서장), 작은 점 = 연락처(휴대폰·이메일) 있음. 휴대폰은 왼쪽 세로줄로 이어진 목록.
-function chartHtml(org){const ps=P.filter(p=>p.org===org);if(!ps.length)return"";const depts={};
+function chartHtml(org){const ps=P.filter(p=>p.org===org),og=orgOf(org),rg=rgRecent(og,120),rgW={},rgU={};rg.forEach(e=>{if(e.who&&!rgW[e.who])rgW[e.who]=e;if(e.unit&&RG_K[e.k]==="org"&&!rgU[e.unit])rgU[e.unit]=e});   /* 부서 표시는 조직 변동만(사람 인사는 이름 옆) */
+  const rgTag=e=>e?`<span class="oc-rg k-${RG_K[e.k]||"org"}" title="${esc(e.t)}">${esc(rgDay(e.d).slice(5))} ${esc(e.k)}</span>`:"";
+  if(!ps.length)return"";const depts={};
   ps.forEach(p=>{const d=p.dept||"부서 미상",t=p.team||"";(depts[d]=depts[d]||{head:[],teams:{}});if(p.role==="부서장"&&!t)depts[d].head.push(p);else (depts[d].teams[t||"—"]=depts[d].teams[t||"—"]||[]).push(p)});
   const ttl=p=>p.title&&p.title!=="팀장"?p.title:(p.role==="팀장"?"팀장":"");
   const av=(p,lead)=>`<span class="oc-av${lead?" lead":""}" aria-hidden="true">${esc(String(p.name||"?").slice(0,1))}</span>`;
-  const mem=p=>`<button type="button" class="oc-m${p.role==="팀장"?" lead":""}" data-pid="${esc(p.id)}">${av(p,p.role==="팀장")}<span class="oc-nm"><b>${esc(p.name)}</b>${ttl(p)?` <small>${esc(ttl(p))}</small>`:""}</span>${p.mobile||p.email?`<i class="oc-has" title="연락처 있음"></i>`:""}${p.ext?`<span class="oc-ext">${esc(p.ext)}</span>`:""}</button>`;
+  const mem=p=>`<button type="button" class="oc-m${p.role==="팀장"?" lead":""}" data-pid="${esc(p.id)}">${av(p,p.role==="팀장")}<span class="oc-nm"><b>${esc(p.name)}</b>${ttl(p)?` <small>${esc(ttl(p))}</small>`:""}${rgTag(rgW[p.name])}</span>${p.mobile||p.email?`<i class="oc-has" title="연락처 있음"></i>`:""}${p.ext?`<span class="oc-ext">${esc(p.ext)}</span>`:""}</button>`;
   const D=Object.entries(depts).sort((a,b)=>(a[0]==="부서 미상")-(b[0]==="부서 미상")||a[0].localeCompare(b[0],"ko"));
   const nT=D.reduce((a,[,v])=>a+Object.keys(v.teams).filter(t=>t!=="—").length,0);
   return `<div class="oc"><div class="oc-root"><span class="oc-mark" aria-hidden="true">${esc(String(org).slice(0,1))}</span><div><b>${esc(org)}</b><span>부서 ${D.length} · 팀 ${nT} · ${ps.length}명</span></div></div>
     <div class="oc-depts">${D.map(([d,v])=>{const T=Object.entries(v.teams).sort((a,b)=>(a[0]==="—")-(b[0]==="—")||a[0].localeCompare(b[0],"ko")),n=v.head.length+T.reduce((a,[,m])=>a+m.length,0);
-      return `<section class="oc-d${d==="부서 미상"?" un":""}"><header class="oc-dh"><div class="oc-dt"><b>${esc(d)}</b><span>${T.filter(([t])=>t!=="—").length?`팀 ${T.filter(([t])=>t!=="—").length} · `:""}${n}명</span></div>
-        ${v.head.map(h=>`<button type="button" class="oc-head" data-pid="${esc(h.id)}">${av(h,1)}<span><small>부서장</small> <b>${esc(h.name)}</b>${h.ext?` <span class="oc-ext">☎ ${esc(h.ext)}</span>`:""}</span></button>`).join("")}</header>
+      return `<section class="oc-d${d==="부서 미상"?" un":""}"><header class="oc-dh"><div class="oc-dt"><b>${esc(d)}</b>${rgTag(rgU[d])}<span>${T.filter(([t])=>t!=="—").length?`팀 ${T.filter(([t])=>t!=="—").length} · `:""}${n}명</span></div>
+        ${v.head.map(h=>`<button type="button" class="oc-head" data-pid="${esc(h.id)}">${av(h,1)}<span><small>부서장</small> <b>${esc(h.name)}</b>${rgTag(rgW[h.name])}${h.ext?` <span class="oc-ext">☎ ${esc(h.ext)}</span>`:""}</span></button>`).join("")}</header>
         <div class="oc-teams">${T.map(([t,ms])=>`<div class="oc-t"><h4>${esc(t==="—"?"팀 미상":t)}<span>${ms.length}</span></h4>${ms.sort((a,b)=>(a.role==="팀장"?-1:0)-(b.role==="팀장"?-1:0)||(a.ext||"").localeCompare(b.ext||"")).map(mem).join("")}</div>`).join("")}</div></section>`}).join("")}</div></div>`}
 function renderPMain(){const W=$("#pMain");if(pMode!=="view")return renderPForm();const p=P.find(x=>x.id===pSel),org=$("#pOrg").value;let h="";
   if(p){const o=orgOf(p.org),ms=M.filter(m=>(m.attendees||"").includes(p.name)&&(m.org===p.org||(o&&meetingsOf(o).includes(m)))).sort((a,b)=>b.date.localeCompare(a.date));
@@ -389,7 +392,7 @@ function renderPMain(){const W=$("#pMain");if(pMode!=="view")return renderPForm(
       ${p.note?`<div class="sec"><h3>메모</h3><p>${esc(p.note)}</p></div>`:""}
       ${ms.length?`<div class="sec"><h3>참석한 미팅</h3><div class="timeline">${ms.map(m=>`<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span>${esc(m.org)} ${esc(m.dept||"")}</span></button>`).join("")}</div></div>`:""}</div>`}
   const chartOrg=org||(p&&p.org);
-  if(chartOrg){const c=chartHtml(chartOrg);if(c)h+=(p?"":BACK)+`<div class="body" style="${p?"border-top:1px solid var(--line)":""}"><div class="sec"><h3>${esc(chartOrg)} 조직도</h3>${c}</div><p class="basis">노란 동그라미 = 팀장·부서장 · 작은 점 = 연락처(휴대폰·이메일) 있음 · 숫자 = 내선. 이름을 누르면 상세.</p></div>`}
+  if(chartOrg){const c=chartHtml(chartOrg),rgo=orgOf(chartOrg),rgh=rgList(rgo).length?`<div class="sec oc-rgsec"><h3>${esc(chartOrg)} 조직·인사 변동 <small class="ro">기사로 확인 · 최근 것 먼저</small></h3>${reorgHtml(rgo)}</div>`:"";if(c||rgh)h+=(p?"":BACK)+`<div class="body" style="${p?"border-top:1px solid var(--line)":""}">${rgh}${c?`<div class="sec"><h3>${esc(chartOrg)} 조직도</h3>${c}</div>`:""}<p class="basis">노란 동그라미 = 팀장·부서장 · 작은 점 = 연락처(휴대폰·이메일) 있음 · 숫자 = 내선. 이름을 누르면 상세.</p></div>`}
   if(!h&&!isMob()){const f=$("#pList .item");if(f&&f.dataset.id!==pSel){pSel=f.dataset.id;renderPList();return renderPMain()}}
   W.innerHTML=h||`<div class="empty">기관을 고르면 조직도가, 인물을 고르면 상세가 보입니다.</div>`;
   W.querySelectorAll("[data-pid]").forEach(b=>b.onclick=()=>{pSel=b.dataset.pid;pMode="view";renderPList();renderPMain()});
@@ -467,6 +470,16 @@ function ownSibs(o,grp){return grp&&!OWN_PUB.test(grp)?O.filter(x=>x!==o&&x.own&
 const TAP_TIER={1:"우선 태핑",2:"2027 계획 확인",3:"재개 대기·조건부",4:"제외"};
 function tapOrgHtml(o){const L=typeof Tap!=="undefined"?Tap.of(o.id):[];if(!L.length)return"";const T=Tap.data();
   return `<div class="sec o-tap"><h3>${esc(T.year)} 태핑 플랜</h3><div class="taprows">${L.map(({c,i})=>`<button type="button" class="taprow" data-tapc="${esc(c.key)}"><b>${esc(c.name)}</b><span class="tpt t${i.tier}">${esc(TAP_TIER[i.tier]||"")}</span><span class="st">${esc(i.strat)}</span>${i.act?`<span class="ac">${esc(i.act)}</span>`:""}</button>`).join("")}</div></div>`}
+/* 조직·인사 변동(2026-12-02, 사용자 요청: LP 조직개편·인사 기사를 조직도에 반영해 시각화) — 데이터는 암호화된 DB orgs[].reorg
+   [{d, k(조직개편·신설·통합·폐지·명칭 변경·선임·승진·이동·퇴임·내정·거론), t, who?, from?, to?, unit?, note?, st?('보도'), src[{t,url,date}]}] */
+const RG_K={"조직개편":"org","신설":"org","통합":"org","폐지":"org","명칭 변경":"org","선임":"up","승진":"up","이동":"mv","퇴임":"mv","내정":"rep","거론":"rep"};
+const rgList=o=>(o&&Array.isArray(o.reorg)?o.reorg:[]).slice().sort((a,b)=>(b.d||"").localeCompare(a.d||""));
+const rgRecent=(o,days=60)=>{const t=Date.now()-days*864e5;return rgList(o).filter(e=>new Date(e.d+"T00:00:00+09:00").getTime()>=t)};
+const rgDay=d=>String(d||"").replace(/^(\d{4})-(\d{2})-(\d{2})$/,(x,y,m,dd)=>`${y}.${m}.${dd}`);
+function reorgHtml(o,lim){const L=rgList(o);if(!L.length)return"";const show=lim?L.slice(0,lim):L;
+  return `<ol class="rg">${show.map(e=>`<li class="rg-i k-${RG_K[e.k]||"org"}${e.st==="보도"?" rep":""}"><div class="rg-m"><span class="rg-d">${esc(rgDay(e.d))}</span><span class="rg-k">${esc(e.k)}${e.st==="보도"?" · 보도":""}</span></div>
+    <div class="rg-b"><b>${esc(e.t)}</b>${e.from||e.to?`<div class="rg-ft">${e.from?`<span class="f">${esc(e.from)}</span>`:""}${e.from&&e.to?`<span class="ar" aria-label="에서">→</span>`:""}${e.to?`<span class="to">${esc(e.to)}</span>`:""}</div>`:""}${e.note?`<div class="rg-n">${esc(e.note)}</div>`:""}
+    <div class="rg-s">${(e.src||[]).map(x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.date?" "+esc(rgDay(x.date)):""}</a>`:`<span>${esc(x.t)}${x.date?" "+esc(rgDay(x.date)):""}</span>`).join(" · ")}</div></div></li>`).join("")}</ol>${lim&&L.length>lim?`<p class="ro rg-more">외 ${L.length-lim}건은 인물·조직도 탭의 조직도에서</p>`:""}`}
 function ownHtml(o){const w=o.own;if(!w)return"";
   const pend=(w.pending||[]).filter(p=>p&&p.n),hold=(w.holders||[]).filter(h=>h&&h.n);
   const node=(n,cls,tag)=>`<div class="own-n${cls}">${tag?`<span class="own-tag">${esc(tag)}</span>`:""}<b>${esc(n.n)}</b>${n.p?`<span class="own-p">${esc(n.p)}</span>`:""}${n.note?`<small>${esc(n.note)}</small>`:""}</div>`;

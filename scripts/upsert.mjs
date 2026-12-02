@@ -67,8 +67,21 @@ for (const p of patch.orgs || []) {
     o = { id: p.id || 'o-' + createHash('sha1').update(p.name).digest('hex').slice(0, 8), name: p.name, type: p.type, aliases: [], summary: '', prefs: '', ticket: '', process: '', hr: '', signals: {}, basis: '', createdAt: now };
     db.orgs.push(o); log.push(`기관 추가 ${o.name}`);
   } else log.push(`기관 수정 ${o.name}`);
-  const { signals, aliases, id, ...rest } = p;
+  const { signals, aliases, id, reorg, ...rest } = p;
   Object.assign(o, rest);
+  // 조직·인사 변동(기사로 확인한 조직개편·인사, 2026-12-02 사용자 요청): 같은 날짜·내용이면 바꾸고 아니면 더한다(최근 것 먼저)
+  if (reorg) {
+    const RK = ['조직개편', '신설', '통합', '폐지', '명칭 변경', '선임', '승진', '이동', '퇴임', '내정', '거론'];
+    const cur = Array.isArray(o.reorg) ? o.reorg.slice() : [];
+    for (const e of reorg) {
+      const bad = !isDate(e.d) ? 'd(YYYY-MM-DD)' : !RK.includes(e.k) ? `k "${e.k}"` : !e.t ? 't' : !(Array.isArray(e.src) && e.src.length && e.src.every((x) => x.t && (x.url || x.date))) ? 'src[{t,url,date}]' : '';
+      if (bad) { errors.push(`기관 ${o.name}: 조직·인사 변동 ${bad} 확인 — ${JSON.stringify(e).slice(0, 80)}`); continue; }
+      if (['내정', '거론'].includes(e.k) && !e.st) e.st = '보도';
+      const i = cur.findIndex((x) => x.d === e.d && x.t === e.t);
+      if (i >= 0) cur[i] = e; else cur.push(e);
+    }
+    o.reorg = cur.sort((a, b) => b.d.localeCompare(a.d));
+  }
   if (aliases) o.aliases = [...new Set([...(o.aliases || []), ...aliases])];
   if (signals) { o.signals = { ...(o.signals || {}) }; for (const [k, v] of Object.entries(signals)) { if (v === null) delete o.signals[k]; else o.signals[k] = v; } }
   o.updatedAt = now;

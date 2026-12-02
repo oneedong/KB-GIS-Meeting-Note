@@ -519,6 +519,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('기관 상세에 대시보드 약정·수수료(약칭·괄호 표기로 맞춤, 다른 기관 제외)', (await page.locator('#oDash .dzr').count()) === 3 && od.includes('2건') && od.includes('USD 31.00M')
     && od.includes('Test Fund III') && od.includes('수수료 2025 USD 11,000.00') && !od.includes('5.00M'));
   ok('약정 금액에 억원 함께', /≈ [\d,.]+억/.test(await page.textContent('#oDash .dzk')));
+  ok('기관 상세에 조직·인사 변동(최근 것 먼저·이전 → 이후·보도 표시)', (await page.locator('#oMain .o-rg .rg-i').count()) === 2 && (await page.textContent('#oMain .o-rg .rg-i >> nth=0')).includes('가상 해외투자부')
+    && (await page.locator('#oMain .o-rg .rg-i.rep').count()) === 1 && (await page.locator('#oMain .o-rg .rg-ft .ar').count()) === 1);
   ok('기관 상세에 지분·그룹 관계(주무부처·인수 예정·이 기관)', (await page.textContent('#oMain .o-own .own-me')).includes('샘플공제회') && (await page.textContent('#oMain .own-n.reg')).includes('가상부')
     && (await page.locator('#oMain .own-n.pend', { hasText: '51%' }).count()) === 1 && (await page.textContent('#oMain .own-ev')).includes('가상 계약 체결'));
   await page.locator('#oMain .actions [data-sk]').click();
