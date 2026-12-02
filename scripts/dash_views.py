@@ -332,7 +332,7 @@ def v_demo(s, ctx):
             tops.append({"t": "bars", "id": f"top{c}", "title": f"{name} ({basis.strip()})" if u2 else name, "sub": (u2 or unit).strip(), "items": items, "f": f, "rank": True})
     if tops: blocks.append({"t": "row", "blocks": tops})
 
-    p = panel("Hedge Fund 시딩손익")
+    p = panel("헤지펀드 등 시딩손익 요약") or panel("Hedge Fund 시딩손익")   # 2026-12-02 엑셀 제목 변경(사용자 요청), 예전 제목도 받음
     if p:
         r, c = p
         hdr = r + 1
