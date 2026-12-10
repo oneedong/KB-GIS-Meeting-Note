@@ -309,23 +309,46 @@ def _cm_by_fund(cm):
     for c in cm["cols"]:
         if c["k"] == "am": c["sumc"] = 1                                   # 총약정금액은 통화별로 더한다
 
+def _rate_parts(c, ry):
+    """약정내역(2022~) 한 행의 수수료율 재료: 연도별 엑셀 수수료율 r{YYYY} 과 그 해 USD 환산 u{YYYY} → (Σ율×환산, Σ환산, 마지막 율)."""
+    num = den = 0.0; last = None
+    for y in ry:
+        r = c.get(f"r{y}")
+        if not isinstance(r, (int, float)) or not r: continue
+        u = c.get(f"u{y}"); last = r
+        if isinstance(u, (int, float)) and u > 0: num += r * u; den += u
+    return num, den, last
+
+def _rate(parts):
+    """수수료율(사용자 요청 2026-12-10: '전체'에도 수수료율 열) = 엑셀 수수료율을 USD 환산 약정으로 가중평균 — 한 해뿐이면 엑셀 값 그대로."""
+    num = sum(p[0] for p in parts); den = sum(p[1] for p in parts)
+    if den: return round(num / den, 8)
+    last = [p[2] for p in parts if p[2]]
+    return last[-1] if last else None
+
 def _org_fees(d):
     cm = _table(d, "cm")
     if not cm: return
     _cm_by_fund(cm)
     cmrows = [r for sec in cm["secs"] for r in sec["rows"]]
     fy = [c["k"] for c in cm["cols"] if re.match(r"^f\d{4}$", c["k"])]
+    ry = sorted(c["k"][1:] for c in cm["cols"] if re.match(r"^r\d{4}$", c["k"]))
     fee = lambda c: sum(v for v in (c.get(k) for k in fy) if isinstance(v, (int, float)))
     for c in cm["cols"]:
         if c["k"] == "am": c.pop("d", None)                               # 총약정금액(통화 함께)은 늘 보인다
     for r in cmrows:
         r["c"]["ft"] = fee(r["c"])                                        # 없으면 0 → 앱에 '-'(빈칸 대신)
+        rt = _rate([_rate_parts(r["c"], ry)]); r["c"].pop("rt", None)
+        if rt: r["c"]["rt"] = rt
     _add_col(cm, {"k": "ft", "l": FEE_L, "f": "usd", "sum": 1}, "am")
-    if cm.get("pick") and isinstance(cm["pick"].get("cols"), dict): cm["pick"]["cols"]["전체"] = ["ft"]
+    _add_col(cm, {"k": "rt", "l": "수수료율", "f": "pct2"}, "ft")
+    if cm.get("pick") and isinstance(cm["pick"].get("cols"), dict): cm["pick"]["cols"]["전체"] = ["ft", "rt"]
+    cd = cm.get("card")   # 휴대폰 카드: '@r' = 지금 고른 보기의 수수료율(전체 → rt, 연도 → r{YYYY})
+    if cd: cd["meta"] = [k for k in (cd.get("meta") or []) if k != "rt"] + ([] if "@r" in (cd.get("meta") or []) else ["@r"])
     for f in cm.get("foot") or []:
         f["c"].pop("ft", None); t = fee(f["c"])
         if t: f["c"]["ft"] = t
-    cm["sub"] = "펀드별 묶음·합계 · 전체 = 총약정금액·수수료 합계(2022~) · 연도를 고르면 그 해 USD 환산·수수료·수수료율"
+    cm["sub"] = "펀드별 묶음·합계 · 전체 = 총약정금액·수수료 합계(2022~)·수수료율(여러 해면 약정 가중평균) · 연도를 고르면 그 해 USD 환산·수수료·수수료율"
     rows = [(r["c"], _keys(r["c"].get("lp")), fee(r["c"])) for r in cmrows]
     rows2 = [(x, _keys_lp(x.get("lp")), f) for x, _, f in rows]   # 바로 안 맞을 때만 쓰는 넓힌 표기
 
@@ -344,7 +367,7 @@ def _org_fees(d):
             st = 0
             att = {id(r): [] for r in sec["rows"]}
             for r in sec["rows"]:
-                r["c"]["fe"] = 0; r["c"].pop("fs", None); r.pop("lk", None)
+                r["c"]["fe"] = 0; r["c"].pop("fs", None); r["c"].pop("rt", None); r.pop("lk", None)
             for t, pairs, us in (("cm", (rows, rows2), used), ("hi", (H1, H2), hused)):
                 for R in pairs:
                     for r in sec["rows"]:
@@ -356,6 +379,8 @@ def _org_fees(d):
                 c, a = r["c"], att[id(r)]
                 v = sum(f for t, x, f in a if t == "cm" and f)
                 if v: c["fe"] = v; st += v
+                rt = _rate([_rate_parts(x, ry) for t, x, f in a if t == "cm"])   # 붙은 약정내역(2022~) 행의 수수료율
+                if rt: c["rt"] = rt
                 fs = list(dict.fromkeys(str(x.get("st")) for t, x, f in a if t == "cm" and x.get("st")))
                 if fs: c["fs"] = " · ".join(fs)
                 if a: r["lk"] = [ckey(t, x) for t, x, f in a]
@@ -364,11 +389,13 @@ def _org_fees(d):
             sec["s"] = (sv + (f" · 수수료 USD {st:,.2f}" if st else "")).strip(" ·")
         _add_col(og, {"k": "fe", "l": FEE_L, "f": "usd", "sum": 1}, "us")
         _add_col(og, {"k": "fs", "l": "수수료 상태", "f": "tag", "tone": {"수취완료": "ok", "진행중": "info", "청구예정·확인중": "warn"}}, "fe")
+        _add_col(og, {"k": "rt", "l": "수수료율", "f": "pct2"}, "fe")
         for f in og.get("foot") or []:
             f["c"].pop("fe", None)
         if og.get("foot") and tot: og["foot"][0]["c"]["fe"] = tot
         cd = og.get("card")
         if cd and "fe" not in (cd.get("meta") or []): cd["meta"] = list(cd.get("meta") or []) + ["fe"]
+        if cd and "rt" not in (cd.get("meta") or []): cd["meta"] = list(cd.get("meta") or []) + ["rt"]
         if cd and "fs" not in (cd.get("chips") or []): cd["chips"] = ["fs"] + list(cd.get("chips") or [])
         miss = sum(f for i, (x, k, f) in enumerate(rows) if f and i not in used and not any(i2 in used and x2 is x for i2, (x2, _, _) in enumerate(rows2)))
         if miss: og["notes"] = [n for n in (og.get("notes") or []) if not n.startswith("수수료 합계는")] + [
