@@ -142,9 +142,9 @@ ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT
              { h: '2. 가상증권', s: '1건 · USD 5.00M', rows: [{ c: { ab: 'F1', gp: 'G1', am: 5e6, us: 5e6 } }] }], foot: [{ l: '합계', c: { us: 35e6 } }], card: { title: 'ab', amt: 'us', meta: [] } }] },
     { name: '약정내역(2022~현재)', group: 'x', short: 'x', view: [{ t: 'table', id: 'cm', title: '기관별 약정내역', cols: [{ k: 'ab', l: '펀드(약칭)', f: 'text' }, { k: 'lp', l: '기관명', f: 'text' }, { k: 'gp', l: '운용사', f: 'text' },
         { k: 'cy', l: '통화', f: 'tag', d: 1 }, { k: 'am', l: '총약정금액', f: 'amt', ck: 'cy', d: 1 }, { k: 'st', l: '상태', f: 'tag' },
-        { k: 'u2026', l: '2026 USD 환산', f: 'usd' }, { k: 'f2026', l: '2026 수수료(USD)', f: 'usd' }, { k: 'u2025', l: '2025 USD 환산', f: 'usd' }, { k: 'f2025', l: '2025 수수료(USD)', f: 'usd' }],
-      rows: [{ c: { ab: 'F1', lp: '가상기관(가상계정)', gp: 'G1', cy: 'USD', am: 20e6, f2025: 1000, f2026: 500, st: '수취완료' } }, { c: { ab: 'F2', lp: '가상기관', gp: 'G2', cy: 'USD', am: 10e6 } },
-             { c: { ab: 'F1', lp: '가상증권 PI', gp: 'G1', cy: 'USD', am: 5e6, f2026: 200 } }, { c: { ab: 'F9', lp: '가상기관', gp: 'G9', cy: 'USD', am: 1e6, f2026: 50 } }],
+        { k: 'u2026', l: '2026 USD 환산', f: 'usd' }, { k: 'f2026', l: '2026 수수료(USD)', f: 'usd' }, { k: 'r2026', l: '2026 수수료율', f: 'pct2' }, { k: 'u2025', l: '2025 USD 환산', f: 'usd' }, { k: 'f2025', l: '2025 수수료(USD)', f: 'usd' }, { k: 'r2025', l: '2025 수수료율', f: 'pct2' }],
+      rows: [{ c: { ab: 'F1', lp: '가상기관(가상계정)', gp: 'G1', cy: 'USD', am: 20e6, f2025: 1000, f2026: 500, u2025: 10e6, r2025: 0.001, u2026: 10e6, r2026: 0.0005, st: '수취완료' } }, { c: { ab: 'F2', lp: '가상기관', gp: 'G2', cy: 'USD', am: 10e6 } },
+             { c: { ab: 'F1', lp: '가상증권 PI', gp: 'G1', cy: 'USD', am: 5e6, f2026: 200, r2026: 0.0004 } }, { c: { ab: 'F9', lp: '가상기관', gp: 'G9', cy: 'USD', am: 1e6, f2026: 50 } }],
       foot: [{ l: '합계', c: { f2025: 1000, f2026: 750 } }],
       pick: { l: '연도', opts: ['전체', '2026', '2025'], def: '전체', cols: { '전체': [], 2026: ['u2026', 'f2026'], 2025: ['u2025', 'f2025'] } }, card: { title: 'ab', amt: '@u', meta: ['@f'] } }] },
   ] }));
@@ -153,8 +153,10 @@ ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT
   const c = JSON.parse(readFileSync(f, 'utf8')), T = (re) => c.sheets.find((x) => re.test(x.name)).view[0];
   const cm = T(/^약정내역/), og = T(/^기관별 약정/), s5 = T(/^약정 통계/), cmc = cm.cols.map((x) => x.k);
   const cmr = cm.secs.flatMap((x) => x.rows);
-  ok('약정내역(2022~) 전체에 총약정금액·수수료 합계', !cm.cols.find((x) => x.k === 'am').d && cmc.indexOf('ft') === cmc.indexOf('am') + 1 && cm.pick.cols['전체'].join() === 'ft'
+  ok('약정내역(2022~) 전체에 총약정금액·수수료 합계', !cm.cols.find((x) => x.k === 'am').d && cmc.indexOf('ft') === cmc.indexOf('am') + 1 && cm.pick.cols['전체'].join() === 'ft,rt'
     && cmr.map((r) => r.c.ft).join() === '1500,200,0,50' && cm.foot[0].c.ft === 1750);
+  ok('약정내역(2022~) 수수료율: 여러 해면 USD 환산 가중평균·한 해면 엑셀 값·휴대폰 카드는 지금 보기의 율', cmc.indexOf('rt') === cmc.indexOf('ft') + 1
+    && cmr[0].c.rt === 0.00075 && cmr[1].c.rt === 0.0004 && cmr[2].c.rt === undefined && cm.card.meta.join() === '@f,@r');
   ok('약정내역(2022~) 펀드별 묶음(처음 나온 순서·합계는 앱이 계산)', cm.secsum === 1 && !cm.rows && cm.secs.map((x) => `${x.h}:${x.rows.length}`).join() === 'F1:2,F2:1,F9:1'
     && cm.secs[0].s === 'G1' && cm.cols.find((x) => x.k === 'am').sumc === 1);
   const ogr = og.secs.map((x) => x.rows.map((r) => r.c.fe).join('/')).join(';');
@@ -162,7 +164,7 @@ ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT
     && og.foot[0].c.fe === 1700 && og.card.meta.includes('fe') && (og.notes || []).some((n) => n.includes('USD 50.00')));
   const og0 = og.secs[0].rows[0];
   ok('기관별 약정: 수수료 상태(약정내역 상태)·원장 연결 키', og0.c.fs === '수취완료' && og0.lk.join() === 'cm|G1|F1|가상기관(가상계정)' && !og.secs[0].rows[1].c.fs
-    && og.cols.map((x) => x.k).join().includes('fe,fs') && og.card.chips[0] === 'fs');
+    && og.cols.map((x) => x.k).join().includes('fe,rt,fs') && og0.c.rt === 0.00075 && og.card.chips[0] === 'fs');
   ok('약정 현황 기관별 표에 수수료 합계', s5.rows.map((r) => r.c.FE).join() === '1550,200' && s5.cols.map((x) => x.k).join() === 'B,H,FE');
 }
 
