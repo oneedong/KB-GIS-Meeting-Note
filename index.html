@@ -73,9 +73,9 @@
         <select id="mAuthor" class="opt"><option value="">작성자 전체</option></select>
         <select id="mFlag" class="opt"><option value="">표시 전체</option><option value="원문 잘림">원문 잘림(보완 필요)</option><option value="내부용">내부용</option><option value="확인">이름·날짜 확인 필요</option></select>
       </div>
-      <div class="quick" id="mQuick" role="group" aria-label="구분">
+      <div class="quick" id="mQuick" role="group" aria-label="빠른 선택">
         <button class="qbtn new" id="mNewOnly" type="button" hidden>새 소식 <span></span></button><button class="qbtn star" id="mStarOnly" type="button" aria-pressed="false" title="★ 표시한 미팅·기관 모아 보기 (이 기기에만 저장)">★ 관심 <span></span></button><button class="qbtn act" id="mActOnly" type="button" aria-pressed="false" title="다음 액션이 적힌 미팅만">다음 액션 <span></span></button><span class="qsep" aria-hidden="true"></span>
-        <button class="qbtn" type="button" data-cat="">전체</button><button class="qbtn" type="button" data-cat="LP">LP</button><button class="qbtn" type="button" data-cat="GP">GP</button><button class="qbtn" type="button" data-cat="시장정보">시장정보</button><button class="qbtn" type="button" data-cat="내부">내부</button>
+        <span class="seg qseg" role="group" aria-label="구분"><button class="qbtn" type="button" data-cat="">전체</button><button class="qbtn" type="button" data-cat="LP">LP</button><button class="qbtn" type="button" data-cat="GP">GP</button><button class="qbtn" type="button" data-cat="시장정보">시장정보</button><button class="qbtn" type="button" data-cat="내부">내부</button></span>
         <button class="qbtn ftog" id="mFt" type="button">필터</button>
       </div>
       <div class="count"><span id="mCnt">불러오는 중…</span><span class="seg sm actby" id="mActBy" role="group" aria-label="다음 액션 묶기" hidden><button type="button" data-by="date">날짜순</button><button type="button" data-by="org">기관별</button></span><select id="mJump" class="jump" aria-label="월 이동" hidden></select><button class="btn sm primary" id="mNew" type="button">+ 미팅 추가</button></div>

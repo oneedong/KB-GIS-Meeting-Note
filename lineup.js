@@ -83,7 +83,7 @@ const Lineup = (() => {
         <select id="luSt" aria-label="모집 상태"><option value="">상태 전체</option>${sts.map((s) => `<option${s === st ? " selected" : ""}>${h(s)}</option>`).join("")}</select>
         <button class="qbtn" id="luNew" type="button" aria-pressed="${recent}" title="이번 업데이트(가장 최근 수정일에서 6일 안)에 고친 펀드만">최근 수정 <span>${rc}</span></button>
       </div>
-      <div class="lu-seg" role="group" aria-label="자산군"></div>
+      <div class="utabs lu-seg" role="group" aria-label="자산군"></div>
       <div class="lu-cnt" id="luCnt"></div>
       <div id="luBody"></div>
       <p class="basis">${D.notice.map(h).join("<br>")}<br>원본: ${h(D.source || "")} · ${h(D.generatedAt || "")} 정리 · 엑셀 셀 글자를 그대로 보여주는 읽기 전용 화면입니다.</p>`;

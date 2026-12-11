@@ -505,6 +505,7 @@ const Dash = (() => {
   function hintX(root) {
     $$(".dtw", root || document).forEach((w) => {
       const upd = () => w.classList.toggle("more", w.scrollWidth - w.clientWidth - w.scrollLeft > 4);
+      if (w.clientWidth) w.style.setProperty("--xw", w.clientWidth + "px");   // 펼친 줄(.xin)이 표 틀의 보이는 폭을 쓰게
       upd();
       if (!w._hx) { w._hx = 1; w.addEventListener("scroll", upd, { passive: true }); }
     });
@@ -625,7 +626,7 @@ const Dash = (() => {
       const ex = expandable(b, st, r), open = st.open.has(r._i);
       const tds = cols.map((c, i) => `<td class="${isNum(c) ? "n" : ""}${c.f === "long" ? " lg" : c.f === "text" && !c.nw ? " tx" : ""}${c.nw ? " nw" : ""}">${i === 0 && ex ? `<span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>` : ""}${cell(c, r.c)}</td>`).join("");
       let out = `<tr class="r${ex ? " ex" : ""}${r.st ? " st-" + r.st : ""}${open ? " open" : ""}" data-i="${r._i}"${ex ? ` tabindex="0" aria-expanded="${open}"` : ""}>${tds}</tr>`;
-      if (ex && open) out += `<tr class="xrow"><td colspan="${nc}">${detailHtml(b, st, r, dc)}</td></tr>`;
+      if (ex && open) out += `<tr class="xrow"><td colspan="${nc}"><div class="xin">${detailHtml(b, st, r, dc)}</div></td></tr>`;   // .xin = 표 틀의 보이는 폭(--xw)에 맞춰 옆으로 넘겨도 제자리
       return out;
     };
     const footRow = (f, cls) => `<tr class="${cls}">${cols.map((c, i) => `<td class="${isNum(c) ? "n" : ""}">${i === 0 ? h(f.l) : ((f.c[c.k] != null && f.c[c.k] !== "" || f.txt && f.txt[c.k]) && c.f !== "tag" ? fcell(c, f) : (c.f === "months" && f.c.mo ? months(f.c.mo) : ""))}</td>`).join("")}</tr>`;
@@ -657,9 +658,15 @@ const Dash = (() => {
   }
   function detailHtml(b, st, r, dc, skip) {
     const fields = dc.concat(skip ? b.cols.filter((c) => !c.d && !skip.has(c.k)) : []).filter((c) => r.c[c.k] != null && r.c[c.k] !== "" && (!b.pick || !b.pick.cols || detCols(b, st).includes(c) || visCols(b, st).includes(c)));
-    const dl = fields.length ? `<dl class="kv">${fields.map((c) => `<div${c.f === "long" || c.f === "months" ? ' class="w"' : ""}><dt>${h(c.l)}</dt><dd class="${isNum(c) ? "n" : ""}">${c.f === "wk" ? `${fmt(r.c[c.k], "wk", r.c, true)} <small>${fmt(r.c[c.k], "won", r.c, true)}</small>` : cell(c, r.c, true)}</dd></div>`).join("")}</dl>` : "";
-    const xs = (r.x || []).map((x) => x.text ? `<div class="xd"><h4>${h(x.h)}</h4><p class="xt">${h(x.text)}</p></div>`
-      : `<div class="xd"><h4>${h(x.h)}</h4><div class="dtw"><table class="dt mini"><thead><tr>${x.cols.map((c) => `<th class="${isNum(c) ? "n" : ""}">${h(c.l)}</th>`).join("")}</tr></thead><tbody>${x.rows.map((y) => `<tr>${x.cols.map((c) => `<td class="${isNum(c) ? "n" : ""}">${cell(c, y)}</td>`).join("")}</tr>`).join("")}</tbody>${miniFoot(x)}</table></div></div>`).join("");
+    const wideF = (c) => c.f === "long" || c.f === "months" || String(r.c[c.k] ?? "").length > 80;   // 긴 값은 한 줄 전체(좁은 칸에 길게 늘어지지 않게)
+    const dl = fields.length ? `<dl class="kv">${fields.map((c) => `<div${wideF(c) ? ' class="w"' : ""}><dt>${h(c.l)}</dt><dd class="${isNum(c) ? "n" : ""}">${c.f === "wk" ? `${fmt(r.c[c.k], "wk", r.c, true)} <small>${fmt(r.c[c.k], "won", r.c, true)}</small>` : cell(c, r.c, true)}</dd></div>`).join("")}</dl>` : "";
+    const xs = (r.x || []).map((x) => {
+      if (x.text) return `<div class="xd"><h4>${h(x.h)}</h4><p class="xt">${h(x.text)}</p></div>`;
+      // 긴 글자 열(펀드·내용·관련 LP 등)만 줄바꿈 — 날짜·금액 글자·짧은 구분은 한 줄 그대로
+      const wide = new Set(x.cols.filter((c) => !isNum(c) && (x.rows || []).some((y) => String(y[c.k] ?? "").length > 24)).map((c) => c.k));
+      const cls = (c) => isNum(c) ? "n" : wide.has(c.k) ? "tx" : "";
+      return `<div class="xd"><h4>${h(x.h)}</h4><div class="dtw"><table class="dt mini"><thead><tr>${x.cols.map((c) => `<th class="${isNum(c) ? "n" : ""}">${h(c.l)}</th>`).join("")}</tr></thead><tbody>${x.rows.map((y) => `<tr>${x.cols.map((c) => `<td class="${cls(c)}">${cell(c, y)}</td>`).join("")}</tr>`).join("")}</tbody>${miniFoot(x)}</table></div></div>`;
+    }).join("");
     return dl + xs;
   }
   function autoCard(b, st) {   // 카드 배치가 없는 표: 첫 열 = 제목, 숫자 열 = 작은 지표, 글자 열 = 부제

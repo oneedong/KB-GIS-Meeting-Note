@@ -87,7 +87,7 @@ const Research = (() => {
     el.innerHTML = `
       <div class="rs-head"><div class="t"><div class="eyebrow">리서치 · ${h(D.generatedAt || "")} 정리</div><h2>${h(D.title || "리서치")} <small>${h(D.period || "")}</small></h2></div>
         ${r.pdf ? `<button type="button" class="btn primary rs-pdf" id="rsPdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>PDF 받기 <small>A4 1쪽</small></button>` : ""}</div>
-      <div class="seg yseg rs-seg" role="group" aria-label="자산군">${tabs}</div>
+      <div class="utabs rs-seg" role="group" aria-label="자산군">${tabs}</div>
       ${oldApp && r.pdf ? `<p class="rs-warn">이 앱 버전은 PDF 저장을 지원하지 않습니다. <a href="./install.html">설치 페이지</a>에서 새 버전을 받아 그대로 설치해 주세요(기존 앱 위에 설치됩니다).</p>` : ""}
       <div class="rs-ttl"><h3>${h(r.name)}${r.en ? ` <small>${h(r.en)}</small>` : ""}</h3><p class="rs-hl">${h(r.headline || "")}</p></div>
       <div id="rsKpi"></div><div id="rsCh"></div>

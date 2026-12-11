@@ -67,7 +67,7 @@ const Tap = (() => {
     host.innerHTML = `
       <div class="tp-head"><div><div class="eyebrow">${h(T.year)} 태핑 플랜 · 작성 ${h(T.asof)} · 근거 ${h(T.basis)}</div><h2>자산군별 태핑 대상 기관</h2></div></div>
       <div class="tp-bar">
-        <div class="seg tp-seg" role="group" aria-label="자산군">${T.classes.map((x) => `<button type="button" data-c="${h(x.key)}" aria-pressed="${x.key === ck}">${h(x.name)} <small>${x.items.length}</small></button>`).join("")}</div>
+        <div class="utabs tp-seg" role="group" aria-label="자산군">${T.classes.map((x) => `<button type="button" data-c="${h(x.key)}" aria-pressed="${x.key === ck}">${h(x.name)} <small>${x.items.length}</small></button>`).join("")}</div>
         <div class="tp-tools"><select id="tpType" aria-label="업권"><option value="">업권 전체</option>${types.map((t) => `<option${t === ty ? " selected" : ""}>${h(t)}</option>`).join("")}</select>
           <input id="tpq" type="search" placeholder="기관·전략·내용 찾기" value="${h(q)}" autocomplete="off"></div>
       </div>

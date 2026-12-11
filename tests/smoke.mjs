@@ -291,6 +291,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzBody .tb-x').click();
   await page.locator(item).first().click();
   ok('펼치면 세부 내역', (await page.locator('#dzBody .xd .dt.mini thead tr, #dzBody .xd .dt.mini tbody tr').count()) === 3);
+  if (vp.width >= 760) {   // 펼친 줄이 640px 로 묶여 오른쪽이 비던 것(2026-12-11 사용자 지적) — 표 틀의 보이는 폭 전체를 쓰고, 안쪽 표는 가로로 넘치지 않음
+    const xw = await page.evaluate(() => { const x = document.querySelector('#dzBody tr.xrow .xin'), w = x && x.closest('.dtw'), m = x && x.querySelector('.xd .dtw');
+      return x ? { xin: x.getBoundingClientRect().width, box: w.clientWidth, mo: m ? m.scrollWidth - m.clientWidth : 0 } : null; });
+    ok('펼친 줄 = 표 폭 전체·안쪽 표 넘침 없음', !!xw && xw.box > 640 && Math.abs(xw.xin - xw.box) <= 2 && xw.mo <= 1);
+  }
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-dash-sheet.png`) });
   await page.locator('.dz-seg button[data-m="g"]').click();
   await page.locator('#xs td').first().waitFor();
