@@ -61,8 +61,9 @@ body.dashmode .page{max-width:var(--page-max)}   /* 2026-11-17 PC 넓게: 공통
 .notes.pnl{color:var(--fg)}
 
 /* 지표 카드 */
-.kcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.kc{padding:12px 16px 12px;display:flex;flex-direction:column;gap:4px;min-width:0;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line)}
+/* 지표 카드 줄: 한 줄에 --per 개(dash.js kfit 이 폭에 맞춰 고르게 나눔), 마지막 줄 카드는 늘어나 줄 끝까지(빈 칸 없음) */
+.kcards{display:flex;flex-wrap:wrap;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.kc{flex:1 1 calc(100% / var(--per,6) - 1px);padding:12px 16px 12px;display:flex;flex-direction:column;gap:4px;min-width:0;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line)}
 .kc.t-ok .kc-s{color:var(--s-go)}.kc.t-warn .kc-s,.kc.t-bad .kc-s{color:var(--s-hold)}.kc.t-info .kc-s{color:var(--s-done)}.kc.t-muted .kc-v{color:var(--muted)}
 .kc-l{font-size:12.5px;color:var(--muted);font-weight:600}
 .kc-v{font:700 24px/1.15 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
@@ -310,7 +311,6 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
   .dz-head h2{font-size:19px}
   .dz-seg{width:100%}.dz-seg button{flex:1}
   .brow{grid-template-columns:minmax(0,1fr)}
-  .kcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .kc{padding:10px 12px 9px}
   .kc-v,.kcards.big .kc-v{font-size:21px}
   .kc-n{display:none}
@@ -333,7 +333,6 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
   .gres{grid-template-columns:minmax(0,1fr)}
   .fold-in{padding:0 12px 12px}
 }
-@media (max-width:420px){.kcards .kc:last-child:nth-child(odd){grid-column:1/-1}}
 
 /* 손가락으로 누르는 화면: 필터 칩·정렬·연도 단추를 36px 안팎으로 */
 @media (max-width:760px),(pointer:coarse){
@@ -382,7 +381,6 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
   .pnl{padding:10px 12px}
   .bh{margin:0 0 6px}
   .bh h3,.pnl>h3{font-size:13.5px}
-  .kcards{gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
   .kc{padding:9px 13px 9px;gap:2px}
   .kc-v{font-size:21px}.kcards.big .kc-v{font-size:23px}
   .kc-bar{height:4px;margin:3px 0 1px}
@@ -396,10 +394,6 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
   .lg{margin:-2px 0 2px}
   .tb{gap:6px;margin:0 0 6px}
   .quickg{gap:6px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.qk{padding:6px 9px}
-}
-@media (min-width:1400px){
-  /* 넓은 PC: 혼자 한 줄 전체를 쓰던 차트는 폭을 줄여 가운데로 퍼지지 않게 */
-  .dz-body>.ch-blk{max-width:1100px}
 }
 
 /* 한눈에(A3) 다듬기(2026-11-23): 묶음 제목 앞 노랑 막대, 굵은 숫자는 앱 글꼴 */
@@ -475,3 +469,64 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
 .dd-note{margin:0;font-size:12px;color:var(--muted)}
 body.dd-on-body{overflow:hidden}
 @media (max-width:760px){.dd{width:100vw;border-left:0;padding:12px 12px 24px}.dd-back{display:none}.dd-svg{height:200px}.dd-tw{max-height:none}}
+
+/* ── A3 디자인(사용자 요청 2026-12-11: '11월 대시보드 A3 참고, 빈 부분 없게') ───────────────
+   패널 = 흰 바탕·가는 선, 제목 앞 노랑 막대 + 단위는 오른쪽 흐린 글자. 표 = 회색 머리, 합계 줄 노랑 바탕·굵게, 올해 열 노랑.
+   순위 번호는 진한 노랑, 음수는 빨강. 지표 카드 = 큰 숫자 · 목표·달성 · 굵은 진행 막대 · 설명. 차트 아래(또는 옆) 값 표. */
+:root{--a3-sum:color-mix(in srgb,var(--kb-yellow) 15%,var(--panel));--a3-sub:color-mix(in srgb,var(--kb-yellow) 7%,var(--panel));
+  --a3-cy:color-mix(in srgb,var(--kb-yellow) 9%,var(--panel));--a3-cyh:color-mix(in srgb,var(--kb-yellow) 30%,var(--panel));--rank:#B07C00;--neg:#C8372D}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--rank:var(--kb-yellow);--neg:#F08A7E}}
+:root[data-theme="dark"]{--rank:var(--kb-yellow);--neg:#F08A7E}
+.dz-head{padding-bottom:9px;border-bottom:2px solid var(--kb-yellow)}
+.pnl{border-radius:6px}
+.bh{gap:4px 12px}
+.bh h3{position:relative;padding-left:10px}
+.bh h3::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:3px;background:var(--kb-yellow)}
+.bh .bu{margin-left:auto;font-size:11.5px;color:var(--muted);text-align:right;line-height:1.35;min-width:0}
+.bh .bu+.seg,.bh .bu+.seg.sm{flex:none}
+.ytabs>.bh h3{padding-left:10px}
+/* 같은 줄에 채운 패널(dash.js packed) — 높이는 같게, 짧은 쪽은 fillRow 가 채움 */
+.prow{display:grid;gap:10px;align-items:stretch;min-width:0}
+.prow>.blk{min-width:0;display:flex;flex-direction:column}
+.prow>.blk>*{flex:none}
+.prow .compact .dt thead th{min-width:0}
+.pstack{display:flex;flex-direction:column;gap:10px;min-width:0}
+.pstack>.blk{min-width:0;display:flex;flex-direction:column}
+.pstack>.blk:last-child{flex:1}
+.pstack>.blk>*{flex:none}
+.bh>.seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.bh>.seg::-webkit-scrollbar{display:none}
+@media (min-width:761px) and (pointer:fine){.bh>.seg.sm button{padding:3px 8px;font-size:12px}}
+.prow .hb{gap:calc(6px + var(--hbx,0px))}
+@media (min-width:761px){.prow .hb{gap:calc(3px + var(--hbx,0px))}.prow .hb-t{height:calc(9px + var(--hbx,0px) * .35)}}
+/* 차트 + 값 표 */
+.chbox{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
+.vt-v .chbox{grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}
+.vt-v .chv{max-width:min(620px,52vw);min-width:0}
+.chv .dtw{border:0;border-radius:0;background:none}
+.dt.vt{font-size:11.5px;width:100%}
+.dt.vt th,.dt.vt td{padding:3px 7px;white-space:nowrap}
+.dt.vt thead th{position:static;min-width:0;color:var(--muted)}
+.dt.vt tbody th{font-weight:600;text-align:left;color:var(--fg);background:none;border-bottom:1px solid var(--line)}
+.vt-h .dt.vt tbody th{width:1%}
+.dt.vt .sw{display:inline-block;width:9px;height:9px;border-radius:1px;margin-right:5px;vertical-align:-1px}
+.dt.vt tr.vt-t th,.dt.vt tr.vt-t td{background:var(--a3-sum);font-weight:700;border-top:1px solid var(--rule)}
+.dt.vt tr.cyr th,.dt.vt tr.cyr td{background:var(--a3-cy);font-weight:700}
+.dt.vt tfoot td{position:static}
+/* 표 — 합계 줄·소계 줄·올해 열 */
+.dt thead th{color:color-mix(in srgb,var(--fg) 72%,var(--panel))}
+.dt tfoot td{background:var(--a3-sum)}
+.dt tr.sf td,.dt tr.sf.ss td{background:var(--a3-sub)}
+.dt td.cy{background:var(--a3-cy);font-weight:700}
+.dt thead th.cy{background:var(--a3-cyh);color:var(--fg)}
+.dt tfoot td.cy,.dt tr.sf td.cy{background:var(--a3-cyh)}
+.dt .neg,.cards .neg{color:var(--neg)}
+.cd-ft{background:var(--a3-sum)}.cd-ft.sf,.cd-ft.ss{background:var(--a3-sub)}
+/* 순위 막대 — 번호 진한 노랑, 'Top N 합계' 줄 */
+.hb-n{color:var(--rank);font-weight:700}
+.hb-r.hb-f{border-top:1px solid var(--rule);background:var(--a3-sum);padding:4px 0 3px;margin-top:2px;font-weight:700}
+.hb-r.hb-f .hb-y{grid-column:2 / 4;font-weight:700}
+.hb:not(.rank) .hb-r.hb-f .hb-y{grid-column:1 / 3}
+/* 지표 카드 — 굵은 진행 막대(회색 바탕) */
+.kc-bar{height:6px;border-radius:0;background:color-mix(in srgb,var(--fg) 8%,var(--panel));margin:5px 0 3px}
+.kc-s{color:var(--fg)}
+@media (min-width:761px){.kc-v{font-size:23px}.kcards.big .kc-v{font-size:26px}.kc-bar{height:6px;margin:4px 0 2px}}

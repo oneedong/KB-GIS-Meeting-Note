@@ -224,17 +224,127 @@ const Dash = (() => {
   }
 
   // ── 블록 ───────────────────────────────────────────────
-  let bid = 0, idp = "b";
+  let bid = 0, idp = "b", packW = 0;
   function renderBlocks(blocks, el, key) {
     bid = 0; charts = [];
     const mounts = [];
     let krwOn = false;
     walk(blocks, (b) => { if (b.cu || (b.items || []).some((k) => k.cu) || (b.cols || []).some((c) => c.cu)) krwOn = true; });
     const note = krwOn && D.fx && D.fx.usd ? `<p class="basis krwnote">억원 = 달러 금액 × 기준일(${h(D.asof)}) 매매기준율 USDKRW ${num(D.fx.usd, 2)} — 약정·발생 당시 환율과 다를 수 있습니다.</p>` : "";
-    el.innerHTML = note + blocks.map((b, i) => blockHtml(b, `${key}:${b.id || i}`, mounts)).join("");
+    packW = el.clientWidth;
+    el.innerHTML = note + packed(blocks, key, el.clientWidth, mounts);
     mounts.forEach((fn) => fn());
+    kfit(el);
+    fillRows(el);
   }
-  function blockHtml(b, key, mounts) {
+
+  // ── 배치(사용자 요청 2026-12-11: 'A3처럼 빈 부분 없게') ─────────────
+  // PC 는 작은 블록(차트·순위 막대·열이 적은 표)을 한 줄에 채워 넣는다 — 폭은 블록마다 필요한 폭(needW) 비율로 나눠 줄 끝까지.
+  //   한 줄 전체 블록(지표 카드·설명·연도 묶음·도구줄 있는 표·넓은 표)은 혼자. 혼자 남은 작은 블록은 바로 뒤의 넓은 표를 건너
+  //   다음 작은 블록을 당겨 오고(표 순서는 그대로), 그래도 혼자인 차트는 오른쪽에 값 표를 붙인다. 같은 줄 패널은 높이가 같고
+  //   짧은 쪽은 fillRows 가 차트를 키우거나 줄 간격을 벌려 채운다. 엑셀에서 짝지은 줄(row)은 함께 둔다. 휴대폰은 예전처럼 한 줄에 하나.
+  const PACK_MIN = 900, GAP = 10;
+  const cw = (s) => { let w = 0; for (const ch of String(s)) w += ch.charCodeAt(0) > 0x2e80 ? 12.5 : 7.3; return w; };
+  const allRows = (b) => (b.secs || [{ rows: b.rows || [] }]).flatMap((s) => s.rows);
+  const hasTools = (b) => !b.compact && (allRows(b).length > 12 || b.pick || (b.filters || []).length);
+  function needW(b) {   // 이 블록이 보기 좋게 들어가는 폭(px). 0 = 한 줄 전체
+    if (b.t === "col") { const n = b.cats.length, S = b.series.length; return Math.max(340, 64 + n * (b.stack || S === 1 ? 38 : 16 * S + 14)); }
+    if (b.t === "bars") { const k = b.sets ? Object.keys(b.sets).length : 0; return Math.max(320, k ? k * 50 + 70 : 0); }
+    if (b.t !== "table" || b.fold || hasTools(b)) return 0;
+    const rows = allRows(b).slice(0, 60).map((r) => r.c).concat((b.foot || []).map((f) => f.c));
+    const w = visCols(b, { pick: b.pick ? b.pick.def : null }).reduce((a, c) => {
+      let m = Math.min(cw(c.l || ""), 100);                        // 머리글은 줄바꿈되니 100px 까지만
+      if (c.f === "months") m = 390;
+      else rows.forEach((r) => { const v = r && r[c.k]; if (v == null || v === "" || typeof v === "object") return;
+        m = Math.max(m, Math.min(cw(typeof v === "number" ? fmt(v, c.f, r) : v), /^(text|long)$/.test(c.f || "text") ? 240 : 360));
+        if (c.cu && typeof v === "number") m = Math.max(m, cw(krw(v, c.cu)) * 0.9); });   // 억원 환산 줄
+      return a + Math.max(m + 22, b.compact ? 50 : 76);          // 칸 최소 폭(작은 표는 머리글 최소 폭 없이 — dash.css .prow .compact)
+    }, 0);
+    return Math.max(260, Math.round(w + 28));
+  }
+  function estH(b) {   // 대략 높이(같은 줄에서 짧은 칸 아래에 작은 블록을 쌓을지 고르기용)
+    if (b.t === "col") return 285;
+    if (b.t === "bars") return 46 + (b.sets ? 34 : 0) + (b.sets ? Math.max(...Object.values(b.sets).map((x) => x.length)) : b.items.length) * (b.cu ? 36 : 22) + (b.rank ? 28 : 0);
+    if (b.t === "table") return 50 + (allRows(b).length + (b.foot || []).length + 1) * 25 + (b.notes || []).length * 20;
+    return 200;
+  }
+  function packed(blocks, key, BW, mounts) {
+    if (mob() || BW < PACK_MIN) return blocks.map((b, i) => blockHtml(b, `${key}:${b.id || i}`, mounts)).join("");
+    // 단위: 블록 하나 또는 엑셀에서 짝지은 줄(row)의 블록들
+    const units = blocks.map((b, i) => {
+      const k = `${key}:${b.id || i}`;
+      if (b.t !== "row") { const w = needW(b); return { full: !w || w > BW * 0.64, cells: [{ b, k, w }] }; }
+      const cells = b.blocks.map((x, j) => ({ b: x, k: `${k}.${x.id || j}`, w: needW(x) || BW / 2 }));
+      return { grp: 1, full: false, cells };
+    });
+    const uw = (u) => u.cells.reduce((a, c) => a + c.w, 0) + GAP * (u.cells.length - 1);
+    const used = new Set(), out = [];
+    units.forEach((u, i) => {
+      if (used.has(i)) return; used.add(i);
+      if (u.full) { out.push(blockHtml(u.cells[0].b, u.cells[0].k, mounts)); return; }
+      const row = u.cells.slice(); let sum = uw(u);
+      for (let j = i + 1, skip = 0; j < units.length; j++) {          // 뒤 블록을 차례로 채우고, 넓은 표는 건너뛰어(최대 2개) 작은 블록을 당겨 온다
+        if (used.has(j)) continue;
+        const v = units[j], vb = v.cells[0].b;
+        if (v.full) { if (vb.t === "table" && !vb.fold && ++skip <= 2 && sum < BW * 0.75) continue; break; }
+        if (skip && v.grp) break;
+        if (sum + GAP + uw(v) > BW) break;
+        const rh = Math.max(...row.map((c) => estH(c.b))), vh = Math.max(...v.cells.map((c) => estH(c.b)));
+        if (Math.min(rh, vh) / Math.max(rh, vh) < 0.5) break;          // 높이가 너무 다르면 같은 줄에 두지 않는다(짧은 쪽 아래가 비어 보임)
+        row.push(...v.cells); sum += GAP + uw(v); used.add(j);
+        if (skip) break;
+      }
+      if (row.length === 1) {   // 혼자 남은 블록: 차트는 오른쪽에 값 표, 나머지는 줄 전체
+        const c = row[0];
+        out.push(c.b.t === "col" && c.b.cats.length <= 24 ? blockHtml(c.b, c.k, mounts, "v") : blockHtml(c.b, c.k, mounts));
+        return;
+      }
+      const hs = row.map((c) => estH(c.b)), tall = Math.max(...hs), allCh = row.every((c) => c.b.t === "col");
+      // 같은 줄에서 한 칸이 한참 짧으면 뒤의 작은 블록 하나를 그 칸 아래에 쌓는다(넓은 표는 건너뛰어 찾음)
+      const mi = hs.indexOf(Math.min(...hs)), gapH = tall - hs[mi], tw = row.reduce((a, c) => a + c.w, 0);
+      if (gapH >= 110) for (let j = i + 1, skip = 0; j < units.length; j++) {
+        if (used.has(j)) continue;
+        const v = units[j], vc = v.cells[0];
+        if (v.full) { if (vc.b.t === "table" && !vc.b.fold && ++skip <= 2) continue; break; }
+        if (!v.grp && estH(vc.b) <= gapH * 1.3 + 20 && vc.w <= row[mi].w / tw * BW * 1.1) { row[mi].under = vc; used.add(j); }
+        break;
+      }
+      const sc = Math.min(1, (BW - GAP * (row.length - 1)) / tw);   // 엑셀에서 짝지은 줄이 넘치면 최소 폭을 같은 비율로 줄임
+      const one = (c) => blockHtml(c.b, c.k, mounts, c.b.t === "col" && valsH(c.b) && (allCh || tall > 330) && !c.under ? "h" : "");
+      out.push(`<div class="prow" style="grid-template-columns:${row.map((c) => `minmax(${Math.floor(c.w * sc)}px,${Math.round(c.w)}fr)`).join(" ")}">${row.map((c) =>
+        c.under ? `<div class="pstack">${one(c)}${one(c.under)}</div>` : one(c)).join("")}</div>`);
+    });
+    return out.join("");
+  }
+  const valsH = (b) => b.cats.length <= 13 && b.series.length <= 3;   // 차트 아래 값 표(A3처럼): 항목 13개·계열 3개까지
+  // 같은 줄 패널 높이 맞추기: 짧은 패널의 남는 높이를 차트 키우기·막대 간격·표 줄 높이로 채운다(남는 곳만, 아래로 몰아서 빈 곳이 덜 보이게)
+  function fillRows(root) {
+    if (mob()) return;
+    requestAnimationFrame(() => $$(".prow", root).forEach(fillRow));
+  }
+  function fillRow(row) {
+    if (!row.isConnected) return;
+    const all = [...row.querySelectorAll(":scope>.blk,:scope>.pstack>.blk")];
+    const ps = [...row.children].map((x) => x.classList.contains("pstack") ? x.lastElementChild : x).filter(Boolean);   // 쌓은 칸은 맨 아래 블록이 남는 높이를 채움
+    all.forEach((p) => {   // 먼저 예전에 늘린 것을 되돌린다(표를 찾기로 줄였을 때 등)
+      const t = $(".tb-body table.dt", p); if (t) t.style.height = "";
+      const hb = $(".hb", p); if (hb) hb.style.removeProperty("--hbx");
+      const c = charts.find((x) => x.id === p.id); if (c && c.fill) mountChart(p.id, c.b);
+    });
+    ps.forEach((p) => {
+      const last = p.lastElementChild; if (!last) return;
+      const cs = getComputedStyle(p);
+      const slack = p.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth) - last.getBoundingClientRect().bottom;
+      if (slack < 6) return;
+      const c = charts.find((x) => x.id === p.id);
+      if (c) { const svg = $(".chslot svg", p); if (svg) mountChart(p.id, c.b, Math.min(svg.getBoundingClientRect().height + slack, 460), 1); return; }
+      const hb = $(".hb", p);
+      if (hb) { const n = hb.children.length; if (n) hb.style.setProperty("--hbx", Math.min(slack / n, 18).toFixed(1) + "px"); return; }
+      const t = $(".tb-body table.dt", p);
+      if (t) { const n = t.rows.length; if (n) t.style.height = (t.offsetHeight + Math.min(slack, n * 16)) + "px"; }
+    });
+  }
+  function blockHtml(b, key, mounts, vt) {
     const id = idp + (++bid);
     if (b.t === "row") {
       const cls = b.ratio === "2:1" ? " r21" : "";
@@ -249,7 +359,11 @@ const Dash = (() => {
     if (b.t === "notes") return `<section class="blk notes">${b.title ? `<h3>${h(b.title)}</h3>` : ""}<ul>${b.items.map((x) => `<li>${h(x)}</li>`).join("")}</ul></section>`;
     if (b.t === "links") return linksHtml();
     if (b.t === "basis") return `<p class="basis">원본: ${h(D.source)} · 엑셀에 저장된 값을 그대로 보여주는 읽기 전용 화면입니다. 숫자를 고치려면 엑셀을 고친 뒤 Claude에 대시보드 업데이트를 요청하세요.</p>`;
-    if (b.t === "col") { mounts.push(() => mountChart(id, b)); return `<section class="blk pnl ch-blk" id="${id}">${head(b)}<div class="chslot"></div></section>`; }
+    if (b.t === "col") {
+      if (vt === undefined && mob() && b.cats.length <= 6 && valsH(b)) vt = "h";   // 휴대폰: 항목이 적으면 값 표를 아래에
+      mounts.push(() => mountChart(id, b));
+      return `<section class="blk pnl ch-blk${vt ? " vt-" + vt : ""}" id="${id}"${vt ? ` data-vt="${vt}"` : ""}>${head(b)}<div class="chbox"><div class="chslot"></div>${vt ? `<div class="chv">${valsHtml(b, vt)}</div>` : ""}</div></section>`;
+    }
     if (b.t === "bars") { mounts.push(() => mountBars(id, b, key)); return `<section class="blk pnl" id="${id}"></section>`; }
     if (b.t === "table") { mounts.push(() => mountTable(id, b, key)); return b.fold ? `<details class="blk fold" id="${id}"><summary>${h(b.title || "")}${b.sub ? ` <small>${h(b.sub)}</small>` : ""}</summary><div class="fold-in"></div></details>` : `<section class="blk pnl tbl${b.compact ? " compact" : ""}" id="${id}"></section>`; }
     return "";
@@ -264,26 +378,62 @@ const Dash = (() => {
       tabSel[key] = all ? "전체" : it.k;
       $$(".yseg button", el).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.k === tabSel[key])));
       const ms = [];
-      $(".ypanel", el).innerHTML = all
-        ? b.items.map((t) => `<h4 class="ysub">${h(t.l)}</h4>` + t.blocks.map((x, i) => blockHtml(x, `${key}.${t.k}.${x.id || i}`, ms)).join("")).join("")
-        : it.blocks.map((x, i) => blockHtml(x, `${key}.${it.k}.${x.id || i}`, ms)).join("");
+      const yp = $(".ypanel", el), BW = yp.clientWidth || packW;
+      yp.innerHTML = all
+        ? b.items.map((t) => `<h4 class="ysub">${h(t.l)}</h4>` + packed(t.blocks, `${key}.${t.k}`, BW, ms)).join("")
+        : packed(it.blocks, `${key}.${it.k}`, BW, ms);
       ms.forEach((fn) => fn());
+      kfit(yp);
+      fillRows(yp);
     };
     $$(".yseg button", el).forEach((x) => x.onclick = () => paintTab(x.dataset.k));
     paintTab(tabSel[key] || b.sel || b.items[0].k);
   }
-  const head = (b, extra = "") => (b.title || extra) ? `<div class="bh"><h3>${h(b.title || "")}${b.sub ? ` <small>${h(b.sub)}</small>` : ""}</h3>${extra}</div>` : "";
+  // 패널 머리(A3처럼): 제목 앞 노랑 막대 + 단위·설명은 오른쪽 흐린 글자
+  const head = (b, extra = "") => (b.title || extra) ? `<div class="bh"><h3>${h(b.title || "")}</h3>${b.sub ? `<small class="bu">${h(b.sub)}</small>` : ""}${extra}</div>` : "";
+  // 차트 값 표(A3처럼): h = 차트 아래(행 = 계열, 열 = 항목), v = 차트 오른쪽(행 = 항목). 올해 칸·합계는 노랑
+  function valsHtml(b, vt) {
+    const col = colorsFor(b), f = b.f || "n1", S = b.series, Y = String(D.asof || "").slice(0, 4);
+    const isY = (c) => c === Y || c === Y + "년", isMo = b.cats.every((c) => /^(\d{1,2}월|기타)/.test(c));
+    const canSum = MONEYF.test(f) || /^n[0-2]$/.test(f);
+    const sumOK = canSum && !TNOSUM.test(b.title || "") && !S.some((x) => TNOSUM.test(x.n || ""));
+    const totOK = b.stack && S.length > 1;
+    const tv = (i) => b.tot ? b.tot[i] : S.reduce((a, x) => a + (x.v[i] || 0), 0);
+    const cv = (v) => v == null ? "" : (typeof v === "number" && v < 0 ? `<span class="neg">${fmt(v, f)}</span>` : (v === 0 && !MONEYF.test(f) ? "-" : fmt(v, f)));
+    const sw = (j) => `<i class="sw" style="background:${col[j]}"></i>`;
+    const sumv = (arr) => arr.reduce((a, v) => a + (v || 0), 0);
+    if (vt === "h") {
+      const mt = isMo && sumOK;
+      const th = `<tr><th></th>${b.cats.map((c) => `<th class="n${isY(c) ? " cy" : ""}">${h(c)}</th>`).join("")}${mt ? `<th class="n cy">합계</th>` : ""}</tr>`;
+      const tr = S.map((x, j) => `<tr><th>${sw(j)}${h(x.n)}</th>${b.cats.map((c, i) => `<td class="n${isY(c) ? " cy" : ""}">${cv(x.v[i])}</td>`).join("")}${mt ? `<td class="n cy">${cv(sumv(x.v))}</td>` : ""}</tr>`).join("")
+        + (totOK ? `<tr class="vt-t"><th>합계</th>${b.cats.map((c, i) => `<td class="n${isY(c) ? " cy" : ""}">${cv(tv(i))}</td>`).join("")}${mt ? `<td class="n cy">${cv(b.cats.reduce((a, c, i) => a + tv(i), 0))}</td>` : ""}</tr>` : "");
+      return `<div class="dtw"><table class="dt vt"><thead>${th}</thead><tbody>${tr}</tbody></table></div>`;
+    }
+    const th = `<tr><th></th>${S.map((x, j) => `<th class="n">${S.length > 1 ? sw(j) : ""}${h(x.n || b.title || "")}</th>`).join("")}${totOK ? `<th class="n">합계</th>` : ""}</tr>`;
+    const tr = b.cats.map((c, i) => `<tr${isY(c) ? ' class="cyr"' : ""}><th>${h(c)}</th>${S.map((x) => `<td class="n">${cv(x.v[i])}</td>`).join("")}${totOK ? `<td class="n"><b>${cv(tv(i))}</b></td>` : ""}</tr>`).join("");
+    const ft = sumOK && isMo && b.cats.length > 1 ? `<tfoot><tr><td>합계</td>${S.map((x) => `<td class="n">${cv(sumv(x.v))}</td>`).join("")}${totOK ? `<td class="n">${cv(b.cats.reduce((a, c, i) => a + tv(i), 0))}</td>` : ""}</tr></tfoot>` : "";
+    return `<div class="dtw"><table class="dt vt"><thead>${th}</thead><tbody>${tr}</tbody>${ft}</table></div>`;
+  }
 
   function kpisHtml(b) {
-    return `<div class="blk kcards${b.big ? " big" : ""}">${b.items.map((k) => {
+    return `<div class="blk kcards${b.big ? " big" : ""}" style="--per:${b.items.length}">${b.items.map((k) => {
       const p = k.pct == null ? null : Math.max(0, Math.min(1, k.pct));
       const v = typeof k.v === "number" ? fmt(k.v, k.f || "n0") : h(k.v ?? "-");
       return `<div class="kc${k.tone ? " t-" + k.tone : ""}"><div class="kc-l">${h(k.l)}</div>
         <div class="kc-v">${v}${k.u ? `<span>${h(k.u)}</span>` : ""}</div>${k.cu && typeof k.v === "number" ? `<div class="kc-k">≈ ${krw(k.v, k.cu)}원</div>` : ""}
+        ${k.s ? `<div class="kc-s">${h(k.s)}</div>` : ""}
         ${p == null ? "" : `<div class="kc-bar" role="img" aria-label="${h(k.s || "")}"><i style="width:${(p * 100).toFixed(1)}%"></i></div>`}
-        ${k.s ? `<div class="kc-s">${h(k.s)}</div>` : ""}${k.note ? `<div class="kc-n">${h(k.note)}</div>` : ""}</div>`;
+        ${k.note ? `<div class="kc-n">${h(k.note)}</div>` : ""}</div>`;
     }).join("")}</div>`;
   }
+  // 지표 카드 줄 나누기: 한 줄에 들어가는 만큼(카드 최소 160px, 휴대폰 140px) — 넘치면 줄 수를 정하고 줄마다 고르게(7개 → 4 + 3)
+  function kfitOne(el) {
+    const n = el.children.length, W = el.clientWidth; if (!n || !W) return;
+    const k = Math.max(1, Math.floor(W / (W < 700 ? 140 : 160))), per = String(n <= k ? n : Math.ceil(n / Math.ceil(n / k)));
+    if (el.style.getPropertyValue("--per") !== per) el.style.setProperty("--per", per);
+  }
+  const kro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => kfitOne(e.target))) : null;   // 숨은 탭에서 그린 뒤 보일 때·폭이 바뀔 때도
+  function kfit(root) { $$(".kcards", root).forEach((el) => { kfitOne(el); if (kro && !el._ro) { el._ro = 1; kro.observe(el); } }); }
   function linksHtml() {
     const items = D.sheets.filter((s) => !(s.name === DEMO && hasView(s))).map((s) => {
       const k = (s.view || []).find((b) => b.t === "kpis"), yr = String(D.asof || "").slice(0, 4);
@@ -375,7 +525,7 @@ const Dash = (() => {
     if (y1 < y0) return `M${x},${y0}V${y1 + r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 + r}V${y0}Z`;
     return `M${x},${y0}V${y1 - r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 - r}V${y0}Z`;
   }
-  function colChart(b, W, Hfix) {
+  function colChart(b, W, Hfix, noLg) {
     const n = b.cats.length, S = b.series, col = colorsFor(b), stack = !!b.stack;
     W = Math.max(Hfix ? 120 : 260, Math.round(W || 520));
     const H = Hfix ? Math.round(Hfix) : mob() ? Math.round(Math.max(190, Math.min(260, W * 0.55))) : Math.round(Math.max(170, Math.min(230, W * 0.3))), L = 40, R = 6, T = 22, B = 26;   // PC 는 낮게(2026-11-23 압축)
@@ -409,15 +559,17 @@ const Dash = (() => {
       }
       g += `<g class="cg" data-i="${i}">${segs}<rect class="hit" x="${L + bw * i}" y="${T}" width="${bw}" height="${H - T - B}"/>${!thin || i % 2 === 0 ? `<text class="xl" x="${(L + bw * i + bw / 2).toFixed(1)}" y="${H - 8}">${h(b.cats[i])}</text>` : ""}</g>`;
     }
-    const lg = S.length > 1 ? `<div class="lg">${S.map((s, j) => `<span><i style="background:${col[j]}"></i>${h(s.n)}</span>`).join("")}</div>` : "";
+    const lg = S.length > 1 && !noLg ? `<div class="lg">${S.map((s, j) => `<span><i style="background:${col[j]}"></i>${h(s.n)}</span>`).join("")}</div>` : "";
     return `${lg}<div class="chw"><svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(b.title || "")}">${g}</svg><div class="tip" hidden></div></div>`;
   }
   let charts = [];
-  function mountChart(id, b) {
+  function mountChart(id, b, hf, fill) {
     const el = document.getElementById(id); if (!el) return;
-    const slot = $(".chslot", el);
-    slot.innerHTML = colChart(b, slot.clientWidth);
-    charts.push({ id, b, w: slot.clientWidth });
+    const slot = $(".chslot", el), vt = el.dataset.vt || "";
+    if (!hf && vt === "v") { const t = $(".chv", el); if (t && t.offsetHeight) hf = Math.max(210, Math.min(420, t.offsetHeight - 6)); }   // 오른쪽 값 표와 같은 높이
+    slot.innerHTML = colChart(b, slot.clientWidth, hf, !!vt);
+    charts = charts.filter((c) => c.id !== id);
+    charts.push({ id, b, w: slot.clientWidth, fill: !!fill });
     const tip = $(".tip", el), wrap = $(".chw", el), col = colorsFor(b);
     const show = (e) => {
       const g = e.target.closest(".cg"); if (!g) { tip.hidden = true; return; }
@@ -447,8 +599,13 @@ const Dash = (() => {
       const mx = Math.max(1e-9, ...items.map((x) => Math.abs(x.v)));
       const keys = b.sets ? Object.keys(b.sets).sort((a, c) => (c === "전체") - (a === "전체")) : [];   // '전체'는 늘 맨 앞(숫자 키는 JS가 먼저 돌려서)
       const chips = b.sets ? `<div class="seg sm" role="group" aria-label="연도">${keys.map((k) => `<button type="button" data-p="${h(k)}" aria-pressed="${k === st.pick}">${h(k)}</button>`).join("")}</div>` : "";
-      el.innerHTML = `${head(b, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${i + 1}</span>` : ""}<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span><span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span></div>`).join("") : `<div class="empty">값 없음</div>`}</div>`;
-      $$("[data-p]", el).forEach((x) => x.onclick = () => { st.pick = x.dataset.p; draw(); });
+      // 순위 막대 합계 줄(A3 'Top 5 합계'): 금액·건수 순위만
+      const tsum = b.rank && items.length > 2 && (MONEYF.test(b.f || "") || /^n[0-2]$/.test(b.f || "")) && !TNOSUM.test(`${b.title || ""} ${b.sub || ""}`)
+        ? items.reduce((a, x) => a + (typeof x.v === "number" ? x.v : 0), 0) : null;
+      const tl = /top\s*\d/i.test(b.title || "") ? `Top ${items.length} 합계` : /상위/.test(`${b.title || ""} ${b.sub || ""}`) ? `상위 ${items.length} 합계` : "합계";
+      el.innerHTML = `${head(b, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${i + 1}</span>` : ""}<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span><span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span></div>`).join("")
+        + (tsum != null ? `<div class="hb-r hb-f"><span class="hb-n"></span><span class="hb-y">${tl}</span><span class="hb-v">${fmt(tsum, b.f)}${b.cu ? `<small class="krw">${krw(tsum, b.cu)}</small>` : ""}</span></div>` : "") : `<div class="empty">값 없음</div>`}</div>`;
+      $$("[data-p]", el).forEach((x) => x.onclick = () => { st.pick = x.dataset.p; draw(); const r = el.closest(".prow"); if (r) requestAnimationFrame(() => fillRow(r)); });
     };
     draw();
   }
@@ -532,7 +689,10 @@ const Dash = (() => {
       hintX(body);
       curLabels = null;
       wire(body, b, st, draw);
+      const pr = host.closest(".prow"); if (pr && drawn) requestAnimationFrame(() => fillRow(pr));
+      drawn = 1;
     };
+    let drawn = 0;
     draw();
   }
   // 휴대폰이거나, 표가 화면보다 한참 넓으면(태블릿의 열 많은 표) 카드 목록으로
@@ -584,6 +744,7 @@ const Dash = (() => {
   //   비율·환율·단가·연도·순위 같은 열은 더하지 않는다. 통화가 행마다 다른 금액(amt)은 통화별로.
   const NOSUM = /율|률|rate|%|bp|환율|기준가|단가|연도|^no\.?$|^#|순위|비중|irr|moic|dpi|tvpi|배수|multiple|평균|가중|만기|기간|일수|차수|회차|빈티지|vintage|nav|목표/i;
   const MONEYF = /^(won|wk|eok|eok1|usd|usd2|usdk|usdk2|m2|amt|amt2)$/;
+  const TNOSUM = /목표|율|률|rate|비중|평균|가중|배수|multiple|irr|moic|dpi|tvpi|nav|환율|단가/i;   // 차트·순위 제목·계열: 더하면 안 되는 값
   const CNTL = /건|수$|개|금액|합계|원\)?$|억|usd|eur|krw|약정|수수료|수익|잔액|외화|원화|입금|fee/i;
   const autoCols = (cols) => cols.filter((c) => !c.nosum && !NOSUM.test(c.l || "") && (MONEYF.test(c.f) || (/^n[0-2]$/.test(c.f) && CNTL.test(c.l || ""))));
   // 글자로 된 금액('USD 100M', 'USD 2,214.8M · EUR 45.937M')도 열 전체가 이 꼴이면 통화·단위별로 더한다
@@ -618,18 +779,26 @@ const Dash = (() => {
   const filtered = (st) => !!(st.q || Object.values(st.f || {}).some((v) => v));
   const expandable = (b, st, r) => (r.x && r.x.length) || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== "");
 
+  // 연도 열이 둘 이상인 표: 기준일 연도 열을 노랑으로(A3 '2026' 열)
+  const YCOL = /^(20\d\d)\s*년?(\s*\(.*\))?$/;
+  function curYearCol(cols) {
+    const Y = String(D.asof || "").slice(0, 4), ys = cols.filter((c) => YCOL.test(String(c.l || "").trim()));
+    const hit = ys.length >= 2 && ys.find((c) => String(c.l).trim().startsWith(Y));
+    return hit ? hit.k : null;
+  }
   function tableHtml(b, st, secs) {
     const cols = visCols(b, st), dc = detCols(b, st), nc = cols.length;
-    const sk = st.sort && st.sort.k;
-    const th = cols.map((c, i) => `<th class="${isNum(c) ? "n" : ""}${c.f === "months" ? " mo" : ""}" data-k="${h(c.k)}"${c.f !== "months" && c.f !== "long" ? ` data-sort="1" aria-sort="${sk === c.k ? (st.sort.d > 0 ? "ascending" : "descending") : "none"}"` : ""}>${c.f === "months" ? monthHead(b) : h(c.l)}${sk === c.k ? `<i class="so">${st.sort.d > 0 ? "▲" : "▼"}</i>` : ""}</th>`).join("");
+    const sk = st.sort && st.sort.k, cyk = curYearCol(cols);
+    const ccls = (c) => (isNum(c) ? "n" : "") + (c.k === cyk ? " cy" : "");
+    const th = cols.map((c, i) => `<th class="${ccls(c)}${c.f === "months" ? " mo" : ""}" data-k="${h(c.k)}"${c.f !== "months" && c.f !== "long" ? ` data-sort="1" aria-sort="${sk === c.k ? (st.sort.d > 0 ? "ascending" : "descending") : "none"}"` : ""}>${c.f === "months" ? monthHead(b) : h(c.l)}${sk === c.k ? `<i class="so">${st.sort.d > 0 ? "▲" : "▼"}</i>` : ""}</th>`).join("");
     const row = (r) => {
       const ex = expandable(b, st, r), open = st.open.has(r._i);
-      const tds = cols.map((c, i) => `<td class="${isNum(c) ? "n" : ""}${c.f === "long" ? " lg" : c.f === "text" && !c.nw ? " tx" : ""}${c.nw ? " nw" : ""}">${i === 0 && ex ? `<span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>` : ""}${cell(c, r.c)}</td>`).join("");
+      const tds = cols.map((c, i) => `<td class="${ccls(c)}${c.f === "long" ? " lg" : c.f === "text" && !c.nw ? " tx" : ""}${c.nw ? " nw" : ""}">${i === 0 && ex ? `<span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>` : ""}${cell(c, r.c)}</td>`).join("");
       let out = `<tr class="r${ex ? " ex" : ""}${r.st ? " st-" + r.st : ""}${open ? " open" : ""}" data-i="${r._i}"${ex ? ` tabindex="0" aria-expanded="${open}"` : ""}>${tds}</tr>`;
       if (ex && open) out += `<tr class="xrow"><td colspan="${nc}"><div class="xin">${detailHtml(b, st, r, dc)}</div></td></tr>`;   // .xin = 표 틀의 보이는 폭(--xw)에 맞춰 옆으로 넘겨도 제자리
       return out;
     };
-    const footRow = (f, cls) => `<tr class="${cls}">${cols.map((c, i) => `<td class="${isNum(c) ? "n" : ""}">${i === 0 ? h(f.l) : ((f.c[c.k] != null && f.c[c.k] !== "" || f.txt && f.txt[c.k]) && c.f !== "tag" ? fcell(c, f) : (c.f === "months" && f.c.mo ? months(f.c.mo) : ""))}</td>`).join("")}</tr>`;
+    const footRow = (f, cls) => `<tr class="${cls}">${cols.map((c, i) => `<td class="${ccls(c)}">${i === 0 ? (f.l != null ? h(f.l) : cell(c, f.c)) : ((f.c[c.k] != null && f.c[c.k] !== "" || f.txt && f.txt[c.k]) && c.f !== "tag" ? fcell(c, f) : (c.f === "months" && f.c.mo ? months(f.c.mo) : ""))}</td>`).join("")}</tr>`;
     const fl = filtered(st);
     let body = "";
     secs.forEach((s) => {
@@ -701,7 +870,7 @@ const Dash = (() => {
     };
     const footCard = (f, cls) => {
       const vs = cols.filter((c) => ((f.c[c.k] != null && f.c[c.k] !== "") || (f.txt && f.txt[c.k])) && c.f !== "tag" && (c.f !== "text" || (f.txt && f.txt[c.k])) && c.k !== tk && (!f.calc || vc.has(c.k))).map((c) => `<div${c.f === "months" ? ' class="w"' : ""}><dt>${h(c.l)}</dt><dd class="n">${fcell(c, f, true)}</dd></div>`).join("");
-      return `<div class="cd-ft ${cls}"><b>${h(f.l)}</b>${vs ? `<dl>${vs}</dl>` : ""}</div>`;
+      return `<div class="cd-ft ${cls}"><b>${f.l != null ? h(f.l) : h(f.c[tk] ?? "합계")}</b>${vs ? `<dl>${vs}</dl>` : ""}</div>`;
     };
     const fl = filtered(st), sk = st.sort && st.sort.k;
     let out = "";
@@ -1396,7 +1565,9 @@ const Dash = (() => {
     clearTimeout(rt); rt = setTimeout(() => {
       if (!document.body.classList.contains("dashmode")) return;
       if (lastMob !== mob()) { paint(); return; }
-      hintX($("#dzBody"));
+      const bd = $("#dzBody");
+      if (!mob() && !gridView && !a3View && bd && bd.clientWidth && Math.abs(bd.clientWidth - packW) > 8 && $(".blk", bd)) { paintPage(); return; }   // 폭이 바뀌면 줄 배치를 다시
+      hintX(bd);
       const cs = charts; charts = [];
       cs.forEach((c) => { const el = document.getElementById(c.id); if (!el) return; const w = $(".chslot", el).clientWidth; if (Math.abs(w - c.w) > 8) mountChart(c.id, c.b); else charts.push(c); });
     }, 150);
@@ -1409,7 +1580,7 @@ const Dash = (() => {
   // 리서치 탭 등 다른 화면에서 같은 블록(지표 카드·차트)을 그릴 때. id 접두어를 달리해 대시보드 요소와 겹치지 않는다
   function blocks(list, el, key) {
     const keep = idp, kd = D; idp = "r"; D = LIVE || D;   // 다른 탭(리서치·운용보고서·라인업·기관 상세)은 늘 최신 환율로
-    try { const mounts = []; el.innerHTML = list.map((b, i) => blockHtml(b, `${key}:${b.id || i}`, mounts)).join(""); mounts.forEach((fn) => fn()); }
+    try { const mounts = []; el.innerHTML = list.map((b, i) => blockHtml(b, `${key}:${b.id || i}`, mounts)).join(""); mounts.forEach((fn) => fn()); kfit(el); }
     finally { idp = keep; D = kd; }
   }
   // 약정 계산·화면에 쓰는 도우미(기관 상세) — 늘 최신

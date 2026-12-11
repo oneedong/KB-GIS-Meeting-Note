@@ -260,8 +260,16 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator(`${tabSel}[data-tab="dash"]`).click();
   await page.locator('#dzMain .kc').first().waitFor();
   ok('대시보드 요약 카드', (await page.locator('#dzMain .kc').count()) === 2 && (await page.textContent('#dzMain')).includes('12.30'));
-  ok('대시보드 차트(2계열 범례)', (await page.locator('#dzBody svg.ch path').count()) >= 5 && (await page.locator('#dzBody .lg span').count()) === 2);
-  ok('순위 막대', (await page.locator('#dzBody .hb-r').count()) === 3);
+  ok('대시보드 차트(2계열 범례 또는 값 표)', (await page.locator('#dzBody svg.ch path').count()) >= 5
+    && ((await page.locator('#dzBody .lg span').count()) === 2 || (await page.locator('#dzBody .dt.vt .sw').count()) === 2));
+  ok('순위 막대 + Top N 합계', (await page.locator('#dzBody .hb-r:not(.hb-f)').count()) === 3 && (await page.locator('#dzBody .hb-f').count()) === 1);
+  if (vp.width >= 1000) {   // 빈 곳 없게(사용자 요청 2026-12-11): 맨 위 블록·줄은 모두 본문 폭 전체, 같은 줄 패널은 높이가 같음
+    const lay = await page.evaluate(() => { const bd = document.querySelector('#dzBody'), W = bd.clientWidth;
+      const narrow = [...bd.children].filter((x) => x.matches('.blk,.prow') && x.getBoundingClientRect().width < W - 4).length;
+      const uneven = [...bd.querySelectorAll('.prow')].filter((r) => { const hs = [...r.children].map((c) => Math.round(c.getBoundingClientRect().height)); return Math.max(...hs) - Math.min(...hs) > 2; }).length;
+      return { narrow, uneven, rows: bd.querySelectorAll('.prow').length }; });
+    ok(`빈 곳 없는 배치(줄 폭 전체·같은 줄 높이 같음) ${JSON.stringify(lay)}`, lay.narrow === 0 && lay.uneven === 0);
+  }
   ok('검증은 어긋날 때만 표시(3/3 일치 → 배지 없음)', (await page.locator('#dzMain .ck').count()) === 0);
   // 시트 고르기: PC·태블릿은 왼쪽 목록, 휴대폰은 묶음별 선택 상자
   const pickSheet = (name) => vp.width < 760 ? page.selectOption('#dzNav .dz-pick select', name) : page.locator(`.dz-item[data-s="${name}"]`).click();
