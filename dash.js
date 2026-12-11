@@ -763,6 +763,322 @@ const Dash = (() => {
 
   // ── 한눈에(A3) — 대시보드(Demo) 시트 인쇄 영역을 엑셀 배치 그대로 화면에 맞춰(사용자 요청 2026-11-23) ──
   //    칸 = 절대 위치(열 폭·행 높이 그대로), 차트 = 엑셀 차트 자리에 정리 화면과 같은 데이터로, KPI 달성 막대 = 4행 아래 막대.
+  // ── 근거 보기(사용자 요청 2026-12-11: 한눈에 칸을 누르면 어떻게 산정됐는지 — 근거 표·동적 차트·일자별 드롭다운) ─────────────
+  // 한눈에(A3)의 묶음 제목 칸(병합 폭 = 묶음 폭)으로 구역을 잡고, 누른 칸의 행 이름(묶음 첫 열)·열 이름(머리글 행)으로
+  // 같은 대시보드 데이터 안의 원본 표(입금 내역·월별 발생·계약서·RFP·약정내역·시딩·GP/LP별·마케팅 리스트)를 골라 보여준다.
+  // 엑셀 칸 값과 근거 합계를 나란히 보여 주고(일치/차이), 날짜가 있으면 일자·주·월·분기별 막대(누르면 그 기간만 표에), 누적 선.
+  const nb = (s) => String(s ?? "").replace(/\(.*?\)/g, "").replace(/\s+/g, "").toLowerCase();
+  const ALL = /^(합계|전체건수|종합|주요소계|기타소계)/;
+  function tbl(id) { let out = null; (D.sheets || []).some((s) => { walk(s.view || [], (b) => { if (!out && b.t === "table" && b.id === id) out = b; }); return out; }); return out; }
+  const trows = (id) => { const b = tbl(id); return b ? (b.rows || (b.secs || []).flatMap((x) => x.rows)).map((r) => r.c) : []; };
+  const YR = () => String(D.asof || "").slice(0, 4);
+  const sameAc = (a, b) => !!nb(a) && nb(a) === nb(b);
+  const pnum = (t) => { const m = String(t || "").replace(/,/g, "").match(/-?\d+(?:\.\d+)?/); return m ? +m[0] : null; };
+  const pdig = (t) => { const m = String(t || "").replace(/,/g, "").match(/-?\d+(?:\.(\d+))?/); return m && m[1] ? m[1].length : 0; };
+  // 월별 발생: 섹션(1월~12월·기타) → 달
+  function monRows() {
+    const b = tbl("mon"), y = YR(), out = [];
+    ((b && b.secs) || []).forEach((s) => { const m = /^(\d{1,2})월/.exec(s.h || ""); s.rows.forEach((r) => out.push(Object.assign({ _m: m ? `${y}-${String(m[1]).padStart(2, "0")}` : "", _s: s.h || "" }, r.c))); });
+    return out;
+  }
+  // 펀드 → 자산군(월별 발생에는 자산군이 없어 마케팅 리스트·약정내역·시딩·입금 내역의 같은 펀드로 찾는다)
+  function fundAc() {
+    const L = [];
+    trows("mk").forEach((c) => L.push([c.fd, c.ac])); trows("cm").forEach((c) => { L.push([c.fn, c.ac]); L.push([c.ab, c.ac]); });
+    trows("sd").forEach((c) => L.push([c.fd, c.ac])); trows("cash").forEach((c) => L.push([c.fd, c.sr]));
+    const K = L.filter(([f, a]) => f && a).map(([f, a]) => [nb(f).replace(/[^0-9a-z가-힣]/g, ""), a]);
+    return (fd, gp) => {
+      const k = nb(fd).replace(/[^0-9a-z가-힣]/g, ""); if (!k) return "";
+      const hit = K.find(([f]) => f && (f === k || (f.length > 6 && (k.includes(f) || f.includes(k)))));
+      if (hit) return hit[1];
+      const g = trows("cm").filter((c) => nb(c.gp) === nb(gp)).map((c) => c.ac);
+      return g.length && g.every((a) => a === g[0]) ? g[0] : "";
+    };
+  }
+  const C = (k, l, f) => ({ k, l, f: f || "text" });
+  // 마케팅 리스트 펀드 ↔ 약정내역·월별 발생·입금 행: 운용사가 같으면 우선(같은 운용사 펀드가 여럿이면 펀드명 낱말이 더 맞는 쪽),
+  // 운용사가 달라도 리스트에서 한 펀드에만 있는 4자 이상 낱말이 맞으면 그 펀드(월별 발생은 운용사·펀드 칸이 바뀐 행이 있음). 약정내역 약칭도 그 펀드 낱말에 더함.
+  const GEN = new Set("fund lp scsp the offshore eur usd partners ltd inc co and of series ii iii iv vi vii viii ix xi xii etc".split(" "));
+  const tok = (v) => String(v || "").toLowerCase().split(/[^0-9a-z가-힣]+/).filter((t) => t.length >= 2 && !GEN.has(t));
+  const gpK = (v) => nb(v).replace(/[^0-9a-z가-힣]/g, "");
+  const gpEq = (a, b) => { a = gpK(a); b = gpK(b); return !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a)))); };
+  let mkO = null;
+  function mkOwner() {
+    if (mkO && mkO.d === D) return mkO.f;
+    const y = YR(), X = trows("mk").map((f) => ({ f, t: new Set([...tok(f.fd), ...tok(f.gp)]), g: new Set(tok(f.gp)) }));
+    let cnt;
+    const count = () => { cnt = new Map(); X.forEach((x) => x.t.forEach((t) => cnt.set(t, (cnt.get(t) || 0) + 1))); };
+    const own = (c, strict) => {
+      const ts = new Set([...tok(c.fn), ...tok(c.ab), ...tok(c.fd), ...tok(c.gp)]);
+      let best = null, bs = 0, tie = false;
+      X.forEach((x) => {
+        const g = gpEq(x.f.gp, c.gp), o = [...ts].filter((t) => x.t.has(t));
+        if (!g && (strict || !o.some((t) => cnt.get(t) === 1 && t.length >= 4))) return;
+        const sc = (g ? 10 : 0) + o.length + (o.some((t) => x.g.has(t)) ? 2 : 0);
+        if (sc > bs) { best = x; bs = sc; tie = false; } else if (sc === bs) tie = true;
+      });
+      return best && !tie ? best.f : null;
+    };
+    count();
+    trows("cm").filter((c) => c["u" + y]).forEach((c) => { const f = own(c, 1), x = f && X.find((q) => q.f === f); if (x) [...tok(c.ab), ...tok(c.fn)].forEach((t) => x.t.add(t)); });
+    count();
+    mkO = { d: D, f: own };
+    return own;
+  }
+  // 근거 규칙 — 각 함수는 { src, how, unit, dg, rows:[{d, v, c}], cols, cats?, note? }
+  const SP = {
+    cash(f) {
+      const R = trows("cash").filter((c) => (!f.ac || sameAc(c.sr, f.ac)) && (!f.gp || nb(c.gp) === nb(f.gp)));
+      return { src: `${YR()} 현금기준 수익 · 입금·수익 내역`, how: `수익(원)을 더해 억원으로${f.ac ? ` · 전략 = ${f.ac}` : ""}${f.gp ? ` · 운용사 = ${f.gp}` : ""}`,
+        unit: "억", dg: 2, rows: R.map((c) => ({ d: c.b || c.a || "", v: (c.k || 0) / 1e8, c })),
+        cols: [C("b", "수익인식일"), C("a", "입금결의일"), C("gp", "운용사"), C("fd", "펀드"), C("ty", "보수 유형"), C("sr", "전략", "tag"), C("st", "구분", "tag"), C("k", "수익(원)", "won")] };
+    },
+    mon(f) {
+      const ac = f.ac ? fundAc() : null;
+      const R = monRows().map((c) => Object.assign({ _ac: ac ? ac(c.fd, c.gp) : "" }, c))
+        .filter((c) => (!f.ac || sameAc(c._ac, f.ac)) && (!f.gp || nb(c.gp) === nb(f.gp)) && (!f.lp || String(c.lp || "").split(/\s*·\s*/).some((x) => nb(x) === nb(f.lp) || nb(x).includes(nb(f.lp)))));
+      return { src: `${YR()}년 월별 실적 · 월별 발생 실적`, how: f.usd ? `발생 수수료(USD)를 더해 USD 천으로${f.gp ? ` · 운용사 = ${f.gp}` : ""}` : `발생(억원)을 더함${f.ac ? ` · 펀드의 자산군 = ${f.ac}(마케팅 리스트·약정내역·시딩의 같은 펀드로 분류)` : ""}`,
+        unit: f.usd ? "USD천" : "억", dg: f.usd ? 0 : 2, mOnly: 1,
+        rows: R.map((c) => ({ d: c._m, v: f.usd ? (c.fu || 0) / 1e3 : (c.fk || 0) / 1e8, c: Object.assign({}, c, { _ac: c._ac || (f.ac ? "분류 미확인" : "") }) })),
+        cols: [C("_s", "달"), C("gp", "운용사"), C("fd", "펀드"), C("lp", "기관"), ...(f.ac ? [C("_ac", "자산군(추정)", "tag")] : []), C("us", "약정(USD 환산)", "usd2"), C("fu", "발생(USD)", "usd2"), C("fk", "발생(원)", "won"), C("rt", "수수료율", "pct2")],
+        note: f.lp ? "행 금액은 펀드 전체(여러 기관 합)입니다. 기관별 금액은 '(발생기준) 국내 LP별' 표 기준이라 합계가 다를 수 있습니다." : f.ac ? "월별 발생 표에는 자산군 칸이 없어 같은 펀드의 자산군으로 나눴습니다. 엑셀 분류와 다르면 차이로 보입니다." : "" };
+    },
+    cm(f) {
+      const y = YR(), R = trows("cm").filter((c) => c["u" + y] && (!f.ac || sameAc(c.ac, f.ac)) && (!f.fd || nb(c.fn) === nb(f.fd) || nb(c.ab) === nb(f.fd) || (nb(f.fd).length > 8 && nb(c.fn).includes(nb(f.fd)))));
+      return { src: "약정내역(2022~현재)", how: `${y}년 USD 환산 약정을 더해 USD 백만으로${f.ac ? ` · 자산군 = ${f.ac}` : ""}${f.fd ? ` · 펀드 = ${f.fd}` : ""}`, unit: "USD M", dg: f.card ? 0 : 1, mOnly: 1,
+        rows: R.map((c) => ({ d: c.ym || "", v: (c["u" + y] || 0) / 1e6, c })),
+        cols: [C("ym", "약정연월"), C("ab", "펀드"), C("lp", "기관"), C("gp", "운용사"), C("ac", "자산군", "tag"), C("am", "약정금액", "amt2"), C("u" + y, `${y} USD 환산`, "usd2"), C("r" + y, "수수료율", "pct2"), C("st", "수수료 상태", "tag")],
+        note: f.card && D.fx && D.fx.usd ? `카드의 조원 = USD 합계 × 기준일 매매기준율 ${num(D.fx.usd, 2)}원` : "" };
+    },
+    ct(f) {
+      const ST = { 체결: /^체결완료\(KPI 관련O\)/, 진행: /^진행/, 협의: /^협의/ };
+      const R = trows("ct").filter((c) => (!f.ac || sameAc(c.sr, f.ac)) && (!f.st || ST[f.st].test(c.st || "")) && (f.st || f.card ? true : true));
+      const K = f.card ? R.filter((c) => ST.체결.test(c.st || "")) : R;
+      return { src: `${YR()}년 계약서 · 계약 목록`, how: `계약 건수${f.st ? ` · 체결현황 = ${f.st === "체결" ? "체결완료(KPI 관련O)" : f.st + "중"}` : f.card ? " · 체결완료(KPI 관련O)만 KPI" : ""}${f.ac ? ` · 전략 = ${f.ac}` : ""}`,
+        unit: "건", dg: 0, rows: K.map((c) => ({ d: c.dt || "", v: 1, c })), all: f.card ? R : null,
+        cols: [C("dt", "계약일"), C("cp", "계약 상대방"), C("st", "체결현황", "tag"), C("sr", "전략", "tag"), C("fd", "관련 펀드"), C("ty", "계약 종류"), C("fe", "Fee")] };
+    },
+    rf(f) {
+      const R = trows("rf").filter((c) => (!f.ac || sameAc(c.ac, f.ac)) && (!f.kd || c.kd === f.kd));
+      return { src: `${YR()} RFP·RFI · RFP·RFI 목록`, how: `건수${f.kd ? ` · 구분 = ${f.kd}` : ""}${f.ac ? ` · 자산군 = ${f.ac}` : ""}`, unit: "건", dg: 0,
+        rows: R.map((c) => ({ d: c.dl || "", v: 1, c })), cols: [C("dl", "제출 기한"), C("kd", "구분", "tag"), C("lp1", "실시 LP 기관"), C("dp", "LP 담당부서"), C("ac", "자산군", "tag"), C("sr", "세부전략"), C("sb", "제출기관"), C("sel", "선정")] };
+    },
+    sd(f) {
+      const si = trows("si"), cd = (fd) => { const x = si.find((c) => nb(c.fd) === nb(fd)); return x ? x.cd || x.sd || "" : ""; };
+      const R = trows("sd").filter((c) => !f.ac || sameAc(c.ac, f.ac));
+      return { src: "해외대체 시딩 관리판 · 펀드별 현황", how: f.cnt ? `펀드 수${f.ac ? ` · 자산군 = ${f.ac}` : ""}` : `약정(원)을 더해 억원으로${f.ac ? ` · 자산군 = ${f.ac}` : ""}`, unit: f.cnt ? "개" : "억", dg: f.cnt ? 0 : 2,
+        rows: R.map((c) => ({ d: cd(c.fd), v: f.cnt ? 1 : (c.ck || 0) / 1e8, c: Object.assign({ _cd: cd(c.fd) }, c) })),
+        cols: [C("_cd", "약정일"), C("fd", "펀드명"), C("ac", "자산군", "tag"), C("sr", "세부전략"), C("ck", "약정(원)", "won"), C("dr", "누적 인출(원)", "won"), C("nav", "NAV(원)", "won"), C("irr", "XIRR", "pct2")],
+        soft: !f.cnt, note: f.cnt ? "" : "앱의 시딩 약정은 심사 승인금액 기준(사용자 확인 2026-11-10)이라, 엑셀 칸(약정금액 열)과 다를 수 있습니다." };
+    },
+    hf(f) {   // 행: 본부 행 그대로 · PBS+헤지 = PBS본부+헤지 · 종합 = 세 본부 · 비용차감후 = 종합 − 비용. 열: 누른 분기·월(없으면 종합)
+      const b = tbl("hf"), D0 = trows("hf"), F0 = ((b && b.foot) || []).map((x) => x.c), cols = (b && b.cols) || [];
+      const fr = (n) => F0.find((c) => nb(c.B) === nb(n));
+      const rk = nb(f.row || "종합");
+      let R;
+      if (D0.some((c) => nb(c.B) === rk)) R = D0.filter((c) => nb(c.B) === rk).map((c) => [c, 1]);
+      else if (rk === nb("PBS+헤지")) R = D0.filter((c) => /^(pbs본부|헤지)$/.test(nb(c.B))).map((c) => [c, 1]);
+      else if (rk === "비용차감후") R = D0.map((c) => [c, 1]).concat(fr("비용") ? [[fr("비용"), -1]] : []);
+      else if (rk === "비용") R = fr("비용") ? [[fr("비용"), 1]] : [];
+      else R = D0.map((c) => [c, 1]);
+      const Q = cols.filter((c) => /^(Q\d|\d{1,2}월)$/.test(c.l)).map((c) => [c.k, c.l]);
+      const hit = cols.find((c) => f.col && nb(c.l) === nb(f.col)), k = hit && hit.k !== "B" ? hit.k : "N";
+      const lab = hit && hit.k !== "B" ? hit.l : "종합", cnt = k === "E", amt = k === "D";
+      return { src: "대시보드 시트 · 헤지펀드 등 시딩손익 요약", unit: cnt ? "개" : "억", dg: cnt || amt ? 0 : 1, hl: lab,
+        how: `${lab}${cnt || amt ? "" : " 손익(억원)"} · ${f.row && rk !== "종합" ? f.row : "종합"}${rk === nb("PBS+헤지") ? " = PBS본부 + 헤지" : rk === "종합" ? " = PBS본부 + 헤지 + 국제영업본부" : rk === "비용차감후" ? " = 세 본부 합 − 비용" : ""}`,
+        catT: "분기·월별", cats: Q.map(([q, l]) => ({ l, v: R.reduce((a, [c, sg]) => a + sg * (typeof c[q] === "number" ? c[q] : 0), 0) })),
+        rows: R.map(([c, sg]) => ({ d: "", v: sg * (typeof c[k] === "number" ? c[k] : 0), c: Object.assign({}, c, { B: sg < 0 ? `(−) ${c.B}` : c.B }) })),
+        cols: [C("B", "구분"), C("D", "투자금액", "n0"), C("E", "펀드개수", "n0"), ...Q.map(([q, l]) => C(q, l, "n1")), C("N", "종합", "n1")] };
+    },
+    yr(f) {   // 지난 연도 자산군별 Cash — 연도 표(건별 자산군 없음)
+      const r = trows("c").find((c) => sameAc(c.nm, f.ac)), R = f.ac && !ALL.test(nb(f.ac)) ? (r ? [r] : []) : trows("c");
+      const ys = ["2023", "2024", "2025", YR()].filter((v, i, a) => a.indexOf(v) === i);
+      return { src: "(현금기준, 발생기준, 계약건) 자산군별 · 자산군별 수익(Cash)", how: `연도별 Cash 수익(원) ÷ 1억${f.ac ? ` · 자산군 = ${f.ac}` : ""}`, unit: "억", dg: 1, pick: f.y,
+        cats: ys.map((y) => ({ l: y, v: R.reduce((a, c) => a + ((c["y" + y] || 0) / 1e8), 0) })),
+        rows: R.map((c) => ({ d: "", v: (c["y" + f.y] || 0) / 1e8, c })), cols: [C("nm", "구분"), ...ys.map((y) => C("y" + y, y + "년", "wk"))],
+        note: f.y && f.y !== YR() ? `${f.y}년은 건별 입금 내역에 자산군 칸이 없어 연도 합계 표로 보여 줍니다. 건별 입금은 '수익 이력 (2018~)'에서 볼 수 있습니다.` : "" };
+    },
+    gp(f) {   // Top 5 GP — 연도별(운용사별 표) + 올해 건별
+      const r = trows("gp").find((c) => nb(c.nm) === nb(f.gp)) || {};
+      const ys = ["2023", "2024", "2025", YR()].filter((v, i, a) => a.indexOf(v) === i);
+      const base = f.cash ? SP.cash({ gp: f.gp }) : SP.mon({ gp: f.gp, usd: 1 });
+      return Object.assign(base, { g0: "cat", cats: ys.map((y) => ({ l: y, v: f.cash ? (r["c" + y] || 0) / 1e8 : (r["a" + y] || 0) / 1e3 })), catT: "연도별(운용사별 표)",
+        tot: f.cash ? (r["c" + YR()] || 0) / 1e8 : (r["a" + YR()] || 0) / 1e3, how: `${f.cash ? "Cash" : "발생"} · 운용사 = ${f.gp} — 위 막대는 운용사별 표의 연도별 값, 아래 표는 ${YR()}년 건별` });
+    },
+    lp(f) {
+      const r = trows("lp").find((c) => nb(c.nm) === nb(f.lp)) || {};
+      const ys = ["2023", "2024", "2025", YR()].filter((v, i, a) => a.indexOf(v) === i);
+      return Object.assign(SP.mon({ lp: f.lp, usd: 1 }), { g0: "cat", cats: ys.map((y) => ({ l: y, v: (r["y" + y] || 0) / 1e3 })), catT: "연도별(국내 LP별 표)",
+        tot: (r["y" + YR()] || 0) / 1e3, how: `발생(USD 천) · 기관 = ${f.lp} — 위 막대는 국내 LP별 표, 아래 표는 그 기관이 들어간 ${YR()}년 펀드` });
+    },
+    mk(f) {   // f: { fd, grp: 주요|기타|합계, col }
+      const y = YR(), b = tbl("mk"), secs = (b && b.secs) || [], L = trows("mk"), own = mkOwner();
+      const one = f.fd ? L.filter((c) => nb(c.fd) === nb(f.fd)).concat(L.filter((c) => nb(c.fd) !== nb(f.fd) && (nb(c.fd).includes(nb(f.fd)) || nb(f.fd).includes(nb(c.fd)))))[0] : null;
+      const main = new Set(((secs[0] || {}).rows || []).map((r) => r.c)), grp = one ? "" : f.grp || "합계";
+      const inSet = (c) => { const o = own(c, c.u2026 != null || c["u" + y] != null); return one ? o === one : grp === "주요" ? main.has(o) : grp === "기타" ? !main.has(o) : true; };
+      const ft = one || (((grp === "주요" ? secs[0] : grp === "기타" ? secs[1] : b) || {}).foot || [{}])[0].c || {};
+      const mm = /^(\d{1,2})월$/.exec(f.col || ""), mi = mm ? +mm[1] : 0;
+      const kd = mi ? "m" : /^발생/.test(f.col || "") ? "fk" : /^인식/.test(f.col || "") ? "rc" : /^미인식/.test(f.col || "") ? "ur" : /^Fee/.test(f.col || "") ? "fe" : "sm";
+      const who = one ? `${one.gp} · ${one.fd}` : grp === "합계" ? "리스트 전체" : `${grp} 소계`;
+      const M = Array.from({ length: 12 }, (_, i) => i), mo = ft.mo || {};
+      const base = { src: `${y}년 주요 마케팅 펀드 리스트`, catT: "월별 약정·로드쇼(리스트)", catU: one && one.cy ? `${one.cy} mil` : "USD mil", hl: mi ? `${mi}월` : "", g0: "cat",
+        cats: M.map((i) => ({ l: `${i + 1}월`, v: (mo.cm || [])[i] || 0, n: (mo.rs || [])[i] || 0 })),
+        kv: one ? [["자산군", one.ac], ["통화", one.cy], ["Fee(bp)", one.fe], ["판매(mil)", one.sm], ["로드쇼", one.nrs ? one.nrs + "회" : "-"], ["발생(억)", one.fk != null ? num(one.fk, 2) : "-"], ["인식(억)", one.rc != null ? num(one.rc / 1e8, 2) : "-"], ["상태", one.st || "-"]] : null };
+      const cmR = trows("cm").filter((c) => c["u" + y] && inSet(c) && (!mi || c.ym === `${y}-${String(mi).padStart(2, "0")}`));
+      const cmCols = [C("ym", "약정연월"), C("ab", "펀드"), C("lp", "기관"), C("gp", "운용사"), C("cy", "통화", "tag"), C("am", "약정금액", "amt2"), C("u" + y, `${y} USD 환산`, "usd2"), C("r" + y, "수수료율", "pct2")];
+      if (kd === "m" || kd === "sm") {
+        const fc = one && one.cy ? one.cy : "USD";
+        return Object.assign(base, { src: base.src + " + 약정내역(2022~현재)", unit: `${fc} mil`, dg: 0,
+          how: `${who}${mi ? ` · ${mi}월` : ""} 약정 = 약정내역 ${y}년 행${one ? `(펀드 통화 ${fc} 그대로${cmR.some((c) => c.cy !== fc) ? ", 통화가 다른 행은 USD 환산" : ""})` : "의 USD 환산(EUR 펀드는 환산해 더함)"}을 백만 단위로`,
+          rows: cmR.map((c) => ({ d: c.ym || "", v: (one && c.cy === fc ? c.am : c["u" + y]) / 1e6, c })), cols: cmCols });
+      }
+      if (kd === "fe") {
+        const w = cmR.reduce((a, c) => a + c["u" + y], 0), r = w ? cmR.reduce((a, c) => a + c["u" + y] * (c["r" + y] || 0), 0) / w * 1e4 : null;
+        return Object.assign(base, { unit: "bp", dg: 1, tot: r, how: `${who} 수수료율 = 약정내역 ${y}년 수수료율을 USD 환산 약정으로 가중평균(bp)`,
+          rows: cmR.map((c) => ({ d: c.ym || "", v: 0, c })), cols: cmCols, sumOff: 1,
+          note: one ? "" : "엑셀 소계·합계의 Fee(bp) = 발생 수수료 ÷ 판매(엑셀 수식)라 가중평균과 조금 다를 수 있습니다." });
+      }
+      const monR = kd === "rc" ? [] : monRows().filter(inSet), cashR = kd === "fk" ? [] : trows("cash").filter((c) => typeof c.m === "number" && inSet(c));
+      const rows = monR.map((c) => ({ d: c._m, v: (c.fk || 0) / 1e8, c: { _d: c._s, _k: "발생", gp: c.gp, fd: c.fd, lp: c.lp, _v: (c.fk || 0) / 1e8 } }))
+        .concat(cashR.map((c) => ({ d: c.b || c.a || "", v: (kd === "ur" ? -1 : 1) * c.m / 1e8, c: { _d: c.b || c.a, _k: "인식", gp: c.gp, fd: c.fd, lp: c.ty, _v: (kd === "ur" ? -1 : 1) * c.m / 1e8 } })));
+      const off = one ? [] : [...new Set(rows.length ? L : [])].filter((x) => grp === "합계" || (grp === "주요") === main.has(x)).map((x) => {
+        const m = monR.filter((c) => own(c) === x).reduce((a, c) => a + (c.fk || 0) / 1e8, 0), k = cashR.filter((c) => own(c) === x).reduce((a, c) => a + c.m / 1e8, 0);
+        const lv = kd === "fk" ? x.fk || 0 : kd === "rc" ? (x.rc || 0) / 1e8 : x.ur || 0, cv = kd === "fk" ? m : kd === "rc" ? k : m - k;
+        return Math.abs(lv - cv) >= 0.05 ? `${x.fd}(리스트 ${num(lv, 2)} · 내역 ${num(cv, 2)})` : "";
+      }).filter(Boolean);
+      return Object.assign(base, { unit: "억", dg: 1, g0: "m",
+        how: `${who} ${kd === "fk" ? "발생 = 월별 발생 실적의 발생(원)" : kd === "rc" ? `인식 = 입금·수익 내역의 '${y}년 발생분 수익인식'` : "미인식 = 발생(월별 발생 실적) − 인식(입금·수익 내역)"} 합(억원)`,
+        rows, cols: [C("_d", "날짜·달"), C("_k", "구분", "tag"), C("gp", "운용사"), C("fd", "펀드"), C("lp", kd === "fk" ? "기관" : "기관·보수"), C("_v", "억원", "n2")],
+        note: (off.length ? `리스트 칸과 내역 합이 다른 펀드: ${off.join(", ")}. ` : "") + "월별 발생·입금 내역은 펀드 이름이 리스트와 달라 운용사·펀드명으로 맞췄습니다." });
+    },
+  };
+  // A3 묶음 제목 → 규칙. hdr = 제목에서 머리글 행까지, key = 행 이름 열(묶음 첫 열에서 몇 칸)
+  const DR = [
+    { re: /^PA 수수료수익\s*\(Cash\)/, card: 1, go: () => SP.cash({}) },
+    { re: /^PA 수수료수익\s*\(발생\)/, card: 1, go: () => SP.mon({}) },
+    { re: /^PA 판매금액/, card: 1, go: () => SP.cm({ card: 1 }) },
+    { re: /^신규 PA 계약/, card: 1, go: () => SP.ct({ card: 1 }) },
+    { re: /^헤지펀드 등 시딩손익\s*\(종합\)/, card: 1, go: () => SP.hf({ row: "종합" }) },
+    { re: /^연도별 자산군별 수익/, go: (r, c) => (!c || c === YR()) && r && !ALL.test(nb(r)) && !/^\d{4}$/.test(c || "x") ? SP.cash({ ac: r }) : (c === YR() ? SP.cash({ ac: ALL.test(nb(r)) ? "" : r }) : SP.yr({ ac: r, y: /^\d{4}$/.test(c || "") ? c : "" })) },
+    { re: /^자산군별 종합/, go: (r, c) => { const ac = r && !ALL.test(nb(r)) ? r : ""; return c === "발생" ? SP.mon({ ac }) : /^(체결|진행|협의)$/.test(c || "") ? SP.ct({ ac, st: c }) : c === "약정" ? SP.cm({ ac }) : SP.cash({ ac }); } },
+    { re: /^RFI\s*\/\s*RFP/, go: (r, c) => SP.rf({ ac: r && !ALL.test(nb(r)) ? r : "", kd: /^(RFI|RFP)$/.test(c || "") ? c : "" }) },
+    { re: /^해외대체 시딩 현황/, go: (r, c) => SP.sd({ ac: r && !ALL.test(nb(r)) && !/누적수익/.test(r) ? r : "", cnt: c === "펀드" }) },
+    { re: /^Top 5 GP\s+발생/, key: 1, go: (r) => r ? SP.gp({ gp: r }) : SP.mon({ usd: 1 }) },
+    { re: /^Top 5 LP/, key: 1, go: (r) => r ? SP.lp({ lp: r }) : SP.mon({ usd: 1 }) },
+    { re: /^Top 5 GP\s+Cash/, key: 1, go: (r) => r ? SP.gp({ gp: r, cash: 1 }) : SP.cash({}) },
+    { re: /^연도별 수익/, card: 1, go: () => SP.yr({}) },
+    { re: /^월별 수익/, card: 1, go: () => Object.assign(SP.cash({}), { g0: "m" }) },
+    { re: /^헤지펀드 등 시딩손익 요약/, go: (r, c) => SP.hf({ row: r, col: c }) },
+    { re: /^\d{4}년 주요 마케팅 펀드/, hdr: 2, key: 2, go: (r, c) => SP.mk({ fd: r && !ALL.test(nb(r)) ? r : "", grp: /^주요/.test(nb(r)) ? "주요" : /^기타/.test(nb(r)) ? "기타" : "합계", col: c }) },
+  ];
+  // 구역: 제목 칸의 병합 폭 = 묶음 폭, 아래로는 겹치는 다음 제목 전까지
+  function a3Zones(A) {
+    const cov = new Map(), Z = [];
+    A.cells.forEach((x) => { const [r, c, t, , cs, rs] = x; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) cov.set((r + i) + ":" + (c + j), x); });
+    A.cells.forEach(([r, c, t, , cs]) => { const s = String(t || "").trim(); const rc = s && DR.find((x) => x.re.test(s)); if (rc && !Z.some((z) => z.rc === rc)) { const g = s.split(/\s{2,}/); Z.push({ r, c, c1: c + cs, rc, t: g[0] + (g[1] && g[1].length <= 12 ? " · " + g[1] : "") }); } });
+    Z.forEach((z) => { const n = Z.filter((o) => o.r > z.r && o.c < z.c1 && o.c1 > z.c).sort((a, b) => a.r - b.r)[0]; z.r1 = n ? n.r : A.rh.length; });
+    const txt = (r, c) => { const x = cov.get(r + ":" + c); return x ? String(x[2] || "").trim() : ""; };
+    return { Z, txt, at: (r, c) => Z.find((z) => r >= z.r && r < z.r1 && c >= z.c && c < z.c1) };
+  }
+  let ddState = null;
+  function drillAt(r, c, A) {
+    const Q = a3Zones(A), z = Q.at(r, c); if (!z) return;
+    const hr = z.r + (z.rc.hdr || 1), kc = z.c + (z.rc.key || 0);
+    const row = z.rc.card || r <= hr ? "" : Q.txt(r, kc), col = z.rc.card || r < hr ? "" : Q.txt(hr, c);
+    let val = z.rc.card ? Q.txt(z.r + 1, z.c) : (r > z.r ? Q.txt(r, c) : ""), cl = col;
+    if (z.rc.key === 1 && r > hr && (c <= kc || pnum(val) == null)) {   // Top 5: 순위·이름 칸 → 같은 행 맨 오른쪽 값
+      for (let j = z.c1 - 1; j > c; j--) { const t = Q.txt(r, j); if (pnum(t) != null) { val = t; cl = Q.txt(hr, j); break; } }
+    }
+    if (z.rc.hdr === 2) val = val.replace(/\s*\(\d+\)\s*$/, "").replace(/^[·\-]$/, "");
+    let sp; try { sp = z.rc.go(row, cl); } catch (e) { sp = null; }
+    if (!sp) return;
+    ddState = { z: z.t, row, col: cl === row || z.rc.key === 1 ? "" : cl, val: (val === row ? "" : val), sp, g: sp.g0 || (sp.mOnly ? "m" : "d"), p: "", cum: false, pick: "" };
+    ddOpen();
+  }
+  function bucket(d, g) {
+    const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(String(d || "")); if (!m) return "기타";
+    const [, y, mo, da] = m;
+    if (g === "m" || !da) return g === "q" ? `${y} Q${Math.ceil(+mo / 3)}` : `${y}-${mo}`;
+    if (g === "q") return `${y} Q${Math.ceil(+mo / 3)}`;
+    if (g === "w") { const t = new Date(`${y}-${mo}-${da}T00:00:00`); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")} 주`; }
+    return `${y}-${mo}-${da}`;
+  }
+  function ddRows() {
+    const S = ddState, sp = S.sp;
+    return sp.rows.filter((x) => !S.p || String(x.d || "").startsWith(S.p)).filter((x) => !S.pick || bucket(x.d, S.g) === S.pick);
+  }
+  function ddChart() {
+    const S = ddState, sp = S.sp, H = 210, pl = 46, pb = 34, pt = 12;
+    const W = Math.max(300, Math.round(Math.min(window.innerWidth || 820, 820) - ((window.innerWidth || 820) <= 760 ? 38 : 52)));   // 서랍 폭 그대로(글자가 늘거나 눌리지 않게)
+    let cats;
+    if (sp.cats && (!sp.rows.some((x) => x.d) || S.g === "cat")) cats = sp.cats.map((x) => ({ k: x.l, v: x.v, n: x.n }));
+    else {
+      const m = new Map();
+      sp.rows.filter((x) => !S.p || String(x.d || "").startsWith(S.p)).forEach((x) => { const k = bucket(x.d, S.g); m.set(k, (m.get(k) || 0) + (x.v || 0)); });
+      cats = [...m.entries()].sort((a, b) => (a[0] === "기타") - (b[0] === "기타") || a[0].localeCompare(b[0])).map(([k, v]) => ({ k, v }));
+    }
+    if (!cats.length) return `<div class="dd-none">차트로 볼 날짜·값이 없습니다.</div>`;
+    let run = 0; const cumv = cats.map((x) => (run += x.v));
+    const vals = cats.map((x) => x.v).concat(S.cum ? cumv : []), mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = mx - mn || 1;
+    const y = (v) => pt + (H - pt - pb) * (mx - v) / span, bw = (W - pl - 8) / cats.length;
+    const tick = [mx, (mx + mn) / 2, mn].map((v) => `<line class="gl" x1="${pl}" x2="${W - 4}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${pl - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${h(num(v, Math.abs(span) < 10 ? 1 : 0))}</text>`).join("");
+    const step = Math.ceil(cats.length / 12), oneY = new Set(cats.map((x) => String(x.k).slice(0, 4))).size === 1;
+    const xl = (k) => { const m = /^(\d{4})-(\d{2})$/.exec(k); return m ? (oneY ? `${+m[2]}월` : `${m[1].slice(2)}.${m[2]}`) : k.replace(/^\d{4}-/, "").replace(/ 주$/, ""); };
+    const bars = cats.map((x, i) => { const w = Math.max(1, Math.min(bw * 0.76, 64)), x0 = pl + i * bw + (bw - w) / 2, y0 = y(Math.max(0, x.v)), hh = Math.abs(y(x.v) - y(0));
+      const lab = i % step === 0 ? `<text class="xl" x="${(x0 + w / 2).toFixed(1)}" y="${H - pb + 14}" text-anchor="middle">${h(xl(x.k))}</text>${x.n ? `<text class="xn" x="${(x0 + w / 2).toFixed(1)}" y="${H - pb + 27}" text-anchor="middle">${x.n}회</text>` : ""}` : "";
+      return `<g class="dd-b${S.pick === x.k || (S.g === "cat" && sp.hl && sp.hl === x.k) ? " on" : ""}${x.v < 0 ? " neg" : ""}" data-k="${h(x.k)}"><rect x="${pl + i * bw}" y="${pt}" width="${bw}" height="${H - pt - pb}" class="hit"/><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0.5, hh).toFixed(1)}" rx="2"/><title>${h(x.k)} · ${h(num(x.v, S.g === "cat" && sp.catU ? 1 : sp.dg))} ${h(S.g === "cat" && sp.catU || sp.unit)}${x.n ? ` · 로드쇼 ${x.n}회` : ""}${S.cum ? ` · 누적 ${h(num(cumv[i], sp.dg))}` : ""}</title>${lab}</g>`; }).join("");
+    const line = S.cum ? `<polyline class="dd-cum" points="${cumv.map((v, i) => `${(pl + i * bw + bw / 2).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>` : "";
+    return `<svg class="dd-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="근거 차트">${tick}<line class="ax" x1="${pl}" x2="${W - 4}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>${bars}${line}</svg>`;
+  }
+  function ddTable() {
+    const S = ddState, sp = S.sp, R = ddRows().slice().sort((a, b) => String(b.d || "").localeCompare(String(a.d || "")));
+    if (!sp.cols || !sp.cols.length || !R.length) return `<div class="dd-none">${sp.rows.length ? "고른 기간에 해당하는 행이 없습니다." : "건별 근거 행이 없습니다(위 막대가 원본 표 값)."}</div>`;
+    const tot = R.reduce((a, x) => a + (x.v || 0), 0);
+    return `<div class="dd-tw"><table class="dd-t"><thead><tr>${sp.cols.map((c) => `<th${isNum(c) ? ' class="n"' : ""}>${h(c.l)}</th>`).join("")}</tr></thead>
+      <tbody>${R.map((x) => `<tr>${sp.cols.map((c) => `<td${isNum(c) ? ' class="n"' : String(x.c[c.k] ?? "").length > 14 ? ' class="tx"' : ""}>${cell(c, x.c) || ""}</td>`).join("")}</tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="${sp.cols.length}">${R.length}건${S.pick ? ` · ${h(S.pick)}` : ""}${sp.sumOff ? "" : ` · 합계 <b>${h(num(tot, sp.dg))} ${h(sp.unit)}</b>`}</td></tr></tfoot></table></div>`;
+  }
+  function ddOpen() {
+    let el = $("#dd");
+    if (!el) { el = document.createElement("div"); el.id = "dd"; el.className = "dd-wrap"; document.body.appendChild(el); }
+    const S = ddState, sp = S.sp, hasD = sp.rows.some((x) => /^\d{4}-\d{2}/.test(String(x.d || ""))), hasDay = sp.rows.some((x) => /^\d{4}-\d{2}-\d{2}/.test(String(x.d || "")));
+    const sum = sp.tot != null ? sp.tot : sp.rows.reduce((a, x) => a + (x.v || 0), 0), xv = pnum(S.val), tol = 0.5 * Math.pow(10, -pdig(S.val)) + 1e-9;
+    const unitEq = !/조원|억|건|개|%/.test(S.val) || /억|건|개/.test(S.val);
+    const ok = xv == null ? null : (Math.abs(sum - xv) <= tol || (/조원/.test(S.val) && D.fx && Math.abs(sum * D.fx.usd / 1e6 - xv) <= tol));
+    const months = [...new Set(sp.rows.map((x) => String(x.d || "").slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m)))].sort();
+    const G = [["d", "일자별", hasDay], ["w", "주별", hasDay], ["m", "월별", hasD], ["q", "분기별", hasD], ["cat", sp.catT || "원본 표", !!sp.cats]].filter((x) => x[2]);
+    if (!G.some((x) => x[0] === S.g)) S.g = G.length ? G[0][0] : "cat";
+    el.innerHTML = `<div class="dd-back" data-x="1"></div><aside class="dd" role="dialog" aria-modal="true" aria-labelledby="ddT">
+      <header class="dd-h"><div><div class="eyebrow">${h(S.z)} · 근거</div><h3 id="ddT">${h([S.row, S.col].filter(Boolean).join(" · ") || "전체")}</h3></div><button type="button" class="btn sm" data-x="1">닫기</button></header>
+      <div class="dd-sum">${S.val ? `<div><small>엑셀 칸</small><b>${h(S.val)}</b></div>` : ""}<div><small>근거 합계</small><b>${sum == null || isNaN(sum) ? "-" : `${h(num(sum, sp.dg))} ${h(sp.unit)}`}</b>${/조원/.test(S.val) && D.fx ? `<small> ≈ ${h(num(sum * D.fx.usd / 1e6, 2))}조원</small>` : ""}</div>
+        ${ok == null || !unitEq && !/조원/.test(S.val) ? "" : `<span class="dd-ok ${ok ? "y" : sp.soft ? "s" : "n"}">${ok ? "엑셀 값과 일치" : `${sp.soft ? "기준 차이" : "차이"} ${h(num(sum - xv, Math.max(1, pdig(S.val))))}`}</span>`}</div>
+      <p class="dd-how"><b>근거</b> ${h(sp.src)} · ${h(sp.how)}</p>
+      ${sp.kv ? `<dl class="dd-kv">${sp.kv.map(([k, v]) => `<div><dt>${h(k)}</dt><dd>${h(v == null || v === "" ? "-" : v)}</dd></div>`).join("")}</dl>` : ""}
+      <div class="dd-ctl">${G.length > 1 ? `<label>보기 <select id="ddG">${G.map(([k, l]) => `<option value="${k}"${S.g === k ? " selected" : ""}>${h(l)}</option>`).join("")}</select></label>` : G.length ? `<span class="ro">${h(G[0][1])}</span>` : ""}
+        ${months.length > 1 && S.g !== "cat" ? `<label>기간 <select id="ddP"><option value="">전체</option>${months.map((m) => `<option${S.p === m ? " selected" : ""}>${m}</option>`).join("")}</select></label>` : ""}
+        ${S.g !== "cat" ? `<label class="dd-ck"><input type="checkbox" id="ddC"${S.cum ? " checked" : ""}> 누적</label>` : ""}
+        ${S.pick ? `<button type="button" class="btn sm" id="ddU">${h(S.pick)} 선택 해제</button>` : `${S.g === "cat" ? (sp.cats.some((x) => x.n) ? `<span class="ro dd-tip">막대 아래 = 로드쇼 횟수</span>` : "") : `<span class="ro dd-tip">막대를 누르면 그 기간만 표에</span>`}`}</div>
+      <div class="dd-ch">${ddChart()}</div>
+      ${ddTable()}
+      ${sp.note ? `<p class="dd-note">${h(sp.note)}</p>` : ""}</aside>`;
+    el.hidden = false; document.body.classList.add("dd-on-body");
+    if (!(history.state && history.state.dd)) { try { history.pushState({ dd: 1 }, "", location.hash); } catch (e) {} }
+    $$("[data-x]", el).forEach((b) => b.onclick = () => ddClose());
+    const g = $("#ddG", el); if (g) g.onchange = () => { S.g = g.value; S.pick = ""; ddOpen(); };
+    const p = $("#ddP", el); if (p) p.onchange = () => { S.p = p.value; S.pick = ""; ddOpen(); };
+    const cc = $("#ddC", el); if (cc) cc.onchange = () => { S.cum = cc.checked; ddOpen(); };
+    const u = $("#ddU", el); if (u) u.onclick = () => { S.pick = ""; ddOpen(); };
+    $$(".dd-b", el).forEach((b) => b.onclick = () => { if (S.g === "cat") return; S.pick = S.pick === b.dataset.k ? "" : b.dataset.k; ddOpen(); });
+    const x = $(".dd-h .btn", el); if (x && !el.dataset.f) { el.dataset.f = 1; x.focus(); }
+  }
+  function ddClose(fromPop) {
+    const el = $("#dd"); if (!el || el.hidden) return;
+    el.hidden = true; el.innerHTML = ""; delete el.dataset.f; document.body.classList.remove("dd-on-body"); ddState = null;
+    if (!fromPop && history.state && history.state.dd) { try { history.back(); } catch (e) {} }
+  }
+  addEventListener("popstate", () => { const el = $("#dd"); if (el && !el.hidden) ddClose(true); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { const el = $("#dd"); if (el && !el.hidden) ddClose(); } });
+
   function paintA3(s, host) {
     const A = s.a3, X0 = [0], Y0 = [0];
     A.cols.forEach((w) => X0.push(X0[X0.length - 1] + w)); A.rh.forEach((v) => Y0.push(Y0[Y0.length - 1] + v));
@@ -770,7 +1086,7 @@ const Dash = (() => {
     const byId = {}; walk(s.view || [], (b) => { if (b.id && b.t === "col") byId[b.id] = b; });
     const nc = A.cols.length, full = new Set();
     A.cells.forEach(([r, c, t, , cs, rs]) => { if (t) for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) full.add((r + a) + ":" + (c + b)); });
-    const zKey = "kbnote-a3z2", saved = LS.get(zKey, null);
+    const zKey = "kbnote-a3z2", saved = LS.get(zKey, null), ZQ = a3Zones(A);
     host.innerHTML = `
       <div class="sh-tools a3tools"><span class="a3cap">엑셀 「대시보드」 시트(A3 인쇄 영역) 배치 그대로 · 화면에 꽉 차게 · 차트는 정리 화면과 같은 데이터</span>
         <div class="sh-zoom" role="group" aria-label="확대"><button type="button" class="btn sm" id="zOut" aria-label="축소">−</button><span id="zLab">100%</span><button type="button" class="btn sm" id="zIn" aria-label="확대">+</button><button type="button" class="btn sm" id="zFit">화면 맞춤</button>${document.fullscreenEnabled ? `<button type="button" class="btn sm" id="zFull" aria-label="전체 화면">전체 화면</button>` : ""}</div></div>
@@ -800,7 +1116,7 @@ const Dash = (() => {
           else { let e = c - 1; while (e >= 0 && !full.has(r + ":" + e)) e--; spill = X[c] - X[e + 1]; }
         }
         const sp = spill > 2 ? ` style="max-width:${(X[c + cs] - X[c] + spill - 6).toFixed(1)}px"` : "";
-        out += `<div class="a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}" style="${box(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${t ? `<span${sp}>${h(t).replace(/\n/g, "<br>")}</span>` : ""}</div>`;
+        out += `<div class="a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && ZQ.at(r, c) ? " dd-c" : ""}" data-r="${r}" data-c="${c}" style="${box(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${t ? `<span${sp}>${h(t).replace(/\n/g, "<br>")}</span>` : ""}</div>`;
       });
       (A.bars || []).forEach((b) => {
         const p = Math.max(0, Math.min(1, b.p || 0));
@@ -812,7 +1128,7 @@ const Dash = (() => {
         const [ro, co, ro2, co2] = c.o || [0, 0, 0, 0];
         const l = X[c.c0] + co * sx, t = Y[c.r0] + ro * sy, w = X[c.c1] + co2 * sx - l, hh = Y[c.r1] + ro2 * sy - t;
         const id = "a3ch" + i;
-        out += `<div class="a3ch" id="${id}" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${w.toFixed(1)}px;height:${hh.toFixed(1)}px"><div class="chslot"></div></div>`;
+        out += `<div class="a3ch dd-c" id="${id}" data-r="${c.r0}" data-c="${c.c0}" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${w.toFixed(1)}px;height:${hh.toFixed(1)}px"><div class="chslot"></div></div>`;
         mounts.push(() => {
           const el = document.getElementById(id); if (!el) return;
           const one = Object.assign({}, b, { title: "" });
@@ -848,6 +1164,14 @@ const Dash = (() => {
     }
     refit(); setZ(saved != null ? saved : 1);
     a3View = { fit: () => { refit(); } };
+    let ddT = 0;
+    cv.addEventListener("click", (e) => {
+      const el = e.target.closest(".dd-c"); if (!el) return;
+      const r = +el.dataset.r, c = +el.dataset.c;
+      clearTimeout(ddT); ddT = setTimeout(() => drillAt(r, c, A), matchMedia("(pointer:coarse)").matches ? 320 : 0);
+    });
+    cv.addEventListener("dblclick", () => clearTimeout(ddT));
+    wrap.addEventListener("touchstart", (e) => { if (e.touches.length > 1) clearTimeout(ddT); }, { passive: true });
     const zoomAt = (nz, mx, my) => {
       const cx = (wrap.scrollLeft + mx) / z, cy = (wrap.scrollTop + my) / z;
       setZ(nz, true); wrap.scrollLeft = cx * z - mx; wrap.scrollTop = cy * z - my;
@@ -861,7 +1185,7 @@ const Dash = (() => {
         const now = Date.now();
         if (now - lastTap < 300) {
           e.preventDefault(); const r = wrap.getBoundingClientRect(), t = e.touches[0];
-          if (z < 1.5) zoomAt(2.4, t.clientX - r.left, t.clientY - r.top); else setZ(1, false);
+          clearTimeout(ddT); if (z < 1.5) zoomAt(2.4, t.clientX - r.left, t.clientY - r.top); else setZ(1, false);
           lastTap = 0; return;
         }
         lastTap = now;

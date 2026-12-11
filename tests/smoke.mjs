@@ -51,12 +51,31 @@ const HENC = join(ROOT, 'tests', '_hist.enc.json'), HIDX = join(ROOT, 'tests', '
   writeFileSync(HIDX, JSON.stringify({ v: 1, months: [{ m: '2026-01', asof: '2026-01-01', gen: '' }, { m: '2025-12', asof: '2025-12-31', gen: '' }] }));
 }
 let serveFees = false;
+// 한눈에(A3) 근거 보기: 가상 대시보드에 A3 배치(제목·값 칸) + 가상 입금 내역 표(id cash)를 붙인 판 — 맨 뒤 점검 때만 내보낸다
+const AENC = join(ROOT, 'tests', '_a3.enc.json');
+{
+  const d = JSON.parse(readFileSync(join(ROOT, 'tests/dash-fixture.json'), 'utf8'));
+  const demo = d.sheets.find((x) => x.name === '대시보드(Demo)');
+  demo.a3 = { cols: [30, 70, 70, 70, 70], rh: [22, 30, 14, 22, 20, 20, 20], charts: [], bars: [], cells: [
+    [0, 0, 'PA 수수료수익 (Cash)', 1, 3, 1, 10, 'c', 0], [1, 0, '0.30억', 0, 3, 1, 14, 'c', 0],
+    [3, 0, '연도별 자산군별 수익 (Cash)   억원', 1, 5, 1, 10, 'c', 0], [4, 0, '자산군', 2, 2, 1, 9, 'c', 0], [4, 2, '2026', 2, 1, 1, 9, 'c', 0],
+    [5, 0, 'PE', 2, 2, 1, 9, 'c', 0], [5, 2, '0.2', 2, 1, 1, 9, 'c', 0], [6, 0, '합계', 2, 2, 1, 9, 'c', 0], [6, 2, '0.3', 2, 1, 1, 9, 'c', 0]] };
+  const T = (k, l, f) => ({ k, l, f: f || 'text' });
+  d.sheets.find((x) => x.name === '샘플 수익표').view.push({ t: 'table', id: 'cash', title: '가상 입금 내역',
+    cols: [T('b', '수익인식일', 'date'), T('a', '입금결의일', 'date'), T('gp', '운용사'), T('fd', '펀드'), T('ty', '보수 유형'), T('sr', '전략', 'tag'), T('st', '구분', 'tag'), T('k', '수익(원)', 'won')],
+    rows: [{ c: { b: '2026-01-05', a: '2026-01-05', gp: 'Demo Partners', fd: 'Demo Fund I', ty: '판매', sr: 'PE', st: '수취', k: 20000000 } },
+      { c: { b: '2026-01-20', a: '2026-01-21', gp: 'Sample Capital', fd: 'Sample Credit II', ty: '관리', sr: 'PC', st: '수취', k: 10000000 } }] });
+  const tj = join(ROOT, 'tests', '_a3-src.json'); writeFileSync(tj, JSON.stringify(d));
+  execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', tj, AENC, '--salt-from', ENC],
+    { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
+}
+let serveA3 = false;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
-  const file = p === '/data.enc.json' ? ENC : p === '/dash.enc.json' ? DENC : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC
+  const file = p === '/data.enc.json' ? ENC : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC
     : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
@@ -649,6 +668,46 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await ctx.close();
 }
 serveFees = false;
+
+// 한눈에(A3) 칸 근거 보기(사용자 요청 2026-12-11): 칸 누르기 → 서랍(엑셀 칸 vs 근거 합계 · 보기 드롭다운 · 막대 누르면 그 기간만 표) → Esc·뒤로가기로 닫힘
+serveA3 = true;
+for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', width: 1280, height: 860 }]) {
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/pretendard|ERR_|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
+  page.route(/cdn\.jsdelivr\.net/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(URL_);
+  await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
+  await page.locator(vp.width < 760 ? '.bnav button[data-tab="dash"]' : '.tab[data-tab="dash"]').click();
+  await page.locator('#a3 .a3c').first().waitFor();
+  ok(`한눈에 칸 누를 수 있음(${vp.name})`, (await page.locator('#a3 .dd-c').count()) >= 8);
+  await page.locator('#a3 [data-r="1"][data-c="0"]').click();
+  await page.locator('#dd .dd').waitFor();
+  const sum = await page.textContent('#dd .dd-sum');
+  ok(`근거: 엑셀 칸과 근거 합계 일치(${vp.name})`, sum.includes('0.30억') && sum.includes('엑셀 값과 일치') && (await page.locator('#dd .dd-t tbody tr').count()) === 2);
+  ok(`근거: 보기 드롭다운(일자·주·월·분기)(${vp.name})`, (await page.locator('#ddG option').count()) === 4 && (await page.locator('#dd .dd-b').count()) === 2);
+  await page.selectOption('#ddG', 'm');
+  ok(`근거: 월별로 묶기(${vp.name})`, (await page.locator('#dd .dd-b').count()) === 1);
+  await page.selectOption('#ddG', 'd');
+  await page.locator('#dd .dd-b').first().click();
+  ok(`근거: 막대 누르면 그 날만 표에(${vp.name})`, (await page.locator('#dd .dd-t tbody tr').count()) === 1 && (await page.locator('#ddU').count()) === 1);
+  await page.check('#ddC');
+  ok(`근거: 누적 선(${vp.name})`, (await page.locator('#dd .dd-cum').count()) === 1);
+  await page.keyboard.press('Escape');
+  ok(`근거: Esc 로 닫힘(${vp.name})`, await page.locator('#dd').isHidden());
+  await page.locator('#a3 [data-r="5"][data-c="2"]').click();
+  await page.locator('#dd .dd').waitFor();
+  ok(`근거: 표 칸(행·열 이름으로 원본 행 고르기)(${vp.name})`, (await page.textContent('#dd h3')).includes('PE · 2026') && (await page.textContent('#dd .dd-sum')).includes('엑셀 값과 일치')
+    && (await page.locator('#dd .dd-t tbody tr').count()) === 1);
+  await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-a3dd.png`) });
+  await page.goBack();
+  ok(`근거: 뒤로가기로 닫힘·대시보드 그대로(${vp.name})`, await page.locator('#dd').isHidden() && await page.locator('#a3 .a3c').first().isVisible());
+  ok(`근거 보기(${vp.name}) 오류 없음` + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  await ctx.close();
+}
+serveA3 = false;
 
 // 설치 안내 페이지 — 기기별로 맞는 안내가 뜨는지
 const UAS = {
