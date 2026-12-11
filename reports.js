@@ -3,10 +3,13 @@
  * 데이터: reports.enc.json (미팅노트 DB와 같은 비밀번호·salt 로 잠근 사본. scripts/reports_build.mjs → scripts/vault.mjs)
  *   funds[]: { id, short, manager, underlying, fundName, structure, asOf, period, asOfNote, A~J{}, holdings[], nonaccrual[], watchlist[],
  *              issues[](자산 단위), flags[](펀드 단위), gaps[], checks[], derived[] } — 형식은 docs/REPORTS.md
- * 맨 위 '펀드' 줄: 전체 | 펀드 하나씩(사용자 요청 2026-11-17: 각 펀드별로 보기).
- *   전체 → 보기 단추: 요약(지표 카드·먼저 볼 것·펀드 카드) · 이슈자산(펀드별 묶음 | 수준순) · 비교표 · 공시·확인
- *   펀드 하나 → 그 펀드 한 쪽(핵심 지표·이슈자산·펀드 이슈·편입자산·GP 공시·A~J·공시 누락, 바로가기 줄·이전/다음 펀드)
- *   PC·태블릿은 표·2단, 휴대폰은 카드·한 단(펀드 쪽은 openDetail 기록 → 뒤로가기로 들어온 보기).
+ * 화면(2026-12-11 다시 짬 — 사용자 요청: 'AI 티 나는 디자인 말고 전문 디자이너가 한 것처럼, 업무하면서 가독성 좋게. 색은 KB 그대로'):
+ *   펀드 고르기 = PC(1180px~) 왼쪽 목록 #rpNav(대시보드 시트 목록과 같은 틀) · 그보다 좁으면 머리의 선택 상자 #rpFsel.
+ *   전체 개요 → 밑줄 탭: 요약(지표 줄·주의 사항·펀드 현황 표·주요 이슈자산) · 이슈자산(표 — 줄을 누르면 그 아래로 핵심 수치·경과·GP 대응·LP 확인 질문,
+ *     펀드별 묶음 | 수준순, 수준·추이·펀드 거르기) · 비교표(A~J 나란히) · 공시·확인(펀드 단위 이슈·공시 누락·수치 확인)
+ *   펀드 하나 → 한 장(머리·바로가기 밑줄 줄(스크롤 따라 표시)·부실 줄·핵심 지표 8칸·이슈자산 표·펀드 이슈·편입자산·GP 공시 원장·A~J 정의표·공시 누락/확인/산출 근거)
+ *   색은 수준(높음 빨강·중간 주황 — 작은 네모 + 글자)과 추이(악화 빨강·개선 초록 글자)에만. 나머지는 잉크·가는 선, 선택 표시는 KB 노랑.
+ *   휴대폰은 같은 표를 카드처럼 쌓는다(reports.css 의 @container rpb). 펀드 한 장은 openDetail 기록 → 뒤로가기로 들어온 보기.
  */
 const Reports = (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -14,6 +17,7 @@ const Reports = (() => {
   const h = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const LS = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   const mob = () => matchMedia("(max-width:760px)").matches;
+  const stick = () => (typeof stickTop === "function" ? stickTop() : 0);
   const VIEWS = [["sum", "요약"], ["issue", "이슈자산"], ["cmp", "비교표"], ["disc", "공시·확인"]];
   let D = null, state = "idle", err = "";
   // scope = 보고 있는 펀드 id('' = 전체). 앱을 다시 열면 전체부터.
@@ -50,24 +54,25 @@ const Reports = (() => {
 
   // ── 도우미 ──────────────────────────────────────────────
   const LV = { high: "높음", mid: "중간", low: "참고" }, LO = { high: 0, mid: 1, low: 2 }, HOLD = { ok: "정상", watch: "주의", concern: "우려" };
-  const TO = { "악화": 0, "신규": 1, "유지": 2, "개선": 3 }, TC = { "악화": "worse", "개선": "better", "신규": "new", "유지": "flat" }, TS = { "악화": "▼", "개선": "▲", "신규": "●", "유지": "—" };
+  const TO = { "악화": 0, "신규": 1, "유지": 2, "개선": 3 }, TC = { "악화": "worse", "개선": "better", "신규": "new", "유지": "flat" };
   const arr = (x) => (Array.isArray(x) ? x : []);
   const has = (v) => v != null && String(v).trim() !== "" && String(v).trim() !== "—";
   const norm = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9가-힣]/g, "").replace(/(inc|llc|ltd|corp|co)$/, "");
   const lvo = (l) => LO[l] ?? 3;
+  // 수준 = 작은 네모 + 글자(높음 빨강·중간 주황·참고 회색 빈 네모), 추이 = 글자만(악화 빨강·개선 초록)
   const lvTag = (l) => `<span class="rp-lv rp-lv--${h(l)}">${LV[l] || ""}</span>`;
-  const trTag = (t) => { t = t || "비교불가"; return `<span class="rp-tr rp-tr--${TC[t] || "na"}">${TS[t] || "·"} ${h(t)}</span>`; };
+  const trTag = (t) => { t = t || "비교불가"; return `<span class="rp-tr rp-tr--${TC[t] || "na"}">${h(t)}</span>`; };
   const NA = `<i class="rp-na">미기재</i>`;
   const rj = (...v) => v.filter(has).join(" · ");
   const val = (v) => (has(v) ? h(v) : NA);
   const funds = () => (D ? D.funds : []);
   const fundBy = (id) => funds().find((f) => f.id === id);
   const latest = () => { const d = funds().map((f) => f.asOf || "").filter(Boolean).sort(); return d[d.length - 1] || ""; };
+  const dates = () => [...new Set(funds().map((f) => f.asOf).filter(Boolean))].sort();
   // 최신 기준일보다 한 분기 가까이(45일 넘게) 이전이면 '이전' 표시 — 9/29 결산과 9/30 분기말처럼 며칠 차이는 같은 분기로 본다
   const isOld = (f, lt = latest()) => !!(f.asOf && lt && (Date.parse(lt) - Date.parse(f.asOf)) > 45 * 864e5);
   const ymd = (d) => String(d || "").replace(/^(\d{4})-(\d{2})-(\d{2})$/, (m, y, mo, dd) => `${y.slice(2)}.${+mo}.${+dd}`);
-  const BACK = `<div class="backbar"><button class="btn sm" type="button" data-back>← 전체</button></div>`;
-  const dotOf = (f) => { const c = counts(issuesOf(f)); return c.high ? "high" : c.mid ? "mid" : ""; };
+  const range = (ds) => (ds.length ? ymd(ds[0]) + (ds.length > 1 ? " ~ " + ymd(ds[ds.length - 1]) : "") : "미기재");
 
   // 펀드의 이슈자산: 명시한 issues 가 있으면 그것, 없는 자산은 GP 공시(Non-accrual·Watchlist)·편입자산 우려에서 기본값으로 채운다
   function issuesOf(f) {
@@ -79,7 +84,7 @@ const Reports = (() => {
     if (!explicit) arr(f.holdings).forEach((x) => { if (x.level !== "concern" && x.level !== "watch") return; add({ asset: x.name, type: ["편입자산 " + HOLD[x.level]], level: x.level === "concern" ? "mid" : "low", trend: "비교불가", exposure: x.size || "", metrics: [x.terms].filter(has), summary: x.status || "" }); });
     return list.sort((a, b) => lvo(a.level) - lvo(b.level) || (TO[a.trend] ?? 4) - (TO[b.trend] ?? 4));
   }
-  // 펀드 하나의 이슈자산 한 건 → 카드(같은 자산이 다른 펀드에도 있으면 also 에 그 펀드 이름)
+  // 펀드 하나의 이슈자산 한 건 → 줄(같은 자산이 다른 펀드에도 있으면 also 에 그 펀드 이름)
   function asCard(x) {
     const key = norm(x.asset), also = funds().filter((o) => o.id !== x.fid && issuesOf(o).some((y) => norm(y.asset) === key)).map((o) => o.short);
     return { key, k: key + "@" + x.fid, name: x.asset, level: x.level, trend: x.trend || "비교불가", funds: [x.fund], entries: [x], also };
@@ -103,8 +108,11 @@ const Reports = (() => {
   function paint() {
     const sec = $("#p-reports"), top = $("#rpTop"), body = $("#rpBody");
     if (!sec || sec.hidden || !body) return;   // 탭이 보일 때만(통합 검색이 데이터만 읽을 때는 그리지 않음)
+    let nav = $("#rpNav");
+    if (!nav) { nav = document.createElement("nav"); nav.id = "rpNav"; nav.className = "rp-nav"; nav.setAttribute("aria-label", "운용보고서 펀드"); sec.prepend(nav); }
+    sec.classList.toggle("rp-ready", !!D);
     if (!D) {
-      top.innerHTML = "";
+      nav.innerHTML = ""; top.innerHTML = ""; top.classList.remove("rp-top--fund");
       const msg = state === "error"
         ? ({ missing: "아직 올라온 운용보고서 정리가 없습니다.", mismatch: "운용보고서 자료가 다른 비밀번호로 잠겨 있습니다. Claude에 운용보고서 업데이트를 다시 요청해 주세요.",
              network: "운용보고서 자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.", locked: "먼저 비밀번호로 앱을 열어 주세요." }[err] || "운용보고서 자료를 열지 못했습니다.")
@@ -115,33 +123,56 @@ const Reports = (() => {
     }
     if (scope && !fundBy(scope)) scope = "";
     if (!scope && sec.classList.contains("detail")) sec.classList.remove("detail");
-    const g = groups(), c = counts(g), urgent = c.high + c.mid;
-    const ds = [...new Set(funds().map((f) => f.asOf))].sort();
-    top.innerHTML = `<div class="rp-head"><div class="t"><div class="eyebrow">운용보고서 · LP 관점 10개 표준 항목 · ${h(D.generatedAt || "")} 정리</div>
-        <h2>${h(D.title || "운용보고서")} <small>펀드 ${funds().length}개 · 기준일 ${h(ymd(ds[0]))}${ds.length > 1 ? " ~ " + h(ymd(ds[ds.length - 1])) : ""}</small></h2></div></div>
-      <div class="rp-fpick" role="group" aria-label="펀드 고르기"><span class="rp-fpick-l">펀드</span>
-        <button type="button" class="rp-fchip" data-scope="" aria-pressed="${!scope}">전체 <small>${funds().length}</small></button>${funds().map((f) => { const d = dotOf(f);
-          return `<button type="button" class="rp-fchip" data-scope="${h(f.id)}" aria-pressed="${scope === f.id}" title="${h(f.fundName || f.short)}">${d ? `<i class="rp-fd rp-fd--${d}"></i>` : ""}${h(f.short)}</button>`; }).join("")}</div>
-      ${scope ? "" : `<div class="seg yseg rp-seg" role="group" aria-label="운용보고서 보기">${VIEWS.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${view === k}">${l}${k === "issue" && urgent ? `<span class="rp-cnt">${urgent}</span>` : ""}</button>`).join("")}</div>`}`;
-    $$(".rp-seg [data-v]", top).forEach((b) => b.onclick = () => { view = b.dataset.v; LS.set("kbnote-rpview", view); paint(); window.scrollTo({ top: 0 }); });
-    $$("[data-scope]", top).forEach((b) => b.onclick = () => (b.dataset.scope ? goFund(b.dataset.scope) : goAll()));
+    const g = groups();
+    nav.innerHTML = navHtml(g);
+    top.classList.toggle("rp-top--fund", !!scope);
+    top.innerHTML = topHtml(g);
+    $$("[data-scope]", nav).forEach((b) => b.onclick = () => (b.dataset.scope ? goFund(b.dataset.scope) : goAll()));
+    const sel = $("#rpFsel", top);
+    if (sel) sel.onchange = () => (sel.value ? goFund(sel.value) : goAll());
+    $$("[data-v]", top).forEach((b) => b.onclick = () => { view = b.dataset.v; LS.set("kbnote-rpview", view); paint(); window.scrollTo({ top: 0 }); });
+    // ← 전체: 휴대폰 기록(openDetail)이 있으면 app.js 가 닫고(뒤로가기 → popstate), 없으면 여기서 바로 전체로
+    $$("[data-back]", top).forEach((b) => b.addEventListener("click", () => { if (!sec.classList.contains("detail")) goAll(); }));
     if (scope) paintOne(body, fundBy(scope));
     else ({ sum: paintSum, issue: paintIssue, cmp: paintCmp, disc: paintDisc })[view](body, g);
     wire(body);
-    const on = top.querySelector('.rp-fchip[aria-pressed="true"]'), row = top.querySelector(".rp-fpick");
-    if (on && row && row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2);
+    const on = nav.querySelector('[aria-current="true"]');
+    if (on && nav.scrollHeight > nav.clientHeight + 4) { const r = on.offsetTop - nav.clientHeight / 2 + on.offsetHeight / 2; nav.scrollTop = Math.max(0, r); }
+    spy();
+  }
+
+  // 왼쪽 펀드 목록(PC): 전체 개요 + 펀드(이름 · 기간·기준일 · 이슈자산 건수, 높음·중간이 있으면 그 색 네모)
+  function navHtml(g) {
+    const all = funds(), lt = latest();
+    return `<button type="button" class="rp-ni rp-ni--all" data-scope="" aria-current="${!scope}"><b>전체 개요</b><span>펀드 ${all.length} · 이슈자산 ${g.length}</span></button>
+      <div class="rp-nav-l">펀드 <small>${all.length}</small></div>
+      ${all.map((f) => { const is = issuesOf(f), c = counts(is), w = c.high ? "high" : c.mid ? "mid" : "";
+        return `<button type="button" class="rp-ni" data-scope="${h(f.id)}" aria-current="${scope === f.id}" title="${h(f.fundName || f.short)}">
+          <b>${h(f.short)}</b><span${isOld(f, lt) ? ' class="old"' : ""}>${h(f.period)} · ${h(ymd(f.asOf))}</span>
+          <em class="rp-ni-c${w ? " " + w : ""}" title="이슈자산 ${is.length}건${c.high ? " · 높음 " + c.high : ""}${c.mid ? " · 중간 " + c.mid : ""}">${is.length}</em></button>`; }).join("")}`;
+  }
+  // 맨 위: 전체 개요면 제목·요약 줄·펀드 상자·밑줄 탭, 펀드 한 장이면 ← 전체·펀드 상자만(PC 는 왼쪽 목록이 대신)
+  function topHtml(g) {
+    const all = funds();
+    const sel = `<label class="rp-fsel"><span>펀드</span><select id="rpFsel"><option value="">전체 개요 · 펀드 ${all.length}개</option>${all.map((f) => `<option value="${h(f.id)}"${scope === f.id ? " selected" : ""}>${h(f.short)} · ${h(f.period)}</option>`).join("")}</select></label>`;
+    if (scope) return `<div class="rp-bar"><button type="button" class="btn sm rp-back" data-back>← 전체</button>${sel}</div>`;
+    return `<div class="rp-head"><div class="rp-head-t"><div class="eyebrow">LP 관점 10개 표준 항목${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</div>
+        <h2>${h(D.title || "운용보고서")}</h2>
+        <div class="rp-head-m"><span>펀드 ${all.length}개</span><span>기준일 ${h(range(dates()))}</span><span>이슈자산 ${g.length}건</span></div></div>${sel}</div>
+      <nav class="rp-tabs" aria-label="운용보고서 보기">${VIEWS.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${view === k}">${l}${k === "issue" ? `<span>${g.length}</span>` : ""}</button>`).join("")}</nav>`;
   }
 
   // 공통 클릭: 펀드로·이슈로·보기 전환·기관으로
   function wire(el) {
     $$("[data-fund]", el).forEach((b) => b.onclick = (e) => { e.preventDefault(); goFund(b.dataset.fund); });
+    $$("tr[data-row]", el).forEach((tr) => tr.onclick = (e) => { if (e.target.closest("button,a,summary")) return; goFund(tr.dataset.row); });
     $$("[data-issue]", el).forEach((b) => b.onclick = (e) => { e.preventDefault(); open({ issue: b.dataset.issue }); paint(); });
     $$("[data-gv]", el).forEach((b) => b.onclick = () => { view = b.dataset.gv; LS.set("kbnote-rpview", view); paint(); window.scrollTo({ top: 0 }); });
     $$("[data-org]", el).forEach((b) => b.onclick = () => { if (typeof gotoOrg === "function") gotoOrg(b.dataset.org); });
     $$("details.rp-is", el).forEach((d) => d.addEventListener("toggle", () => { if (d.open) OPEN.add(d.dataset.k); else { OPEN.delete(d.dataset.k); OPEN.delete(d.dataset.base); } }));
     if (wantIssue) {
       const t = el.querySelector(`details.rp-is[data-base="${CSS.escape(wantIssue)}"]`); wantIssue = "";
-      if (t) requestAnimationFrame(() => t.scrollIntoView({ block: "start" }));
+      if (t) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top + window.scrollY - stick() - 12) }));
     }
   }
   // 휴대폰: 펀드 쪽은 openDetail 로 기록을 쌓는다 → 뒤로가기(← 전체·안드로이드 뒤로)로 들어온 보기·스크롤 자리로
@@ -163,128 +194,148 @@ const Reports = (() => {
   }
 
   // ── 요약 ────────────────────────────────────────────────
+  const stat = (l, v, u, s, tone, extra) => `<div class="rp-stat${tone ? " " + tone : ""}"><span class="rp-stat-l">${l}</span><b>${v}<small>${u}</small></b>${extra || ""}<span class="rp-stat-s">${s}</span></div>`;
+  const lvCounts = (c) => ["high", "mid", "low"].map((k) => `<span class="rp-lvn ${k}${c[k] ? " on" : ""}">${LV[k]} ${c[k]}</span>`).join("");
+  const dist = (c) => (c.high + c.mid + c.low ? `<span class="rp-dist" aria-hidden="true">${["high", "mid", "low"].map((k) => (c[k] ? `<i class="${k}" style="flex:${c[k]}"></i>` : "")).join("")}</span>` : "");
   function paintSum(el, g) {
-    const c = counts(g), na = funds().reduce((a, f) => a + arr(f.nonaccrual).length, 0), fl = flagsAll(), fc = counts(fl);
-    const worse = g.filter((x) => x.trend === "악화"), gaps = funds().reduce((a, f) => a + arr(f.gaps).length, 0);
-    const ds = [...new Set(funds().map((f) => f.asOf))].sort();
-    el.innerHTML = `<div id="rpKpi"></div>${alerts(g)}
-      <section class="rp-blk"><div class="bh"><h3>펀드 한눈에 <small>누르면 그 펀드 쪽 — 맨 위 펀드 줄로도 고를 수 있습니다</small></h3></div><div class="rp-fcards">${funds().map(fundCard).join("")}</div></section>
-      ${g.length ? `<section class="rp-blk"><div class="bh"><h3>주요 이슈자산 <small>높음·중간 ${c.high + c.mid}건 · 전체 ${g.length}건</small></h3><button type="button" class="btn sm" data-gv="issue">이슈자산 전체 보기</button></div>
-        <div class="rp-ilist">${g.filter((x) => x.level !== "low").map((x) => issueCard(x, true)).join("") || `<div class="empty">높음·중간 수준 이슈자산이 없습니다.</div>`}</div></section>` : ""}
+    const all = funds(), c = counts(g), na = all.reduce((a, f) => a + arr(f.nonaccrual).length, 0), fl = flagsAll(), fc = counts(fl);
+    const worse = g.filter((x) => x.trend === "악화"), gaps = all.reduce((a, f) => a + arr(f.gaps).length, 0), ds = dates(), key = g.filter((x) => x.level !== "low");
+    el.innerHTML = `<div class="rp-stats">
+        ${stat("펀드", all.length, "개", `기준일 ${h(range(ds))}`)}
+        ${stat("이슈자산", g.length, "건", lvCounts(c), "", dist(c))}
+        ${stat("악화 추이", worse.length, "건", worse.length ? h(worse.slice(0, 2).map((x) => x.name).join(", ")) + (worse.length > 2 ? ` 외 ${worse.length - 2}건` : "") : "없음", worse.length ? "bad" : "")}
+        ${stat("Non-accrual", na, "건", na ? h(all.filter((f) => arr(f.nonaccrual).length).map((f) => f.short).join(", ")) : "보고서상 없음", na ? "bad" : "")}
+        ${stat("펀드 단위 이슈", fl.length, "건", lvCounts(fc), "", dist(fc))}
+        ${stat("공시 누락", gaps, "건", "운용사에 보완 요청할 항목")}
+      </div>
+      ${ds.length > 1 ? `<p class="rp-asof"><b>기준일이 펀드마다 다릅니다</b>${ds.length}개 시점(${h(range(ds))}). 같은 시점 비교가 아니므로 수치는 아래 표의 기준일과 함께 보세요.</p>` : ""}
+      ${attHtml(g)}
+      <section class="rp-blk"><div class="rp-bh"><h3>펀드 현황 <small>${all.length}개</small></h3><span class="rp-bh-s">줄을 누르면 그 펀드 정리로</span></div>${ovHtml()}</section>
+      ${key.length ? `<section class="rp-blk"><div class="rp-bh"><h3>주요 이슈자산 <small>높음·중간 ${key.length}건 / 전체 ${g.length}건</small></h3><button type="button" class="rp-more" data-gv="issue">이슈자산 전체 보기</button></div>${issueTable(key, true)}</section>` : ""}
       ${foot()}`;
-    Dash.blocks([{ t: "kpis", id: "rp", items: [
-      { l: "펀드", v: funds().length, f: "n0", u: "개", s: ds.length > 1 ? `기준일 ${ymd(ds[0])} ~ ${ymd(ds[ds.length - 1])}` : `기준일 ${ymd(ds[0] || "")}`, tone: ds.length > 1 ? "info" : "" },
-      { l: "이슈자산", v: g.length, f: "n0", u: "건", s: `높음 ${c.high} · 중간 ${c.mid} · 참고 ${c.low}`, tone: c.high ? "bad" : c.mid ? "warn" : "ok" },
-      { l: "악화 추이", v: worse.length, f: "n0", u: "건", s: worse.slice(0, 3).map((x) => x.name).join(", ") + (worse.length > 3 ? " 외" : ""), tone: worse.length ? "bad" : "ok" },
-      { l: "Non-accrual", v: na, f: "n0", u: "건", s: na ? funds().filter((f) => arr(f.nonaccrual).length).map((f) => f.short).join(", ") : "보고서상 없음", tone: na ? "warn" : "ok" },
-      { l: "펀드 단위 이슈", v: fl.length, f: "n0", u: "건", s: `높음 ${fc.high} · 중간 ${fc.mid} · 참고 ${fc.low}`, tone: fc.high ? "bad" : fc.mid ? "warn" : "muted" },
-      { l: "공시 누락", v: gaps, f: "n0", u: "건", s: "운용사에 보완 요청할 항목", tone: gaps ? "warn" : "ok" },
-    ] }], $("#rpKpi"), "rp:sum");
   }
-  function fundCard(f) {
-    const B = f.B || {}, C = f.C || {}, is = issuesOf(f), c = counts(is), fl = arr(f.flags), old = isOld(f);
-    const top = is[0], tf = fl.slice().sort((a, b) => lvo(a.level) - lvo(b.level))[0];
-    const lead = top ? `${lvTag(top.level)}<b>${h(top.asset)}</b> ${trTag(top.trend)}<span>${h(top.summary || "")}</span>`
-      : tf ? `${lvTag(tf.level)}<b>${h(tf.title)}</b><span>${h(tf.target || "")}</span>` : `<span class="rp-ok">보고서상 이슈자산 없음</span>`;
-    const row = (l, v) => `<div><dt>${l}</dt><dd>${val(v)}</dd></div>`;
-    return `<button type="button" class="rp-fc${c.high ? " is-high" : c.mid ? " is-mid" : ""}" data-fund="${h(f.id)}">
-      <span class="rp-fc-h"><b>${h(f.short)}</b><span class="chip${old ? " flag" : ""}">${h(f.period)} · ${h(ymd(f.asOf))}</span></span>
-      <span class="rp-fc-s">${h(f.manager || "")} → ${h(f.underlying || "")}</span>
-      <dl class="rp-fc-d">${row("약정 · 소진", rj(B.commit, B.deploy))}${row("평가", C.nav || C.dnav)}${row("수익률", C.irr)}</dl>
-      <span class="rp-fc-i">${lead}</span>
-      <span class="rp-fc-c">${is.length ? `이슈자산 ${is.length}${c.high ? ` · <em class="h">높음 ${c.high}</em>` : ""}${c.mid ? ` · <em class="m">중간 ${c.mid}</em>` : ""}` : "이슈자산 0"}${fl.length ? ` · 펀드 이슈 ${fl.length}` : ""}${arr(f.gaps).length ? ` · 공시 누락 ${arr(f.gaps).length}` : ""}</span>
-    </button>`;
-  }
-  function alerts(g) {
-    const a = [], dates = {};
-    funds().forEach((f) => { const k = f.asOf || "미기재"; (dates[k] = dates[k] || []).push(f); });
-    const dk = Object.keys(dates).sort();
-    if (dk.length > 1) a.push(["info", "보고 기준일이 서로 다릅니다", dk.map((d) => `<span class="rp-al-i"><b>${h(ymd(d))}</b> ${dates[d].map((f) => h(f.short)).join(", ")}</span>`).join("") + `<span class="rp-al-n">같은 시점 비교가 아니므로 수치는 기준일과 함께 보세요.</span>`]);
-    funds().forEach((f) => arr(f.nonaccrual).forEach((n) => a.push(["high", `Non-accrual · ${h(n.name)} <small>${h(f.short)}</small>`, `투자원금 ${h(n.principal || "-")} → 평가 ${h(n.fv || "-")}. ${h(n.note || "")}`])));
-    g.filter((x) => x.level === "high").forEach((x) => a.push(["high", `${h(x.name)} <small>${x.funds.map(h).join(", ")}</small>`, `${h(x.entries[0].summary || "")} <button class="link" type="button" data-issue="${h(x.key)}">자세히</button>`]));
+  // 주의 사항: Non-accrual · 높음 이슈자산 · 여러 펀드에 함께 나오는 Watchlist 차주 — 한 줄에 하나
+  function attHtml(g) {
+    const rows = [], seen = new Set();
+    const row = (k, tone, name, fs, text, key) => `<div class="rp-att-r ${tone}"><span class="rp-att-k">${h(k)}</span><b class="rp-att-n">${h(name)}</b><span class="rp-att-f">${fs.map(h).join(", ")}</span><span class="rp-att-x">${text}</span>${key ? `<button type="button" class="rp-more" data-issue="${h(key)}">자세히</button>` : "<span></span>"}</div>`;
+    funds().forEach((f) => arr(f.nonaccrual).forEach((n) => { seen.add(norm(n.name)); rows.push(row("Non-accrual", "high", n.name, [f.short], h(`투자원금 ${n.principal || "-"} → 평가 ${n.fv || "-"}${has(n.note) ? ". " + n.note : ""}`), norm(n.name))); }));
+    g.filter((x) => x.level === "high" && !seen.has(x.key)).forEach((x) => rows.push(row("높음", "high", x.name, x.funds, h(x.entries[0].summary || ""), x.key)));
     const sh = shared();
-    if (sh.length) a.push(["watch", `여러 펀드에 함께 나오는 Watchlist 차주 ${sh.length}곳`, sh.map((s) => `<span class="rp-al-i"><b>${h(s.name)}</b> ${s.funds.map(h).join(", ")}</span>`).join("") + `<span class="rp-al-n">펀드를 합한 익스포저는 개별 보고서 기준보다 큽니다.</span>`]);
-    if (!a.length) return "";
-    return `<section class="rp-blk"><div class="bh"><h3>먼저 볼 것</h3></div><div class="rp-alerts">${a.map(([c, t, b]) => `<div class="rp-al rp-al--${c}"><b>${t}</b><div>${b}</div></div>`).join("")}</div></section>`;
+    if (sh.length) {
+      const same = sh.every((s) => s.funds.join("|") === sh[0].funds.join("|"));
+      rows.push(row("공통 차주", "watch", `Watchlist ${sh.length}곳`, same ? sh[0].funds : [...new Set(sh.flatMap((s) => s.funds))],
+        sh.map((s) => `<button type="button" class="link" data-issue="${h(s.key)}">${h(s.name)}</button>${same ? "" : ` <small>(${h(s.funds.join(", "))})</small>`}`).join(" · ") + `<span class="rp-att-s">여러 펀드의 GP Watchlist에 함께 나옵니다 — 펀드를 합한 익스포저는 개별 보고서 기준보다 큽니다.</span>`, ""));
+    }
+    return rows.length ? `<section class="rp-blk"><div class="rp-bh"><h3>주의 사항 <small>${rows.length}건</small></h3></div><div class="rp-att">${rows.join("")}</div></section>` : "";
+  }
+  // 펀드 현황 표(휴대폰은 같은 표를 카드로 — 칸 이름은 data-l)
+  function ovHtml() {
+    const lt = latest(), clip = (v, cls) => (has(v) ? `<span class="rp-clip${cls ? " " + cls : ""}" title="${h(v)}">${h(v)}</span>` : NA);
+    return `<div class="rp-tw"><table class="rp-t rp-ov rp-cards"><thead><tr><th class="c-f">펀드</th><th class="c-d">기준</th><th class="c-v">약정 · 소진</th><th class="c-v">평가</th><th class="c-v">수익률</th><th class="c-n">이슈자산</th><th class="c-i">주요 이슈</th><th class="c-n">공시 누락</th></tr></thead><tbody>${funds().map((f) => {
+      const B = f.B || {}, C = f.C || {}, is = issuesOf(f), c = counts(is), t = is[0], tf = arr(f.flags).slice().sort((a, b) => lvo(a.level) - lvo(b.level))[0];
+      const lead = t ? `<span class="rp-ov-it">${lvTag(t.level)}<b>${h(t.asset)}</b>${t.trend === "악화" ? trTag("악화") : ""}</span>${clip(t.summary, "s")}`
+        : tf ? `<span class="rp-ov-it">${lvTag(tf.level)}<b>${h(tf.title)}</b></span>${clip(tf.target, "s")}` : `<span class="rp-none">보고서상 이슈자산 없음</span>`;
+      return `<tr class="rp-ovr" data-row="${h(f.id)}">
+        <td class="c-f"><button type="button" class="rp-ov-nm" data-fund="${h(f.id)}">${h(f.short)}</button><span>${h(f.manager || "")} → ${h(f.underlying || "")}</span></td>
+        <td class="c-d" data-l="기준"><span${isOld(f, lt) ? ' class="old" title="최신 기준일보다 이전 보고서"' : ""}>${h(f.period)}</span> <span>${h(ymd(f.asOf))}</span></td>
+        <td class="c-v" data-l="약정 · 소진">${clip(rj(B.commit, B.deploy))}</td><td class="c-v" data-l="평가">${clip(C.nav || C.dnav)}</td><td class="c-v" data-l="수익률">${clip(C.irr)}</td>
+        <td class="c-n" data-l="이슈자산"><b>${is.length}</b>${c.high || c.mid ? `<span class="rp-lvs">${c.high ? `<em class="high">높음 ${c.high}</em>` : ""}${c.mid ? `<em class="mid">중간 ${c.mid}</em>` : ""}</span>` : ""}</td>
+        <td class="c-i" data-l="주요 이슈">${lead}</td>
+        <td class="c-n" data-l="공시 누락"><b>${arr(f.gaps).length}</b></td></tr>`; }).join("")}</tbody></table></div>`;
   }
   const foot = () => `<p class="basis rp-foot">${h(D.notice || "")} 수준(높음·중간·참고)과 추이(악화·신규·유지·개선)는 보고서 수치를 근거로 한 분석 판단이며 GP의 공식 등급이 아닙니다.<br>새 운용보고서는 Claude에 PDF를 주고 “운용보고서 업데이트해줘”라고 하면 이 탭에 반영됩니다.</p>`;
 
-  // ── 이슈자산 카드(요약·펀드 상세·이슈자산 보기에서 같이 씀) ──
+  // ── 이슈자산 표(요약·이슈자산 보기·펀드 한 장에서 같이 씀) ──
+  // 줄 = <details class="rp-is">: summary 가 표의 한 줄(수준 · 자산·유형 · 현황 · 핵심 수치 · 추이 · (펀드)), 펼치면 바로 아래에 상세
   // gr.k = 펼침 기억 키(펀드별 묶음은 '자산@펀드'), gr.key = 자산 키(통합 검색·'자세히'로 열 때), gr.also = 같은 자산이 나오는 다른 펀드
-  function issueCard(gr, showFunds) {
+  const issueHead = (wf) => `<div class="rp-ih" aria-hidden="true"><span class="rp-c-lv">수준</span><span class="rp-c-n">자산 · 유형</span><span class="rp-c-x">현황</span><span class="rp-c-m">핵심 수치 · 익스포저</span><span class="rp-c-t">추이</span>${wf ? `<span class="rp-c-f">펀드</span>` : ""}<span class="rp-c-c"></span></div>`;
+  const issueTable = (list, wf) => `<div class="rp-it${wf ? " wf" : ""}">${issueHead(wf)}${list.map((x) => issueRow(x, wf)).join("")}</div>`;
+  function issueRow(gr, wf) {
     const e = gr.entries[0], types = [...new Set(gr.entries.flatMap((x) => arr(x.type)))], k = gr.k || gr.key, open = OPEN.has(k) || OPEN.has(gr.key);
     const metric = arr(e.metrics)[0];
-    return `<details class="rp-is rp-is--${h(gr.level)}${showFunds ? "" : " nf"}" data-k="${h(k)}" data-base="${h(gr.key)}"${open ? " open" : ""}>
-      <summary><span class="rp-is-l">${lvTag(gr.level)}${trTag(gr.trend)}</span>
-        <span class="rp-is-n"><b>${h(gr.name)}</b><span class="rp-is-t">${types.map((t) => `<span class="chip">${h(t)}</span>`).join("")}${!showFunds && gr.also && gr.also.length ? `<span class="rp-sh" title="${h(gr.also.join(", "))}에도 있음">공통 · ${h(gr.also.join(", "))}</span>` : ""}</span></span>
-        <span class="rp-is-x">${h(e.summary || "")}${has(metric) ? `<em>${h(metric)}</em>` : ""}</span>
-        ${showFunds ? `<span class="rp-is-f">${gr.funds.map((f) => `<span class="rp-ft">${h(f)}</span>`).join("")}${gr.funds.length > 1 ? `<span class="rp-sh">공통</span>` : ""}</span>` : ""}
-      </summary>
-      <div class="rp-is-b">${gr.entries.map((x) => entryHtml(x, gr.entries.length > 1 || showFunds, e.summary)).join("")}</div>
+    return `<details class="rp-is rp-is--${h(gr.level)}" data-k="${h(k)}" data-base="${h(gr.key)}"${open ? " open" : ""}>
+      <summary><span class="rp-c-lv">${lvTag(gr.level)}</span>
+        <span class="rp-c-n"><b>${h(gr.name)}</b>${types.length ? `<span class="rp-ty">${types.map(h).join(" · ")}</span>` : ""}${!wf && gr.also && gr.also.length ? `<span class="rp-sh" title="${h(gr.also.join(", "))}에도 있음">공통 · ${h(gr.also.join(", "))}</span>` : ""}</span>
+        <span class="rp-c-x">${h(e.summary || "")}</span>
+        <span class="rp-c-m">${has(metric) ? `<span>${h(metric)}</span>` : ""}${has(e.exposure) ? `<small>${h(e.exposure)}</small>` : ""}</span>
+        <span class="rp-c-t">${trTag(gr.trend)}</span>
+        ${wf ? `<span class="rp-c-f">${gr.funds.map((f) => `<span>${h(f)}</span>`).join("")}${gr.funds.length > 1 ? `<span class="rp-sh">공통</span>` : ""}</span>` : ""}
+        <span class="rp-c-c" aria-hidden="true"></span></summary>
+      <div class="rp-ix">${gr.entries.map((x) => entryHtml(x, gr.entries.length > 1 || wf, e.summary)).join("")}</div>
     </details>`;
   }
   function entryHtml(x, showFund, head) {
-    const hist = arr(x.history).filter((v) => v && (v.d || v.t));
+    const hist = arr(x.history).filter((v) => v && (v.d || v.t)), ms = arr(x.metrics).filter(has);
+    const meta = [has(x.exposure) && ["익스포저", x.exposure], has(x.asOf || x.fundAsOf) && ["기준", x.asOf || ymd(x.fundAsOf)]].filter(Boolean);
+    const note = [has(x.related) && h(x.related), x.auto && "GP 공시(Watchlist·Non-accrual)에서 옮긴 항목이라 수준·추이는 기본값입니다."].filter(Boolean).join(" ");
     return `<div class="rp-en">
-      ${showFund ? `<div class="rp-en-h"><button type="button" class="link" data-fund="${h(x.fid)}">${h(x.fund)}</button>${has(x.exposure) ? `<span>${h(x.exposure)}</span>` : ""}<span>${h(x.asOf || ymd(x.fundAsOf))}</span></div>`
-        : `<div class="rp-en-h">${has(x.exposure) ? `<span>${h(x.exposure)}</span>` : ""}<span>${h(x.asOf || ymd(x.fundAsOf))}</span></div>`}
+      ${showFund ? `<div class="rp-en-h"><button type="button" class="link" data-fund="${h(x.fid)}">${h(x.fund)}</button>${lvTag(x.level)}</div>` : ""}
       ${has(x.summary) && x.summary !== head ? `<p class="rp-en-s">${h(x.summary)}</p>` : ""}
-      <div class="rp-en-g">
-        <div>${arr(x.metrics).length ? `<div class="rp-lab">핵심 수치</div><ul class="rp-ml">${arr(x.metrics).map((m) => `<li>${h(m)}</li>`).join("")}</ul>` : ""}
-          ${hist.length ? `<div class="rp-lab">경과</div><ol class="rp-hist">${hist.map((v) => `<li><i>${h(v.d || "")}</i><span>${h(v.t || "")}</span></li>`).join("")}</ol>` : ""}</div>
-        <div class="rp-en-r"><div class="rp-box"><b>GP 대응 <small>보고서 기재</small></b>${h(x.gp || "보고서상 GP 코멘트 없음")}</div>
-          <div class="rp-box q"><b>LP 확인 질문</b>${h(x.question || "—")}</div>
-          ${has(x.related) ? `<p class="rp-rel">${h(x.related)}</p>` : ""}${x.auto ? `<p class="rp-rel">GP 공시(Watchlist·Non-accrual)에서 옮긴 항목이라 수준·추이는 기본값입니다.</p>` : ""}</div>
-      </div></div>`;
+      <div class="rp-en-g${hist.length ? "" : " n2"}">
+        <div class="rp-en-c"><div class="rp-lab">핵심 수치</div>${ms.length ? `<ul class="rp-ml">${ms.map((m) => `<li>${h(m)}</li>`).join("")}</ul>` : `<p class="rp-none">보고서상 수치 없음</p>`}
+          ${meta.length ? `<dl class="rp-meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${h(v)}</dd></div>`).join("")}</dl>` : ""}</div>
+        ${hist.length ? `<div class="rp-en-c"><div class="rp-lab">경과</div><ol class="rp-hist">${hist.map((v) => `<li><i>${h(v.d || "")}</i><span>${h(v.t || "")}</span></li>`).join("")}</ol></div>` : ""}
+        <div class="rp-en-c"><div class="rp-lab">GP 대응 <small>보고서 기재</small></div><p>${h(x.gp || "보고서상 GP 코멘트 없음")}</p>
+          <div class="rp-q"><div class="rp-lab">LP 확인 질문</div><p>${h(x.question || "—")}</p></div></div>
+      </div>
+      ${note ? `<p class="rp-rel">${note}</p>` : ""}
+    </div>`;
   }
-  function flagCard(x, showFund) {
-    return `<div class="rp-fl rp-fl--${h(x.level)}"><div class="rp-fl-h">${lvTag(x.level)}<b>${h(x.title)}</b>${showFund ? `<button type="button" class="rp-ft" data-fund="${h(x.fid)}">${h(x.fund)}</button>` : ""}</div>
-      ${has(x.target) ? `<p class="rp-fl-t">${h(x.target)}</p>` : ""}${has(x.detail) ? `<p>${h(x.detail)}</p>` : ""}
-      <div class="rp-en-r two"><div class="rp-box"><b>GP 대응 <small>보고서 기재</small></b>${h(x.response || "보고서상 GP 코멘트 없음")}</div><div class="rp-box q"><b>LP 확인 질문</b>${h(x.question || "—")}</div></div></div>`;
+  // 펀드 단위 이슈 한 줄(공시·확인 보기·펀드 한 장)
+  function flagRow(x, showFund) {
+    return `<div class="rp-fl rp-fl--${h(x.level)}"><div class="rp-fl-h">${lvTag(x.level)}<b>${h(x.title)}</b>${has(x.target) ? `<span class="rp-fl-t">${h(x.target)}</span>` : ""}${showFund ? `<button type="button" class="link rp-fl-f" data-fund="${h(x.fid)}">${h(x.fund)}</button>` : ""}</div>
+      ${has(x.detail) ? `<p class="rp-fl-d">${h(x.detail)}</p>` : ""}
+      <div class="rp-fl-g"><div><div class="rp-lab">GP 대응 <small>보고서 기재</small></div><p>${h(x.response || "보고서상 GP 코멘트 없음")}</p></div>
+        <div class="rp-q"><div class="rp-lab">LP 확인 질문</div><p>${h(x.question || "—")}</p></div></div></div>`;
   }
 
-  // ── 펀드 한 쪽(맨 위 펀드 줄에서 고른 펀드) ──────────────────
+  // ── 펀드 한 장(왼쪽 목록·펀드 상자에서 고른 펀드) ──────────────────
   function paintOne(el, f) {
-    const all = funds(), i = all.indexOf(f), prev = all[i - 1], next = all[i + 1];
-    el.innerHTML = `<article class="main rp-one" id="rpMain">${BACK}${fundHtml(f, { prev, next, i, n: all.length })}</article>`;
+    const all = funds(), i = all.indexOf(f);
+    el.innerHTML = `<article class="rp-one" id="rpMain">${fundHtml(f, { prev: all[i - 1], next: all[i + 1], i, n: all.length })}</article>`;
+    const bar = el.querySelector(".rp-jump");
     $$("[data-jump]", el).forEach((b) => b.onclick = () => {
       const t = el.querySelector("#rpj-" + b.dataset.jump); if (!t) return;
-      const bar = el.querySelector(".rp-jump"), off = (typeof stickTop === "function" ? stickTop() : 0) + (bar ? bar.offsetHeight : 0) + 8;
-      window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - off, behavior: "smooth" });
+      spyHold = Date.now() + 900; setCur(bar, b.dataset.jump);
+      window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - stick() - (bar ? bar.offsetHeight : 0) - 14, behavior: "smooth" });
     });
     if (wantDetail) { wantDetail = false; if (mob() && typeof openDetail === "function") openDetail(); }
   }
   function fundHtml(f, nav = {}) {
     const A = f.A || {}, B = f.B || {}, C = f.C || {}, Dd = f.D || {}, E = f.E || {}, Fq = f.F || {}, G = f.G || {}, H = f.H || {}, I = f.I || {}, J = f.J || {};
     const lt = latest(), old = isOld(f, lt);
-    const kv = (rows) => `<div class="kv rp-kv">${rows.map(([k, v]) => `<div><span>${h(k)}</span>${val(v)}</div>`).join("")}</div>`;
-    const sec = (t, body, sub, id) => `<section class="sec rp-sec"${id ? ` id="rpj-${id}"` : ""}><h3>${t}${sub ? ` <small>${sub}</small>` : ""}</h3>${body}</section>`;
+    const dl = (rows) => `<dl class="rp-dl">${rows.map(([k, v]) => `<div><dt>${h(k)}</dt><dd>${val(v)}</dd></div>`).join("")}</dl>`;
+    const sec = (t, n, body, sub, id) => `<section class="rp-sec"${id ? ` id="rpj-${id}"` : ""}><div class="rp-bh"><h3>${t}${n != null ? ` <small>${n}건</small>` : ""}</h3>${sub ? `<span class="rp-bh-s">${sub}</span>` : ""}</div>${body}</section>`;
     const hold = arr(f.holdings), fl = arr(f.flags), na = arr(f.nonaccrual), wl = arr(f.watchlist);
     const iss = issuesOf(f).map((x) => asCard(x));
     const fact = (l, v) => `<div class="rp-fact"><span>${l}</span><b>${val(v)}</b></div>`;
     const org = typeof orgOf === "function" && f.manager && orgOf(f.manager);
-    const lists = (t, l, cls) => `<div class="rp-note${cls ? " " + cls : ""}"><b>${t} <small>${arr(l).length}</small></b>${arr(l).length ? `<ul>${arr(l).map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : `<p class="ro">없음</p>`}</div>`;
-    return `<div class="head"><div class="t"><div class="eyebrow">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})</div>
-        <h2>${h(f.short)}</h2><div class="sub2 rp-fname">${h(f.fundName || "")}</div>
-        <div class="chips">${old ? `<span class="chip flag">최신 기준일(${h(ymd(lt))})보다 이전</span>` : ""}${f.fileName ? `<span class="chip">${h(f.fileName)}</span>` : ""}</div></div>
-        <div class="actions rp-pn">${org ? `<button type="button" class="btn sm" data-org="${h(f.manager)}">기관 보기</button>` : ""}
-          ${nav.n ? `<button type="button" class="btn sm" ${nav.prev ? `data-fund="${h(nav.prev.id)}" title="${h(nav.prev.short)}"` : "disabled"}>◀ 이전</button><span class="rp-pn-n">${nav.i + 1} / ${nav.n}</span><button type="button" class="btn sm" ${nav.next ? `data-fund="${h(nav.next.id)}" title="${h(nav.next.short)}"` : "disabled"}>다음 ▶</button>` : ""}</div></div>
-      <nav class="rp-jump" aria-label="이 펀드 바로가기">${[["facts", "핵심 지표"], iss.length && ["iss", `이슈자산 ${iss.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
-        (na.length || wl.length) && ["gp", "GP 공시"], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean).map(([k, l]) => `<button type="button" data-jump="${k}">${l}</button>`).join("")}</nav>
-      <div class="body rp-body">
-        ${has(f.asOfNote) ? `<div class="warnbox"><b>기준일</b> ${h(f.asOfNote)}</div>` : ""}
+    const lists = (t, l, cls) => `<div class="rp-note${cls ? " " + cls : ""}"><div class="rp-lab">${t} <small>${arr(l).length}</small></div>${arr(l).length ? `<ul>${arr(l).map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : `<p class="rp-none">없음</p>`}</div>`;
+    const jumps = [["facts", "핵심 지표"], iss.length && ["iss", `이슈자산 ${iss.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
+      (na.length || wl.length) && ["gp", `GP 공시 ${na.length + wl.length}`], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean);
+    return `<header class="rp-fh"><div class="rp-fh-t"><div class="eyebrow">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})</div>
+          <h2>${h(f.short)}</h2>${has(f.fundName) ? `<div class="rp-fh-n">${h(f.fundName)}</div>` : ""}
+          ${old || f.fileName ? `<div class="rp-fh-m">${old ? `<span class="old">최신 기준일(${h(ymd(lt))})보다 이전 보고서</span>` : ""}${f.fileName ? `<span>${h(f.fileName)}</span>` : ""}</div>` : ""}</div>
+        <div class="rp-pn">${org ? `<button type="button" class="btn sm" data-org="${h(f.manager)}">기관 보기</button>` : ""}
+          ${nav.n ? `<span class="rp-pn-g"><button type="button" class="btn sm" ${nav.prev ? `data-fund="${h(nav.prev.id)}" title="${h(nav.prev.short)}"` : "disabled"}>‹ 이전</button><span class="rp-pn-n">${nav.i + 1} / ${nav.n}</span><button type="button" class="btn sm" ${nav.next ? `data-fund="${h(nav.next.id)}" title="${h(nav.next.short)}"` : "disabled"}>다음 ›</button></span>` : ""}</div></header>
+      <nav class="rp-jump" aria-label="이 펀드 바로가기">${jumps.map(([k, l], j) => `<button type="button" data-jump="${k}" aria-current="${j === 0}">${l}</button>`).join("")}</nav>
+      <div class="rp-fb">
+        ${has(f.asOfNote) ? `<p class="rp-asof"><b>기준일</b>${h(f.asOfNote)}</p>` : ""}
         ${nplHtml(f)}
         <div class="rp-facts" id="rpj-facts">${fact("약정", B.commit)}${fact("소진율", B.deploy)}${fact("누적 출자", B.called)}${fact("미인출 약정", B.unfunded)}${fact("평가액 · NAV", C.nav)}${fact("기준가 · 순자산", C.dnav)}${fact("IRR", C.irr)}${fact("TVPI · MOIC · DPI", rj(C.tvpi, C.moic, C.dpi))}</div>
-        ${iss.length ? sec(`이슈자산 ${iss.length}건`, `<div class="rp-ilist">${iss.map((x) => issueCard(x, false)).join("")}</div>`, "누르면 핵심 수치·경과·GP 대응·LP 확인 질문", "iss") : ""}
-        ${fl.length ? sec(`펀드 단위 이슈 ${fl.length}건`, `<div class="rp-fls">${fl.map((x) => flagCard(x, false)).join("")}</div>`, "", "fl") : ""}
-        ${hold.length ? sec(`편입자산 ${hold.length}건`, holdHtml(hold), "", "hold") : ""}
-        ${na.length || wl.length ? sec("GP 공시 · Non-accrual · Watchlist", gpHtml(na.map((n) => ({ ...n, na: 1 })).concat(wl), false), "GP가 공시한 그대로", "gp") : ""}
-        ${sec("A · 펀드 개요", kv([["투자대상", A.off], ["GP · 운용사", A.gp], ["구조", A.structure], ["투자전략", A.strategy], ["목표수익률", A.target], ["설정 · 만기", rj(A.incept, A.maturity)]]), "", "a")}
-        ${sec("B · C 약정 · 성과", kv([["약정 · 소진율", rj(B.commit, B.deploy)], ["누적 출자", B.called], ["미인출 약정", B.unfunded], ["누적 분배 · 회수", B.recovered], ["NAV · 기준가", rj(C.nav, C.dnav)], ["IRR", C.irr], ["TVPI · MOIC · DPI", rj(C.tvpi, C.moic, C.dpi)], ["분배율", C.dist], ["Total Net Return", C.tnr]]))}
-        ${sec("D · E 포트폴리오 건전성", kv([["투자기업", Dd.cos], ["First Lien / Floating", [Dd.firstlien, Dd.floating].filter(has).join(" / ")], ["Leverage · LTV", Dd.lev], ["EBITDA · 이자보상", rj(Dd.ebitda, Dd.cover)], ["Yield · Spread", Dd.yield], ["섹터 · 분산", Dd.sector], ["Non-accrual", E.na], ["GP Watchlist", E.wl]]))}
-        ${sec("F · G 유동성 · 이슈 대응", kv([["환매 · 유동성", Fq.redeem], ["주요 이슈", G.issue], ["GP 대응", G.resolution]]))}
-        ${sec("H · I · J 환헤지 · 보수 · 거버넌스", kv([["환헤지", rj(H.hedge, H.fwd)], ["역외 · 하위 GP 보수", I.offFee], ["국내 보수", I.domFee], ["Key Person", J.person], ["LPA 위반 여부", J.lpa], ["조직 · 전략 변경", J.org]]))}
-        <div class="rp-notes" id="rpj-notes">${lists("공시 누락", f.gaps, "gap")}${lists("수치 확인 · 표기 오류", f.checks, "chk")}${lists("산출 근거", f.derived)}</div>
+        ${iss.length ? sec("이슈자산", iss.length, issueTable(iss, false), "줄을 누르면 핵심 수치·경과·GP 대응·LP 확인 질문", "iss") : ""}
+        ${fl.length ? sec("펀드 단위 이슈", fl.length, `<div class="rp-fls">${fl.map((x) => flagRow(x, false)).join("")}</div>`, "", "fl") : ""}
+        ${hold.length ? sec("편입자산", hold.length, holdHtml(hold), "", "hold") : ""}
+        ${na.length || wl.length ? sec("GP 공시 · Non-accrual · Watchlist", na.length + wl.length, gpHtml(na.map((n) => ({ ...n, na: 1 })).concat(wl), false), "GP가 공시한 그대로", "gp") : ""}
+        <div class="rp-aj">
+          ${sec("A · 펀드 개요", null, dl([["투자대상", A.off], ["GP · 운용사", A.gp], ["구조", A.structure], ["투자전략", A.strategy], ["목표수익률", A.target], ["설정 · 만기", rj(A.incept, A.maturity)]]), "", "a")}
+          ${sec("B · C 약정 · 성과", null, dl([["약정 · 소진율", rj(B.commit, B.deploy)], ["누적 출자", B.called], ["미인출 약정", B.unfunded], ["누적 분배 · 회수", B.recovered], ["NAV · 기준가", rj(C.nav, C.dnav)], ["IRR", C.irr], ["TVPI · MOIC · DPI", rj(C.tvpi, C.moic, C.dpi)], ["분배율", C.dist], ["Total Net Return", C.tnr]]))}
+          ${sec("D · E 포트폴리오 건전성", null, dl([["투자기업", Dd.cos], ["First Lien / Floating", [Dd.firstlien, Dd.floating].filter(has).join(" / ")], ["Leverage · LTV", Dd.lev], ["EBITDA · 이자보상", rj(Dd.ebitda, Dd.cover)], ["Yield · Spread", Dd.yield], ["섹터 · 분산", Dd.sector], ["Non-accrual", E.na], ["GP Watchlist", E.wl]]))}
+          ${sec("F · G 유동성 · 이슈 대응", null, dl([["환매 · 유동성", Fq.redeem], ["주요 이슈", G.issue], ["GP 대응", G.resolution]]))}
+          ${sec("H · I · J 환헤지 · 보수 · 거버넌스", null, dl([["환헤지", rj(H.hedge, H.fwd)], ["역외 · 하위 GP 보수", I.offFee], ["국내 보수", I.domFee], ["Key Person", J.person], ["LPA 위반 여부", J.lpa], ["조직 · 전략 변경", J.org]]))}
+        </div>
+        <section class="rp-sec" id="rpj-notes"><div class="rp-bh"><h3>공시 누락 · 수치 확인 · 산출 근거</h3><span class="rp-bh-s">운용사에 보완·확인 요청할 항목</span></div>
+          <div class="rp-notes">${lists("공시 누락", f.gaps, "gap")}${lists("수치 확인 · 표기 오류", f.checks, "chk")}${lists("산출 근거", f.derived)}</div></section>
         <p class="basis">Claude 정리${f.updatedAt ? ` · 최종 수정 ${h(f.updatedAt)}` : ""} · "(산출)"은 보고서 수치로 계산한 값입니다.</p>
       </div>`;
   }
@@ -293,51 +344,71 @@ const Reports = (() => {
     const E = f.E || {}, na = arr(f.nonaccrual).length, wl = arr(f.watchlist).length, c = counts(issuesOf(f));
     const tone = na || c.high ? "bad" : c.mid ? "warn" : "ok";
     const head = na ? `Non-accrual ${na}건` : c.high ? `이슈자산 높음 ${c.high}건` : c.mid ? `이슈자산 중간 ${c.mid}건` : "부실자산 없음";
-    return `<div class="rp-npl rp-npl--${tone}"><b>부실 · Watchlist <em>${h(head)}${wl ? ` · GP Watchlist ${wl}건` : ""}</em></b>
-      <span><i>부실</i>${val(E.na)}</span><span><i>Watchlist</i>${val(E.wl)}</span></div>`;
+    return `<div class="rp-npl rp-npl--${tone}"><div class="rp-npl-h"><span>부실 · Watchlist</span><b>${h(head)}${wl ? ` · GP Watchlist ${wl}건` : ""}</b></div>
+      <dl class="rp-npl-d"><div><dt>부실</dt><dd>${val(E.na)}</dd></div><div><dt>Watchlist</dt><dd>${val(E.wl)}</dd></div></dl></div>`;
   }
   function holdHtml(hold) {
-    if (mob()) return `<div class="rp-hc">${hold.map((x) => `<div class="rp-hci rp-hci--${h(x.level)}"><div class="rp-hci-h"><span class="rp-dot rp-dot--${h(x.level)}"></span><b>${h(x.name)}</b><span class="rp-hst">${h(HOLD[x.level] || "")}</span></div>
-      <div class="rp-hci-m">${[x.type, x.size, x.asOf].filter(has).map(h).join(" · ")}</div>${has(x.terms) ? `<div class="rp-hci-t">${h(x.terms)}</div>` : ""}${has(x.status) ? `<div class="rp-hci-s">${h(x.status)}</div>` : ""}</div>`).join("")}</div>`;
-    return `<div class="dtw"><table class="dt rp-ht"><thead><tr><th>자산</th><th>상태</th><th>유형</th><th>규모</th><th>주요 조건</th><th>현황</th><th>기준</th></tr></thead><tbody>${hold.map((x) => `<tr class="rp-hr--${h(x.level)}">
-      <td class="rp-hn"><b>${h(x.name)}</b></td><td class="rp-st"><span class="rp-dot rp-dot--${h(x.level)}"></span>${h(HOLD[x.level] || "")}</td><td class="rp-t">${h(x.type)}</td><td class="rp-t">${h(x.size)}</td><td class="rp-w">${h(x.terms)}</td><td class="rp-w">${h(x.status)}</td><td class="rp-st">${h(x.asOf)}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="rp-tw"><table class="rp-t rp-ht rp-cards"><thead><tr><th class="c-nm">자산</th><th>상태</th><th>유형</th><th>규모</th><th class="c-w">주요 조건</th><th class="c-w">현황</th><th>기준</th></tr></thead><tbody>${hold.map((x) => `<tr>
+      <td class="c-nm"><b>${h(x.name)}</b></td><td class="c-st" data-l="상태"><span class="rp-hs ${h(x.level)}">${h(HOLD[x.level] || "")}</span></td><td class="c-s" data-l="유형">${h(x.type)}</td><td class="c-s" data-l="규모">${h(x.size)}</td>
+      <td class="c-w" data-l="주요 조건">${h(x.terms)}</td><td class="c-w" data-l="현황">${h(x.status)}</td><td class="c-d" data-l="기준">${h(x.asOf)}</td></tr>`).join("")}</tbody></table></div>`;
   }
+  // GP 공시 원장: 등급 칸(내부등급 3~5 · NA = Non-accrual · W = 등급 없이 Watchlist로만 공시)
   function gpHtml(list, showFund) {
     const sh = new Set(shared().map((s) => s.key));
-    return `<div class="rp-gp">${list.map((n) => {
-      const r = Number(n.rating), rt = n.na ? "na" : (r >= 3 && r <= 5 ? r : "w");
-      return `<div class="rp-gpr"><span class="rp-rt rp-rt--${rt}" title="${n.na ? "Non-accrual" : rt === "w" ? "GP Watchlist (등급 미공시)" : "내부등급 " + rt}">${n.na ? "NA" : rt === "w" ? "W" : rt}</span>
-        <div class="rp-gpn"><b>${h(n.name)}</b>${sh.has(norm(n.name)) ? ` <span class="rp-sh">공통</span>` : ""}${n.tag ? ` <span class="chip">${h(n.tag)}</span>` : ""}<div class="ro">${h(n.ind || "")}${n.na && n.note ? " — " + h(n.note) : ""}</div></div>
-        <div class="rp-gpm">${h(n.principal || "")}${n.na && n.fv ? " → " + h(n.fv) : ""}<span>비중 ${h(n.pct || "—")}</span></div>${showFund ? `<button type="button" class="rp-ft" data-fund="${h(n.fid)}">${h(n.fund)}</button>` : ""}</div>`;
-    }).join("")}</div>`;
+    return `<div class="rp-tw"><table class="rp-t rp-gpt rp-cards"><thead><tr><th class="c-r">등급</th><th class="c-nm">차주</th><th>업종 · 메모</th><th class="c-n">원금 → 평가</th><th class="c-n">비중</th>${showFund ? `<th>펀드</th>` : ""}</tr></thead><tbody>${list.map((n) => {
+      const r = Number(n.rating), rt = n.na ? "na" : r >= 3 && r <= 5 ? String(r) : "w";
+      return `<tr><td class="c-r"><span class="rp-rt r${rt}" title="${n.na ? "Non-accrual" : rt === "w" ? "GP Watchlist (등급 미공시)" : "내부등급 " + rt}">${n.na ? "NA" : rt === "w" ? "W" : rt}</span></td>
+        <td class="c-nm"><b>${h(n.name)}</b>${sh.has(norm(n.name)) ? ` <span class="rp-sh">공통</span>` : ""}${n.tag ? ` <span class="rp-tag">${h(n.tag)}</span>` : ""}</td>
+        <td class="c-w" data-l="업종 · 메모">${h(n.ind || "")}${n.na && n.note ? `<span class="rp-sub">${h(n.note)}</span>` : ""}</td>
+        <td class="c-n" data-l="원금 → 평가">${h(n.principal || "—")}${n.na && n.fv ? ` → ${h(n.fv)}` : ""}</td><td class="c-n" data-l="비중">${h(n.pct || "—")}</td>
+        ${showFund ? `<td data-l="펀드"><button type="button" class="link" data-fund="${h(n.fid)}">${h(n.fund)}</button></td>` : ""}</tr>`;
+    }).join("")}</tbody></table></div>`;
   }
+  // 바로가기 줄: 지금 보이는 부분 표시(누른 직후 부드럽게 내려가는 동안은 누른 것 그대로)
+  let spyHold = 0, spyRaf = 0;
+  const setCur = (bar, k) => { if (!bar) return; $$("[data-jump]", bar).forEach((b) => b.setAttribute("aria-current", String(b.dataset.jump === k))); const on = bar.querySelector('[aria-current="true"]');
+    if (on && bar.scrollWidth > bar.clientWidth) { const l = on.offsetLeft - 24, r = on.offsetLeft + on.offsetWidth - bar.clientWidth + 24; if (bar.scrollLeft > l) bar.scrollLeft = l; else if (bar.scrollLeft < r) bar.scrollLeft = r; } };
+  function spy() {
+    const sec = document.querySelector("#p-reports"), bar = document.querySelector("#rpMain .rp-jump");
+    if (!bar || !sec || sec.hidden || Date.now() < spyHold) return;
+    const off = stick() + bar.offsetHeight + 24, bs = $$("[data-jump]", bar);
+    let cur = bs.length ? bs[0].dataset.jump : "";
+    bs.forEach((b) => { const t = document.getElementById("rpj-" + b.dataset.jump); if (t && t.getBoundingClientRect().top <= off) cur = b.dataset.jump; });
+    if (bs.length && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = bs[bs.length - 1].dataset.jump;
+    setCur(bar, cur);
+  }
+  window.addEventListener("scroll", () => { if (!spyRaf) spyRaf = requestAnimationFrame(() => { spyRaf = 0; spy(); }); }, { passive: true });
 
   // ── 이슈자산(펀드를 가로질러) ─────────────────────────────
   function paintIssue(el, all) {
     const cnt = (k, v) => all.filter((g) => g[k] === v).length;
-    const list = all.filter((g) => (!F.lv || g.level === F.lv) && (!F.tr || g.trend === F.tr) && (!F.fund || g.entries.some((e) => e.fid === F.fund)));
-    // 펀드별 묶음: 펀드 순서대로, 그 펀드의 이슈자산(수준·추이 필터 적용)
-    const byFund = funds().filter((f) => !F.fund || f.id === F.fund).map((f) => ({ f, cards: issuesOf(f).filter((x) => (!F.lv || x.level === F.lv) && (!F.tr || (x.trend || "비교불가") === F.tr)).map(asCard) })).filter((b) => b.cards.length || (!F.lv && !F.tr));
-    const cardsShown = grp === "fund" ? byFund.flatMap((b) => b.cards) : list;
-    const seg = (key, opts, label) => `<div class="seg sm rp-fseg" role="group" aria-label="${label}">${opts.map(([v, l]) => `<button type="button" data-f="${key}" data-fv="${h(v)}" aria-pressed="${F[key] === v}">${l}</button>`).join("")}</div>`;
+    const okLv = (x) => !F.lv || x.level === F.lv, okTr = (x) => !F.tr || (x.trend || "비교불가") === F.tr;
+    const list = all.filter((g) => okLv(g) && okTr(g) && (!F.fund || g.entries.some((e) => e.fid === F.fund)));
+    // 펀드별 묶음: 펀드 순서대로, 그 펀드의 이슈자산(수준·추이 거르기 적용)
+    const byFund = funds().filter((f) => !F.fund || f.id === F.fund).map((f) => ({ f, cards: issuesOf(f).filter((x) => okLv(x) && okTr(x)).map(asCard) })).filter((b) => b.cards.length || (!F.lv && !F.tr));
+    const shown = grp === "fund" ? byFund.flatMap((b) => b.cards) : list, allOpen = shown.length && shown.every((g) => OPEN.has(g.k || g.key));
+    const opt = (key, v, l, n, sq) => `<button type="button" class="rp-opt" data-f="${key}" data-fv="${h(v)}" aria-pressed="${F[key] === v}">${sq ? `<i class="rp-sq ${h(v)}"></i>` : ""}${l}${n != null ? `<span>${n}</span>` : ""}</button>`;
     const gp = funds().flatMap((f) => arr(f.nonaccrual).map((n) => ({ ...n, fund: f.short, fid: f.id, na: 1 })).concat(arr(f.watchlist).map((w) => ({ ...w, fund: f.short, fid: f.id }))))
       .sort((a, b) => (b.na ? 9 : Number(b.rating) || 3) - (a.na ? 9 : Number(a.rating) || 3));
-    el.innerHTML = `<div class="rp-isum"><span>이슈자산 <b>${all.length}</b>건</span>${["high", "mid", "low"].map((l) => `<span>${lvTag(l)} <b>${cnt("level", l)}</b></span>`).join("")}<span class="rp-isum-t">${["악화", "신규", "유지", "개선"].map((t) => `${trTag(t)} <b>${cnt("trend", t)}</b>`).join(" ")}</span></div>
-      <div class="rp-fbar"><div class="seg sm rp-fseg" role="group" aria-label="묶기">${[["fund", "펀드별"], ["lv", "수준순"]].map(([v, l]) => `<button type="button" data-ig="${v}" aria-pressed="${grp === v}">${l}</button>`).join("")}</div>${seg("lv", [["", "전체"], ["high", "높음"], ["mid", "중간"], ["low", "참고"]], "수준")}${seg("tr", [["", "전체 추이"], ["악화", "악화"], ["신규", "신규"], ["유지", "유지"], ["개선", "개선"]], "추이")}
-        <select id="rpIf" aria-label="펀드"><option value="">펀드 전체</option>${funds().map((f) => `<option value="${h(f.id)}"${F.fund === f.id ? " selected" : ""}>${h(f.short)}</option>`).join("")}</select>
-        <span class="rp-fbar-a"><button type="button" class="btn sm" id="rpOpenAll">${cardsShown.length && cardsShown.every((g) => OPEN.has(g.k || g.key)) ? "모두 접기" : "모두 펼치기"}</button></span></div>
-      ${!cardsShown.length ? `<div class="empty">조건에 맞는 이슈자산이 없습니다. 필터를 바꿔 보세요.</div>`
-        : grp === "fund" ? byFund.map(({ f, cards }) => { const c = counts(cards);
-            return `<section class="rp-ig"><div class="rp-ig-h"><button type="button" class="link" data-fund="${h(f.id)}"><b>${h(f.short)}</b></button><span class="chip${isOld(f) ? " flag" : ""}">${h(f.period)} · ${h(ymd(f.asOf))}</span>
-              <span class="rp-ig-c">${cards.length}건${c.high ? ` · <em class="h">높음 ${c.high}</em>` : ""}${c.mid ? ` · <em class="m">중간 ${c.mid}</em>` : ""}</span><span class="rp-ig-s">${h(f.manager || "")} → ${h(f.underlying || "")}</span></div>
-              ${cards.length ? `<div class="rp-ilist">${cards.map((x) => issueCard(x, false)).join("")}</div>` : `<p class="rp-ig-0">보고서상 이슈자산 없음 · 부실: ${val((f.E || {}).na)}</p>`}</section>`; }).join("")
-        : `<div class="rp-ilist">${list.map((g) => issueCard(g, true)).join("")}</div>`}
-      ${gp.length ? `<section class="rp-blk"><div class="bh"><h3>GP 공시 원장 <small>Non-accrual · Watchlist — GP가 공시한 그대로, 등급 없이 Watchlist로만 공시한 차주는 W</small></h3></div>${gpHtml(gp, true)}</section>` : ""}
+    el.innerHTML = `<div class="rp-tools">
+        <div class="rp-tg" role="group" aria-label="수준"><span class="rp-tg-l">수준</span><div class="rp-opts">${opt("lv", "", "전체", all.length)}${["high", "mid", "low"].map((l) => opt("lv", l, LV[l], cnt("level", l), 1)).join("")}</div></div>
+        <div class="rp-tg" role="group" aria-label="추이"><span class="rp-tg-l">추이</span><div class="rp-opts">${opt("tr", "", "전체")}${["악화", "신규", "유지", "개선"].map((t) => opt("tr", t, t, cnt("trend", t))).join("")}</div></div>
+        <label class="rp-tg"><span class="rp-tg-l">펀드</span><select id="rpIf"><option value="">전체</option>${funds().map((f) => `<option value="${h(f.id)}"${F.fund === f.id ? " selected" : ""}>${h(f.short)}</option>`).join("")}</select></label>
+        <div class="rp-tg rp-tg-r" role="group" aria-label="묶기"><span class="rp-tg-l">보기</span><div class="rp-opts">${[["fund", "펀드별"], ["lv", "수준순"]].map(([v, l]) => `<button type="button" class="rp-opt" data-ig="${v}" aria-pressed="${grp === v}">${l}</button>`).join("")}</div></div>
+        <button type="button" class="rp-more" id="rpOpenAll">${allOpen ? "모두 접기" : "모두 펼치기"}</button>
+      </div>
+      ${!shown.length ? `<div class="rp-empty">조건에 맞는 이슈자산이 없습니다. 거르기를 바꿔 보세요.</div>`
+        : grp === "fund" ? `<div class="rp-it">${issueHead(false)}${byFund.map(({ f, cards }) => { const c = counts(cards);
+            return `<section class="rp-ig"><div class="rp-ig-h"><button type="button" class="rp-ig-n" data-fund="${h(f.id)}">${h(f.short)}</button><span class="rp-ig-s">${h(f.manager || "")} → ${h(f.underlying || "")}</span>
+              <span class="rp-ig-d${isOld(f) ? " old" : ""}">${h(f.period)} · ${h(ymd(f.asOf))}</span><span class="rp-ig-c">${cards.length}건${c.high ? ` · <em class="high">높음 ${c.high}</em>` : ""}${c.mid ? ` · <em class="mid">중간 ${c.mid}</em>` : ""}</span></div>
+              ${cards.length ? cards.map((x) => issueRow(x, false)).join("") : `<p class="rp-ig-0">보고서상 이슈자산 없음 · 부실: ${val((f.E || {}).na)}</p>`}</section>`; }).join("")}</div>`
+        : issueTable(list, true)}
+      ${gp.length ? `<section class="rp-blk"><div class="rp-bh"><h3>GP 공시 원장 <small>Non-accrual · Watchlist ${gp.length}건</small></h3><span class="rp-bh-s">GP가 공시한 그대로 · 등급 없이 Watchlist로만 공시한 차주는 W</span></div>${gpHtml(gp, true)}</section>` : ""}
       ${foot()}`;
     $$("[data-f]", el).forEach((b) => b.onclick = () => { F[b.dataset.f] = b.dataset.fv; paint(); });
     $("#rpIf", el).onchange = (e) => { F.fund = e.target.value; paint(); };
     $$("[data-ig]", el).forEach((b) => b.onclick = () => { grp = b.dataset.ig; LS.set("kbnote-rpgrp", grp); paint(); });
-    $("#rpOpenAll", el).onclick = () => { const all2 = cardsShown.every((g) => OPEN.has(g.k || g.key)); cardsShown.forEach((g) => { if (all2) { OPEN.delete(g.k || g.key); OPEN.delete(g.key); } else OPEN.add(g.k || g.key); }); paint(); };
+    $("#rpOpenAll", el).onclick = () => { shown.forEach((g) => { if (allOpen) { OPEN.delete(g.k || g.key); OPEN.delete(g.key); } else OPEN.add(g.k || g.key); }); paint(); };
   }
 
   // ── 비교표 ─────────────────────────────────────────────
@@ -355,60 +426,60 @@ const Reports = (() => {
     if (id[0] === "_") return special(id, f, lt);
     const g = f[r[2]] || {}, vals = r[3].map((k) => g[k]).filter(has);
     let s = vals.length ? vals.map(h).join(" · ") : NA;
-    if (vals.length && /미기재|비공개|미제공/.test(vals.join(" "))) s = `<span class="ro">${s}</span>`;
+    if (vals.length && /미기재|비공개|미제공/.test(vals.join(" "))) s = `<span class="rp-none">${s}</span>`;
     if (id === "E.n" && arr(f.nonaccrual).length) s = `<b class="rp-hot">${arr(f.nonaccrual).length}건</b> · ` + s;
     return s;
   }
   function special(id, f, lt) {
     const cc = (c) => ["high", "mid", "low"].filter((k) => c[k]).map((k) => `${lvTag(k)} <b>${c[k]}</b>`).join(" ");
-    if (id === "_asof") { const old = isOld(f, lt); return `<span class="chip${old ? " flag" : ""}">${h(f.period)} · ${h(f.asOf || "미기재")}</span>${has(f.asOfNote) ? `<div class="rp-sub">${h(f.asOfNote)}</div>` : ""}`; }
-    if (id === "_hold") { const x = arr(f.holdings); if (!x.length) return `<span class="ro">단일 피투자펀드</span>`; return `<b>${x.length}건</b><ul class="rp-hl">${x.map((y) => `<li><span class="rp-dot rp-dot--${h(y.level)}"></span>${h(y.name)}</li>`).join("")}</ul>`; }
-    if (id === "_issues") { const is = issuesOf(f); if (!is.length) return `<span class="ro">없음</span>`; return `<div>${cc(counts(is))}</div><div class="rp-sub">${is.slice(0, 5).map((x) => h(x.asset)).join(" / ")}${is.length > 5 ? ` 외 ${is.length - 5}건` : ""}</div>`; }
-    if (id === "_flags") { const fl = arr(f.flags); if (!fl.length) return `<span class="ro">없음</span>`; return `<div>${cc(counts(fl))}</div><div class="rp-sub">${fl.map((x) => h(x.title)).join(" / ")}</div>`; }
-    if (id === "_gaps") { const g = arr(f.gaps); if (!g.length) return `<span class="ro">없음</span>`; return `<b>${g.length}건</b><div class="rp-sub">${g.map(h).join(" · ")}</div>`; }
+    if (id === "_asof") { const old = isOld(f, lt); return `<span class="rp-cd${old ? " old" : ""}">${h(f.period)} · ${h(f.asOf || "미기재")}</span>${has(f.asOfNote) ? `<div class="rp-sub">${h(f.asOfNote)}</div>` : ""}`; }
+    if (id === "_hold") { const x = arr(f.holdings); if (!x.length) return `<span class="rp-none">단일 피투자펀드</span>`; return `<b>${x.length}건</b><ul class="rp-hl">${x.map((y) => `<li><span class="rp-hs ${h(y.level)}"></span>${h(y.name)}</li>`).join("")}</ul>`; }
+    if (id === "_issues") { const is = issuesOf(f); if (!is.length) return `<span class="rp-none">없음</span>`; return `<div class="rp-cc">${cc(counts(is))}</div><div class="rp-sub">${is.slice(0, 5).map((x) => h(x.asset)).join(" / ")}${is.length > 5 ? ` 외 ${is.length - 5}건` : ""}</div>`; }
+    if (id === "_flags") { const fl = arr(f.flags); if (!fl.length) return `<span class="rp-none">없음</span>`; return `<div class="rp-cc">${cc(counts(fl))}</div><div class="rp-sub">${fl.map((x) => h(x.title)).join(" / ")}</div>`; }
+    if (id === "_gaps") { const g = arr(f.gaps); if (!g.length) return `<span class="rp-none">없음</span>`; return `<b>${g.length}건</b><div class="rp-sub">${g.map(h).join(" · ")}</div>`; }
     return "";
   }
   function paintCmp(el) {
     const all = funds(); if (!PICK.size) all.forEach((f) => PICK.add(f.id));
     const fs = all.filter((f) => PICK.has(f.id)), lt = latest();
-    const picks = `<div class="rp-pick" role="group" aria-label="비교할 펀드"><span class="rp-pick-l">비교할 펀드</span>${all.map((f) => `<button type="button" class="qbtn" data-pk="${h(f.id)}" aria-pressed="${PICK.has(f.id)}">${h(f.short)}</button>`).join("")}</div>`;
+    const picks = `<div class="rp-tools rp-pick" role="group" aria-label="비교할 펀드"><span class="rp-tg-l">비교할 펀드 <b>${fs.length}</b> / ${all.length}</span><div class="rp-cks">${all.map((f) => `<button type="button" class="rp-ck" data-pk="${h(f.id)}" aria-pressed="${PICK.has(f.id)}">${h(f.short)}</button>`).join("")}</div></div>`;
     let body = "";
-    if (!fs.length) body = `<div class="empty">비교할 펀드를 하나 이상 고르세요.</div>`;
-    else if (mob()) {   // 휴대폰: 항목 묶음(A~J)별 접이식 카드 — 항목마다 펀드 값을 차례로
+    if (!fs.length) body = `<div class="rp-empty">비교할 펀드를 하나 이상 고르세요.</div>`;
+    else if (mob()) {   // 휴대폰: 항목 묶음(A~J)별 접이식 — 항목마다 펀드 값을 차례로
       let cur = null; const out = [];
       ROWS.forEach((r) => {
         if (isGrp(r)) { cur = { t: r[1], rows: [] }; out.push(cur); return; }
-        cur.rows.push(`<div class="rp-cr"><div class="rp-cr-l">${h(r[1])}</div>${fs.map((f) => `<div class="rp-cr-v"><span class="rp-ft">${h(f.short)}</span><div>${cell(f, r, lt)}</div></div>`).join("")}</div>`);
+        cur.rows.push(`<div class="rp-cr"><div class="rp-cr-l">${h(r[1])}</div>${fs.map((f) => `<div class="rp-cr-v"><span class="rp-cr-f">${h(f.short)}</span><div>${cell(f, r, lt)}</div></div>`).join("")}</div>`);
       });
       body = `<div class="rp-cm">${out.map((g, i) => `<details class="rp-cg"${i < 2 ? " open" : ""}><summary>${h(g.t)}</summary>${g.rows.join("")}</details>`).join("")}</div>`;
     } else {
-      let t = `<thead><tr><th class="rp-c0">항목</th>${fs.map((f) => `<th><button type="button" class="rp-chd" data-fund="${h(f.id)}"><b>${h(f.short)}</b><span>${h(f.manager || "")} → ${h(f.underlying || "")}</span></button></th>`).join("")}</tr></thead><tbody>`;
+      let t = `<thead><tr><th class="rp-c0">항목</th>${fs.map((f) => `<th><button type="button" class="rp-chd" data-fund="${h(f.id)}"><b>${h(f.short)}</b><span>${h(f.manager || "")} → ${h(f.underlying || "")}</span><span class="d${isOld(f, lt) ? " old" : ""}">${h(f.period)} · ${h(ymd(f.asOf))}</span></button></th>`).join("")}</tr></thead><tbody>`;
       ROWS.forEach((r) => {
         if (isGrp(r)) { t += `<tr class="rp-grp"><th class="rp-c0">${h(r[1])}</th><td colspan="${fs.length}"></td></tr>`; return; }
         t += `<tr><th class="rp-c0">${h(r[1])}</th>${fs.map((f) => `<td>${cell(f, r, lt)}</td>`).join("")}</tr>`;
       });
-      body = `<div class="dtw tall rp-cw"><table class="dt rp-cmp">${t}</tbody></table></div>`;
+      body = `<div class="rp-cw"><table class="rp-cmp">${t}</tbody></table></div>`;
     }
-    el.innerHTML = `${picks}${body}<p class="basis">10개 표준 항목(A~J)으로 펀드를 나란히 봅니다. 기준일이 서로 다르니 수치는 기준일과 함께 보세요. 펀드 이름을 누르면 상세로 갑니다.</p>`;
+    el.innerHTML = `${picks}${body}<p class="basis rp-foot">10개 표준 항목(A~J)으로 펀드를 나란히 봅니다. 기준일이 서로 다르니 수치는 기준일과 함께 보세요. 펀드 이름을 누르면 그 펀드 정리로 갑니다.</p>`;
     $$("[data-pk]", el).forEach((b) => b.onclick = () => { const k = b.dataset.pk; if (PICK.has(k)) PICK.delete(k); else PICK.add(k); if (!PICK.size) all.forEach((f) => PICK.add(f.id)); paint(); });
   }
 
   // ── 공시·확인 ──────────────────────────────────────────
   function paintDisc(el) {
     const fl = flagsAll(), nG = funds().reduce((a, f) => a + arr(f.gaps).length, 0), nC = funds().reduce((a, f) => a + arr(f.checks).length, 0);
-    el.innerHTML = `<section class="rp-blk"><div class="bh"><h3>펀드 단위 이슈 <small>한 자산에 국한되지 않는 이슈(포트폴리오 전체·환매·차입·환헤지·공시 수준 등)</small></h3></div>
-        ${fl.length ? `<div class="rp-fls">${fl.map((x) => flagCard(x, true)).join("")}</div>` : `<div class="empty">펀드 단위 이슈가 없습니다.</div>`}</section>
-      <section class="rp-blk"><div class="bh"><h3>공시 누락 · 수치 확인 <small>누락 ${nG}건 · 확인 ${nC}건 — 운용사에 보완·확인 요청할 항목</small></h3></div>
+    el.innerHTML = `<section class="rp-blk"><div class="rp-bh"><h3>펀드 단위 이슈 <small>${fl.length}건</small></h3><span class="rp-bh-s">한 자산에 국한되지 않는 이슈 — 포트폴리오 전체·환매·차입·환헤지·공시 수준 등</span></div>
+        ${fl.length ? `<div class="rp-fls">${fl.map((x) => flagRow(x, true)).join("")}</div>` : `<div class="rp-empty">펀드 단위 이슈가 없습니다.</div>`}</section>
+      <section class="rp-blk"><div class="rp-bh"><h3>공시 누락 · 수치 확인 <small>누락 ${nG}건 · 확인 ${nC}건</small></h3><span class="rp-bh-s">운용사에 보완·확인 요청할 항목</span></div>
         <div class="rp-dg">${funds().map((f) => { const g = arr(f.gaps), c = arr(f.checks), d = arr(f.derived);
-          return `<div class="pnl rp-dc"><div class="rp-dc-h"><button type="button" class="link" data-fund="${h(f.id)}"><b>${h(f.short)}</b></button><span class="chip">${h(f.period)} · ${h(ymd(f.asOf))}</span></div>
-            ${g.length ? `<div class="rp-lab gap">공시 누락 ${g.length}</div><ul>${g.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}
-            ${c.length ? `<div class="rp-lab chk">수치 확인 ${c.length}</div><ul>${c.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}
+          return `<div class="rp-dc"><div class="rp-dc-h"><button type="button" class="rp-dc-n" data-fund="${h(f.id)}">${h(f.short)}</button><span${isOld(f) ? ' class="old"' : ""}>${h(f.period)} · ${h(ymd(f.asOf))}</span></div>
+            <div class="rp-dc-b">${g.length ? `<div><div class="rp-lab gap">공시 누락 <small>${g.length}</small></div><ul>${g.map((x) => `<li>${h(x)}</li>`).join("")}</ul></div>` : ""}
+            ${c.length ? `<div><div class="rp-lab chk">수치 확인 <small>${c.length}</small></div><ul>${c.map((x) => `<li>${h(x)}</li>`).join("")}</ul></div>` : ""}
             ${d.length ? `<details class="rp-dd"><summary>산출 근거 ${d.length}</summary><ul>${d.map((x) => `<li>${h(x)}</li>`).join("")}</ul></details>` : ""}
-            ${!g.length && !c.length ? `<p class="ro">없음</p>` : ""}</div>`; }).join("")}</div></section>
+            ${!g.length && !c.length ? `<p class="rp-none">없음</p>` : ""}</div></div>`; }).join("")}</div></section>
       ${foot()}`;
   }
 
-  // 휴대폰 ↔ PC 폭이 바뀌면 다시 그림(표 ↔ 카드)
+  // 휴대폰 ↔ PC 폭이 바뀌면 다시 그림(비교표 표 ↔ 접이식)
   let rt = 0, lastMob = mob();
   window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { const sec = document.querySelector("#p-reports"); if (D && sec && !sec.hidden && lastMob !== mob()) { lastMob = mob(); paint(); } }, 200); });
 

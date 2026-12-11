@@ -342,40 +342,45 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#rsMain .rs-st[data-strat="PE Buyout"]').click();
   ok('리서치 → 전략 수요판으로 이동', !(await page.locator('#p-demand').evaluate((e) => e.hidden)) && (await page.inputValue('#dStrat')) === 'PE Buyout');
 
-  // 운용보고서 탭: 요약(지표 카드·먼저 볼 것·펀드 카드) → 펀드 상세(휴대폰은 목록 → 상세 → 뒤로) → 이슈자산(공통·펼침·필터) → 비교표 → 공시·확인
+  // 운용보고서 탭: 요약(지표 줄·주의 사항·펀드 현황 표) → 펀드 한 장(휴대폰은 기록 → 뒤로) → 이슈자산(공통·펼침·필터) → 비교표 → 공시·확인
+  // 펀드 고르기 = PC(1180px~) 왼쪽 목록 #rpNav · 그보다 좁으면 머리의 선택 상자 #rpFsel
   const noX = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  const rpPicked = async (id) => (await page.inputValue('#rpFsel')) === id && (vp.width < 1180 || (await page.getAttribute(`#rpNav .rp-ni[data-scope="${id}"]`, 'aria-current')) === 'true');
   await page.locator(`${tabSel}[data-tab="reports"]`).click();
-  await page.locator('#rpBody .kc').first().waitFor();
-  ok('운용보고서: 요약 지표 카드·펀드 카드', (await page.locator('#rpBody .kc').count()) === 6 && (await page.locator('#rpBody .rp-fc').count()) === 2
-    && (await page.textContent('#rpTop h2')).includes('펀드 2개'));
-  ok('운용보고서: 먼저 볼 것(기준일 차이·Non-accrual·높음·여러 펀드 공통 차주)', (await page.locator('#rpBody .rp-al').count()) === 4
-    && (await page.textContent('#rpBody .rp-alerts')).includes('Shared Borrower'));
+  await page.locator('#rpBody .rp-stat').first().waitFor();
+  ok('운용보고서: 요약 지표 줄·펀드 현황 표', (await page.locator('#rpBody .rp-stat').count()) === 6 && (await page.locator('#rpBody .rp-ovr').count()) === 2
+    && (await page.textContent('#rpTop .rp-head')).includes('펀드 2개') && (await page.locator('#rpTop .rp-tabs [data-v]').count()) === 4);
+  ok('운용보고서: 주의 사항(Non-accrual·높음·여러 펀드 공통 차주)·기준일 차이 안내', (await page.locator('#rpBody .rp-att-r').count()) === 3
+    && (await page.textContent('#rpBody .rp-att')).includes('Shared Borrower') && (await page.locator('#rpBody .rp-asof').count()) === 1);
+  ok('운용보고서: 펀드 고르기(PC 왼쪽 목록·좁으면 선택 상자)', (await page.locator('#rpNav .rp-ni').count()) === 3 && (await page.locator('#rpNav').isVisible()) === (vp.width >= 1180)
+    && (await page.locator('#rpFsel').isVisible()) === (vp.width < 1180) && (await rpPicked('')));
   ok('운용보고서 요약 가로 넘침 없음', await noX());
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reports.png`), fullPage: vp.width < 760 });
-  await page.locator('#rpBody .rp-fc[data-fund="fake-feeder-1q26"]').click();
+  await page.locator('#rpBody .rp-ovr[data-row="fake-feeder-1q26"]').click();
   await page.locator('#rpMain h2').waitFor({ state: 'visible' });
-  ok('운용보고서: 펀드 카드 → 그 펀드 쪽(핵심 지표·이슈자산·A~J·바로가기)', (await page.textContent('#rpMain h2')) === '가상 재간접 1호' && (await page.locator('#rpMain .rp-fact').count()) === 8
+  ok('운용보고서: 펀드 현황 줄 → 그 펀드 한 장(핵심 지표·이슈자산·A~J·바로가기)', (await page.textContent('#rpMain h2')) === '가상 재간접 1호' && (await page.locator('#rpMain .rp-fact').count()) === 8
     && (await page.locator('#rpMain details.rp-is').count()) === 3 && (await page.textContent('#rpMain')).includes('H · I · J') && (await page.locator('#rpMain .rp-jump button').count()) >= 5);
-  ok('운용보고서: 펀드 줄에서 그 펀드 선택·보기 단추 숨김', (await page.getAttribute('#rpTop .rp-fchip[data-scope="fake-feeder-1q26"]', 'aria-pressed')) === 'true' && (await page.locator('#rpTop .rp-seg').count()) === 0
-    && (await page.locator('#rpTop .rp-fchip').count()) === 3);
+  ok('운용보고서: 펀드 고르기에 그 펀드·보기 탭 숨김', (await rpPicked('fake-feeder-1q26')) && (await page.locator('#rpTop .rp-tabs').count()) === 0);
   ok('운용보고서: 펀드 쪽 이슈자산에 다른 펀드에도 있는 자산 표시', (await page.locator('#rpMain .rp-is .rp-sh').count()) === 1);
   ok('운용보고서: 펀드 쪽 맨 위 부실·Watchlist 줄', (await page.textContent('#rpMain .rp-npl')).includes('Non-accrual 1건') && (await page.locator('#rpMain .rp-npl--bad').count()) === 1);
   await page.locator('#rpMain [data-jump="a"]').click();
   ok('운용보고서: 바로가기(A~J)', await page.waitForFunction(() => { const r = document.querySelector('#rpj-a').getBoundingClientRect(); return r.top < innerHeight / 2 && r.top > 0; }, null, { timeout: 3000 }).then(() => true, () => false));
   await page.locator('#rpMain .rp-pn [data-fund="fake-multi-3q26"]').click();
-  ok('운용보고서: 다음 펀드 ▶', (await page.textContent('#rpMain h2')) === '가상 멀티 2호' && (await page.getAttribute('#rpTop .rp-fchip[data-scope="fake-multi-3q26"]', 'aria-pressed')) === 'true');
+  ok('운용보고서: 다음 펀드 ▶', (await page.textContent('#rpMain h2')) === '가상 멀티 2호' && (await rpPicked('fake-multi-3q26')));
   ok('운용보고서 펀드 쪽 가로 넘침 없음', await noX());
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reports-fund.png`), fullPage: vp.width < 760 });
   if (vp.width < 760) {
     ok('운용보고서(휴대폰): 펀드 쪽은 기록을 쌓음', await page.locator('#p-reports').evaluate((e) => e.classList.contains('detail')));
     await page.goBack();
-    ok('운용보고서(휴대폰): 뒤로가기 → 요약으로', await page.waitForFunction(() => !document.querySelector('#p-reports').classList.contains('detail') && !!document.querySelector('#rpBody .rp-fc'), null, { timeout: 3000 }).then(() => true, () => false));
-    await page.locator('#rpTop .rp-fchip[data-scope="fake-multi-3q26"]').click();
-    await page.locator('#rpMain [data-back]').click();
-    ok('운용보고서(휴대폰): 펀드 줄 → 펀드 쪽 → ← 전체', await page.waitForFunction(() => !document.querySelector('#p-reports').classList.contains('detail') && !!document.querySelector('#rpBody .rp-fc'), null, { timeout: 3000 }).then(() => true, () => false));
+    ok('운용보고서(휴대폰): 뒤로가기 → 요약으로', await page.waitForFunction(() => !document.querySelector('#p-reports').classList.contains('detail') && !!document.querySelector('#rpBody .rp-ovr'), null, { timeout: 3000 }).then(() => true, () => false));
+    await page.selectOption('#rpFsel', 'fake-multi-3q26');
+    await page.locator('#rpMain h2').waitFor({ state: 'visible' });
+    ok('운용보고서(휴대폰): 펀드 선택 상자 → 그 펀드 한 장', (await page.textContent('#rpMain h2')) === '가상 멀티 2호');
+    await page.locator('#rpTop [data-back]').click();
+    ok('운용보고서(휴대폰): 펀드 한 장 → ← 전체', await page.waitForFunction(() => !document.querySelector('#p-reports').classList.contains('detail') && !!document.querySelector('#rpBody .rp-ovr'), null, { timeout: 3000 }).then(() => true, () => false));
   } else {
-    await page.locator('#rpTop .rp-fchip[data-scope=""]').click();
-    ok('운용보고서(PC): 펀드 줄 전체 → 요약', (await page.locator('#rpBody .rp-fc').count()) === 2 && (await page.locator('#rpTop .rp-seg').count()) === 1);
+    await page.locator('#rpNav .rp-ni[data-scope=""]').click();
+    ok('운용보고서(PC): 왼쪽 목록 전체 개요 → 요약', (await page.locator('#rpBody .rp-ovr').count()) === 2 && (await page.locator('#rpTop .rp-tabs').count()) === 1 && (await rpPicked('')));
   }
   await page.locator('#rpTop [data-v="issue"]').click();
   await page.locator('#rpBody details.rp-is').first().waitFor();
