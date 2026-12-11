@@ -1030,11 +1030,29 @@ const Dash = (() => {
     const line = S.cum ? `<polyline class="dd-cum" points="${cumv.map((v, i) => `${(pl + i * bw + bw / 2).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>` : "";
     return `<svg class="dd-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="근거 차트">${tick}<line class="ax" x1="${pl}" x2="${W - 4}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>${bars}${line}</svg>`;
   }
+  // 근거 표 정렬(사용자 요청 2026-12-11): 기본 = 날짜 오름차순(1월이 위 → 12월이 아래). 머리글을 누르면 그 열로 정렬, 다시 누르면 반대로.
+  //   날짜·글자 열은 처음 누르면 오름차순, 금액·건수 열은 큰 것부터. 빈 칸은 늘 맨 아래, 같으면 날짜순.
+  const ddCmp = (a, b) => typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "ko", { numeric: true });
+  const ddEmpty = (v) => v == null || v === "";
+  function ddSorted(R0) {
+    const S = ddState, sp = S.sp;
+    const dk = (sp.cols.find((c) => R0.some((x) => x.d && String(x.c[c.k] ?? "") === String(x.d))) || {}).k || "";
+    const so = S.sort || { k: dk, d: 1 }, val = (x) => (!so.k || so.k === dk ? x.d : x.c[so.k]);
+    const R = R0.map((x, i) => [x, i]).sort(([a, i], [b, j]) => {
+      const va = val(a), vb = val(b), ea = ddEmpty(va), eb = ddEmpty(vb);
+      if (ea || eb) return ea - eb || i - j;
+      return so.d * ddCmp(va, vb) || String(a.d || "").localeCompare(String(b.d || "")) || i - j;
+    }).map(([x]) => x);
+    return { R, so };
+  }
   function ddTable() {
-    const S = ddState, sp = S.sp, R = ddRows().slice().sort((a, b) => String(b.d || "").localeCompare(String(a.d || "")));
+    const S = ddState, sp = S.sp, R0 = ddRows();
+    const { R, so } = ddSorted(R0);
     if (!sp.cols || !sp.cols.length || !R.length) return `<div class="dd-none">${sp.rows.length ? "고른 기간에 해당하는 행이 없습니다." : "건별 근거 행이 없습니다(위 막대가 원본 표 값)."}</div>`;
     const tot = R.reduce((a, x) => a + (x.v || 0), 0);
-    return `<div class="dd-tw"><table class="dd-t"><thead><tr>${sp.cols.map((c) => `<th${isNum(c) ? ' class="n"' : ""}>${h(c.l)}</th>`).join("")}</tr></thead>
+    const th = (c) => { const on = so.k === c.k;
+      return `<th class="srt${isNum(c) ? " n" : ""}${on ? " on" : ""}" data-k="${h(c.k)}" tabindex="0" aria-sort="${on ? (so.d > 0 ? "ascending" : "descending") : "none"}" title="누르면 정렬">${h(c.l)}<i aria-hidden="true">${on ? (so.d > 0 ? "▲" : "▼") : "↕"}</i></th>`; };
+    return `<div class="dd-tw"><table class="dd-t"><thead><tr>${sp.cols.map(th).join("")}</tr></thead>
       <tbody>${R.map((x) => `<tr>${sp.cols.map((c) => `<td${isNum(c) ? ' class="n"' : String(x.c[c.k] ?? "").length > 14 ? ' class="tx"' : ""}>${cell(c, x.c) || ""}</td>`).join("")}</tr>`).join("")}</tbody>
       <tfoot><tr><td colspan="${sp.cols.length}">${R.length}건${S.pick ? ` · ${h(S.pick)}` : ""}${sp.sumOff ? "" : ` · 합계 <b>${h(num(tot, sp.dg))} ${h(sp.unit)}</b>`}</td></tr></tfoot></table></div>`;
   }
@@ -1068,6 +1086,17 @@ const Dash = (() => {
     const p = $("#ddP", el); if (p) p.onchange = () => { S.p = p.value; S.pick = ""; ddOpen(); };
     const cc = $("#ddC", el); if (cc) cc.onchange = () => { S.cum = cc.checked; ddOpen(); };
     const u = $("#ddU", el); if (u) u.onclick = () => { S.pick = ""; ddOpen(); };
+    const wireSort = () => $$(".dd-t th.srt", el).forEach((t) => {   // 표만 다시 그려 서랍 스크롤은 그대로
+      const go = () => {
+        const k = t.dataset.k, c = S.sp.cols.find((x) => x.k === k), cur = ddSorted(ddRows()).so;
+        S.sort = { k, d: cur.k === k ? -cur.d : isNum(c) ? -1 : 1 };
+        const tw = $(".dd-tw", el); if (!tw) return;
+        tw.outerHTML = ddTable(); wireSort();
+        const nt = $(`.dd-t th[data-k="${CSS.escape(k)}"]`, el); if (nt) nt.focus({ preventScroll: true });
+      };
+      t.onclick = go; t.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    });
+    wireSort();
     $$(".dd-b", el).forEach((b) => b.onclick = () => { if (S.g === "cat") return; S.pick = S.pick === b.dataset.k ? "" : b.dataset.k; ddOpen(); });
     const x = $(".dd-h .btn", el); if (x && !el.dataset.f) { el.dataset.f = 1; x.focus(); }
   }

@@ -452,6 +452,11 @@ body.dashmode .page{max-width:var(--page-max)}   /* 2026-11-17 PC 넓게: 공통
 .dd-tw{border:1px solid var(--line);border-radius:10px;overflow:auto;background:var(--panel);max-height:52vh}
 .dd-t{width:100%;border-collapse:collapse;font-size:12.5px}
 .dd-t th{position:sticky;top:0;background:var(--soft);text-align:left;font-weight:700;color:var(--muted);padding:6px 8px;white-space:nowrap}
+.dd-t th.srt{cursor:pointer;user-select:none;-webkit-user-select:none}
+.dd-t th.srt:hover,.dd-t th.on{color:var(--fg)}
+.dd-t th i{font-style:normal;font-size:9.5px;margin-left:4px;opacity:.45}
+.dd-t th.on i{opacity:1;color:var(--s-done)}
+.dd-t th.srt:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:-2px}
 .dd-t td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top;white-space:nowrap}
 .dd-t td.tx{white-space:normal;min-width:9em;max-width:22em}
 .dd-t .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

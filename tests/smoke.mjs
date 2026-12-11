@@ -687,6 +687,15 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dd .dd').waitFor();
   const sum = await page.textContent('#dd .dd-sum');
   ok(`근거: 엑셀 칸과 근거 합계 일치(${vp.name})`, sum.includes('0.30억') && sum.includes('엑셀 값과 일치') && (await page.locator('#dd .dd-t tbody tr').count()) === 2);
+  // 근거 표 정렬: 기본 = 날짜 오름차순(1월 위 → 12월 아래), 머리글 누르면 반대로·다시 누르면 원래대로, 금액 열은 큰 것부터
+  const firstDate = () => page.locator('#dd .dd-t tbody tr').first().locator('td').first().innerText();
+  ok(`근거 표: 기본 날짜 오름차순(${vp.name})`, (await firstDate()) === '2026-01-05' && (await page.getAttribute('#dd .dd-t th[data-k="b"]', 'aria-sort')) === 'ascending');
+  await page.locator('#dd .dd-t th[data-k="b"]').click();
+  ok(`근거 표: 머리글 누르면 시간 역순(${vp.name})`, (await firstDate()) === '2026-01-20' && (await page.getAttribute('#dd .dd-t th[data-k="b"]', 'aria-sort')) === 'descending');
+  await page.locator('#dd .dd-t th[data-k="b"]').click();
+  ok(`근거 표: 다시 누르면 시간순(${vp.name})`, (await firstDate()) === '2026-01-05');
+  await page.locator('#dd .dd-t th[data-k="k"]').click();
+  ok(`근거 표: 금액 열은 큰 것부터(${vp.name})`, (await page.locator('#dd .dd-t tbody tr').first().innerText()).includes('20,000,000') && (await page.locator('#dd .dd-t tbody tr').count()) === 2);
   ok(`근거: 보기 드롭다운(일자·주·월·분기)(${vp.name})`, (await page.locator('#ddG option').count()) === 4 && (await page.locator('#dd .dd-b').count()) === 2);
   await page.selectOption('#ddG', 'm');
   ok(`근거: 월별로 묶기(${vp.name})`, (await page.locator('#dd .dd-b').count()) === 1);
