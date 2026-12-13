@@ -169,6 +169,7 @@ KPI 제출 약정 목록은 부정확(사용자 확인) — 약정 기준은 대
   → `node scripts/vault.mjs encrypt <SP>/lineup.json lineup.enc.json --salt-from data.enc.json` → 커밋(`lineup: 라인업 MM/DD 기준`, 펀드명·수치 쓰지 말 것) → push.
 - 셀 글자는 엑셀 그대로 — 앱에서 문구를 다듬지 않는다. 화면은 `lineup.js`·`lineup.css`(지표 카드는 `Dash.blocks`). 통합 검색에 펀드(`Lineup.open(no)` → 그 펀드로 이동·표시).
 - 모든 칸을 누르지 않고 바로 보여준다(사용자 요청 2026-11-17: 펀드를 눌러 펼치지 않게). 넓은 PC(본문 1700px+)는 엑셀형 한 줄 표, 그 밖은 카드.
+- 매일 07:00 KST 갱신(사용자 요청 2026-12-14) + LP용 PDF `scripts/lineup_pdf.py`(Pretendard, A4 가로) — `docs/LINEUP.md`.
 
 ## "태핑 플랜 업데이트" (내년 자산군별로 어떤 기관을 태핑할지 — 2026-11-27 추가, 사용자 요청)
 앱 '태핑 플랜' 탭 = 자산군(Private Credit·PE·인프라·부동산)마다 구분별 기관 표 + 요약 + 태핑 일정(안) + '플랜 밖 신호'. 데이터는 **암호화된 DB `data.enc.json` 의 `tap`**(기관명·발언이라 공개 코드에 두지 않음):

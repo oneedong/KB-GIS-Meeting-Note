@@ -12,6 +12,16 @@
 3. `node scripts/vault.mjs encrypt <SP>/lineup.json lineup.enc.json --salt-from data.enc.json`
 4. `git status` 로 lineup.enc.json 만 → 커밋(`lineup: 라인업 MM/DD 기준`, 펀드명·수치 쓰지 말 것) → push. 평문 삭제.
 
+## 매일 07:00 갱신 (사용자 요청 2026-12-14)
+- 매일 아침 7시(KST) 이 대화로 예약된 작업이 라인업을 최신화한다: 기준일(B3) = 그날, 바뀐 펀드만 R열 최종 수정일 갱신,
+  변동 내용(펀드·칸·전→후·출처)은 대화 본문에 보고. 작업이 끝나면 다음 날 07:00 을 다시 예약한다.
+- 확인된 변경 넣기: `python3 scripts/lineup_apply.py <in.xlsx> <changes.json> <out.xlsx>` — 칸 글자·R열 최종 수정일·모든 시트 B3 기준일·제목 달을 바꾸고
+  LibreOffice 로 다시 계산한 뒤 글꼴을 맑은 고딕으로 맞춘다. 출력된 '전 → 후' 줄을 대화 보고와 변경 이력(Project 문서 claude/lineup_changelog.md)에 쓴다.
+  펀드를 빼는 일(사용자 요청)은 행 삭제라 LibreOffice UNO 로 메인·자산군별·A4 인쇄 시트의 해당 행을 함께 지우고 번호를 당긴다.
+- LP 제공용 PDF: `python3 scripts/lineup_pdf.py <라인업.xlsx> <out.pdf> [--font-dir <Pretendard otf>]` — A4 가로,
+  1쪽 요약(펀드·자산군·운용사 수, 자산군별 주요 전략·모집 상태) + 자산군별 표(전략·투자대상·지역·구조 / 목표규모·목표수익률 / 개요·실적 / 모집 상태·일정).
+  내용은 엑셀 'A4 인쇄' 시트와 같은 칸만(비고·최종 수정일 제외). PDF 는 평문 — 저장소에 두지 않는다.
+
 ## 형식 (`lineup.json`, kind "lineup")
 ```
 { "kind": "lineup", "v": 1, "generatedAt": "YYYY-MM-DD HH:MM", "asof": "YYYY-MM-DD", "title": "B2 제목", "source": "엑셀 파일 이름",
