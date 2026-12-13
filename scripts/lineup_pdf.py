@@ -5,10 +5,11 @@
 
 - 내용은 엑셀 'A4 인쇄' 시트와 같은 칸만: 전략·투자대상·지역·구조·목표규모·목표수익률·개요·실적 + 모집 상태·일정
   (비고·최종 수정일 같은 내부용 칸은 넣지 않는다). 셀 글자는 그대로, 빈 칸('-')은 줄째 뺀다.
-- A4 세로(사용자 요청 2026-12-14). 1쪽 머리 = 제목·기준일 + 자산군별 현황 표, 이어서 자산군별 목록 — 펀드 하나 = 한 덩어리
-  (머리: 번호·펀드명·운용사 | 모집 상태 → 전략·투자대상·지역·구조·목표규모·목표수익률·모집 일정 격자 → 개요·주요 실적). 머리·꼬리(기준일·쪽 번호)는 매 쪽.
-- 디자인은 KB GIS 앱 원칙 그대로(사용자 요청 2026-12-14: 'AI 티 안 나게'): 표지·타일·알약·색 바탕 없음, 머리 아래 노랑 줄 하나,
-  표 머리 = 옅은 바탕 + 아래 회색 선, 상태 = 작은 네모(상태색) + 글자, 나머지는 잉크·가는 선.
+- A4 세로(사용자 요청 2026-12-14). ① 제목·기준일 + 자산군별 현황 표 ② 펀드 목록 표(No·펀드명·운용사·투자유형·모집 상태)
+  ③ 펀드별 상세 = 항목/내용 4열 표(번호·펀드명 | 모집 상태 → 운용사·투자유형 / 전략·투자대상 / 지역·구조 / 목표규모·목표수익률 → 모집 일정·개요·주요 실적).
+  머리·꼬리(기준일·쪽 번호)는 매 쪽.
+- 디자인(사용자 요청 2026-12-14: 'AI 티 안 나게', '색 표시 없애고 표로 가독성 좋게'): 표지·타일·알약·색 네모 없음, 머리 아래 노랑 줄 하나,
+  표 = KB 회색 윗선 · 옅은 바탕 머리/항목 칸 · 가는 선. 모집 상태는 글자만.
 - 글꼴: Pretendard(없으면 Noto Sans CJK KR). --font-dir 에 Pretendard-*.otf 가 있으면 ~/.fonts 로 복사해 쓴다
   (npm pack pretendard 로 받을 수 있음). PDF 는 평문 — 저장소에 두지 않는다.
 필요: openpyxl, playwright(chromium)
@@ -74,45 +75,51 @@ acs = [a for a in ACS if any(f['ac'] == a for f in funds)]
 gps = len({f['gp'] for f in funds})
 NA = '<span class="na">-</span>'
 v = lambda x: E(x) if t(x) else NA
-st = lambda s: f'<span class="st {TONE.get(s, "")}">{E(s)}</span>' if t(s) else NA
+STATUS = list(TONE)
 
-# 1쪽 머리: 자산군별 현황(펀드 수·모집 상태별 수·주요 전략) — 엑셀 'By Asset Class' 와 같은 내용
+# 1) 자산군별 현황(펀드 수·모집 상태별 수·주요 전략) — 엑셀 'By Asset Class' 와 같은 내용
 def srow(a):
     fs = [f for f in funds if f['ac'] == a]
-    c = [sum(1 for f in fs if f['status'] == s) for s in TONE]
-    return (f'<tr><td class="ac">{E(a)}</td><td class="n">{len(fs)}</td>'
+    c = [sum(1 for f in fs if f['status'] == s) for s in STATUS]
+    return (f'<tr><td class="b">{E(a)}</td><td class="n">{len(fs)}</td>'
             + ''.join(f'<td class="n">{x or NA}</td>' for x in c) + f'<td>{v(strat.get(a, ""))}</td></tr>')
-tot = [sum(1 for f in funds if f['status'] == s) for s in TONE]
-SUMMARY = ('<table class="sm"><colgroup><col style="width:29mm"><col style="width:11mm">'
-           + '<col style="width:16mm">' * 4 + '<col></colgroup><thead><tr><th>자산군</th><th class="n">펀드</th>'
-           + ''.join(f'<th class="n"><span class="st {TONE[s]}">{s}</span></th>' for s in TONE) + '<th>주요 전략</th></tr></thead><tbody>'
+tot = [sum(1 for f in funds if f['status'] == s) for s in STATUS]
+SUMMARY = ('<table class="lst"><colgroup><col style="width:28mm"><col style="width:12mm">'
+           + '<col style="width:15mm">' * 4 + '<col></colgroup><thead><tr><th>자산군</th><th class="n">펀드</th>'
+           + ''.join(f'<th class="n">{s}</th>' for s in STATUS) + '<th>주요 전략</th></tr></thead><tbody>'
            + ''.join(srow(a) for a in acs) + '</tbody><tfoot><tr><td>합계</td>'
            + f'<td class="n">{len(funds)}</td>' + ''.join(f'<td class="n">{x or NA}</td>' for x in tot)
            + f'<td class="mut">운용사 {gps}곳</td></tr></tfoot></table>')
 
-# 펀드 하나 = 한 덩어리(쪽을 넘기지 않음): 머리(번호·펀드명·운용사 | 모집 상태) → 짧은 칸 4열 격자(라벨 위·값 아래) → 개요·주요 실적(한 줄 전체)
-def cell(label, val, cls=''):
-    return f'<div class="c {cls}"><i>{label}</i><div>{v(val)}</div></div>'
+# 2) 펀드 목록(한눈에): No·펀드명·운용사·투자유형·모집 상태, 자산군별 묶음 줄
+LIST = ('<table class="lst"><colgroup><col style="width:9mm"><col><col style="width:58mm"><col style="width:17mm">'
+        '<col style="width:19mm"></colgroup><thead><tr><th class="c">No</th><th>펀드명</th><th>운용사</th>'
+        '<th>투자유형</th><th>모집 상태</th></tr></thead><tbody>'
+        + ''.join(f'<tr class="grp"><td colspan="5">{E(a)} <span>{sum(1 for f in funds if f["ac"] == a)}개 펀드</span></td></tr>'
+                  + ''.join(f'<tr><td class="c mut">{f["no"]}</td><td class="b">{E(f["fund"])}</td><td>{v(f["gp"])}</td>'
+                            f'<td>{v(f["type"])}</td><td>{v(f["status"])}</td></tr>' for f in funds if f['ac'] == a)
+                  for a in acs) + '</tbody></table>')
 
+# 3) 펀드별 상세 = 항목/내용 4열 표(쪽을 넘기지 않음). 맨 윗줄 = 번호·펀드명 | 모집 상태
 def fund(f):
     note = f'<div class="fnote">{E(f["note"])}</div>' if f['note'] else ''
-    sub = ' · '.join(E(x) for x in (f['gp'], f['type']) if t(x))
-    grid = (cell('전략', f['strategy']) + cell('투자대상', f['target']) + cell('지역', f['geo']) + cell('구조', f['structure'])
-            + cell('목표규모', f['size']) + cell('목표수익률', f['ret']) + cell('모집 일정', f['timeline'], 'w2'))
-    long = ''.join(f'<div class="l"><i>{lb}</i><div>{E(f[k])}</div></div>' for lb, k in (('개요', 'overview'), ('주요 실적', 'track')) if t(f[k]))
-    return (f'<div class="fd"><div class="fh"><span class="no">{f["no"]}</span>'
-            f'<div class="fnm"><div class="fn">{E(f["fund"])}</div>{note}<div class="gp">{sub}</div></div>'
-            f'<div class="fs">{st(f["status"])}</div></div><div class="g">{grid}</div>{long}</div>')
+    pair = lambda l1, k1, l2, k2: f'<tr><th>{l1}</th><td>{v(f[k1])}</td><th>{l2}</th><td>{v(f[k2])}</td></tr>'
+    wide = lambda l, k: f'<tr><th>{l}</th><td colspan="3">{v(f[k])}</td></tr>'
+    return (f'<table class="spec"><colgroup><col style="width:19mm"><col><col style="width:19mm"><col></colgroup>'
+            f'<tr class="nm"><td colspan="3"><span class="no">{f["no"]}</span><span class="fn">{E(f["fund"])}</span>{note}</td>'
+            f'<td class="sv">{v(f["status"])}</td></tr>'
+            + pair('운용사', 'gp', '투자유형', 'type') + pair('전략', 'strategy', '투자대상', 'target')
+            + pair('지역', 'geo', '구조', 'structure') + pair('목표규모', 'size', '목표수익률', 'ret')
+            + wide('모집 일정', 'timeline') + wide('개요', 'overview') + wide('주요 실적', 'track') + '</table>')
 
 sections = ''.join(
-    f'<h2>{E(a)}<small>{sum(1 for f in funds if f["ac"] == a)}개 펀드</small></h2>'
-    + ''.join(fund(f) for f in funds if f['ac'] == a) for a in acs)
+    f'<h2{" class=page" if i == 0 else ""}>{E(a)}<small>{sum(1 for f in funds if f["ac"] == a)}개 펀드</small></h2>'
+    + ''.join(fund(f) for f in funds if f['ac'] == a) for i, a in enumerate(acs))
 
 HTML = f"""<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
 @page {{ size: A4 portrait; margin: 15mm 12mm 12mm 12mm; }}
-/* KB GIS 앱과 같은 토큰: 색은 뜻이 있을 때만(노랑 = 머리 줄, 상태 = 작은 네모), 나머지는 잉크·가는 선 */
-:root {{ --y:#FFBC00; --fg:#2A2621; --muted:#6E665B; --line:#E4E0D8; --head:#F7F5F0; --rule:#A39A8C;
-  --s-go:#2F7A4F; --s-ever:#2B5D8A; --s-soon:#8A6A00; --s-done:#6E737B; }}
+/* KB GIS 앱과 같은 토큰. 색 표시 없이 표·선으로만 나눈다(사용자 요청 2026-12-14) */
+:root {{ --y:#FFBC00; --fg:#2A2621; --muted:#6E665B; --line:#DDD8CE; --head:#F4F1EB; --rule:#A39A8C; --kb:#60584C; }}
 * {{ box-sizing:border-box; }}
 body {{ margin:0; font-family:Pretendard,'Noto Sans CJK KR',sans-serif; color:var(--fg); font-size:7.4pt; line-height:1.45;
   -webkit-print-color-adjust:exact; print-color-adjust:exact; word-break:keep-all; overflow-wrap:anywhere; }}
@@ -122,44 +129,46 @@ h1 {{ margin:0; font-size:15pt; font-weight:800; letter-spacing:-.01em; line-hei
 .top .r {{ text-align:right; }}
 .top .r b {{ display:block; font-size:9.5pt; font-weight:700; }}
 .top .r span {{ font-size:7.4pt; color:var(--muted); }}
-h2 {{ break-after:avoid; page-break-after:avoid; margin:7mm 0 0; padding-bottom:1.6mm; border-bottom:1px solid var(--rule);
-  font-size:10.5pt; font-weight:800; }}
+h2 {{ break-after:avoid; page-break-after:avoid; margin:6mm 0 2mm; font-size:10.5pt; font-weight:800; }}
 h2 small {{ margin-left:2mm; font-size:7.6pt; font-weight:500; color:var(--muted); }}
-h2.first {{ margin-top:5mm; border-bottom:0; padding-bottom:1.4mm; }}
+h2.page {{ break-before:page; page-break-before:always; margin-top:0; }}
 table {{ width:100%; border-collapse:collapse; table-layout:fixed; }}
-th {{ background:var(--head); border-bottom:1px solid var(--rule); color:var(--muted); font-weight:700; font-size:6.9pt;
-  text-align:left; padding:1.5mm 1.6mm; white-space:nowrap; }}
-td {{ vertical-align:top; padding:1.4mm 1.6mm; border-bottom:.6px solid var(--line); }}
+thead {{ display:table-header-group; }}
+tr {{ break-inside:avoid; page-break-inside:avoid; }}
 .n {{ text-align:right; font-variant-numeric:tabular-nums; }}
-.sm td.ac {{ font-weight:700; }}
-.sm tfoot td {{ border-top:1px solid var(--rule); border-bottom:0; font-weight:700; }}
-.sm tfoot td.mut {{ font-weight:500; color:var(--muted); }}
-.fd {{ break-inside:avoid; page-break-inside:avoid; padding:2.5mm 0 2.6mm; border-bottom:.6px solid var(--line); }}
-.fh {{ display:flex; align-items:flex-start; gap:2.4mm; }}
-.fh .no {{ flex:none; width:5mm; color:var(--muted); font-variant-numeric:tabular-nums; font-size:8pt; line-height:1.35; }}
-.fnm {{ flex:1; min-width:0; }}
-.fn {{ font-weight:800; font-size:9pt; line-height:1.35; }}
-.fnote {{ margin-top:.3mm; font-size:6.8pt; color:var(--muted); }}
-.gp {{ margin-top:.4mm; color:var(--muted); }}
-.fs {{ flex:none; padding-top:.5mm; }}
-.g {{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.3mm 4mm; margin:1.7mm 0 0 7.4mm; }}
-.c.w2 {{ grid-column:span 2; }}
-i {{ display:block; font-style:normal; font-size:6.6pt; font-weight:700; color:var(--muted); margin-bottom:.2mm; }}
-.l {{ display:grid; grid-template-columns:15mm 1fr; gap:2mm; margin:1.3mm 0 0 7.4mm; }}
-.l i {{ padding-top:.25mm; margin:0; }}
-.st {{ display:inline-flex; align-items:center; gap:1.3mm; font-weight:700; white-space:nowrap; }}
-.st::before {{ content:""; width:1.5mm; height:1.5mm; border-radius:.2mm; background:var(--s-done); }}
-.st.go::before {{ background:var(--s-go); }} .st.ever::before {{ background:var(--s-ever); }}
-.st.soon::before {{ background:var(--s-soon); }}
-.na {{ color:#B8B0A3; }}
-.notes {{ margin-top:5mm; color:var(--muted); font-size:6.8pt; break-inside:avoid; }}
+.c {{ text-align:center; font-variant-numeric:tabular-nums; }}
+.b {{ font-weight:700; }}
+.mut {{ color:var(--muted); }}
+.na {{ color:#B3AB9E; }}
+/* 목록 표: 머리 = 옅은 바탕 + 아래 회색 선, 줄 사이 가는 선, 합계 = 위 회색 선 */
+.lst th {{ background:var(--head); border-top:1px solid var(--kb); border-bottom:1px solid var(--rule); color:#4E473E;
+  font-weight:700; font-size:7pt; text-align:left; padding:1.6mm 1.8mm; white-space:nowrap; }}
+.lst th.n {{ text-align:right; }} .lst th.c {{ text-align:center; }}
+.lst td {{ vertical-align:top; padding:1.35mm 1.8mm; border-bottom:.6px solid var(--line); }}
+.lst tfoot td {{ border-top:1px solid var(--rule); border-bottom:1px solid var(--kb); font-weight:700; }}
+.lst tfoot td.mut {{ font-weight:500; }}
+.lst tr.grp td {{ padding-top:2mm; font-weight:800; font-size:7.6pt; border-bottom:1px solid var(--rule); }}
+.lst tr.grp td span {{ margin-left:1.5mm; font-weight:500; color:var(--muted); font-size:7pt; }}
+/* 펀드별 상세: 항목(옅은 바탕) / 내용 4열 격자 */
+.spec {{ margin:0 0 3.6mm; break-inside:avoid; page-break-inside:avoid; border-top:1.2px solid var(--kb); border-bottom:1px solid var(--rule); }}
+.spec th, .spec td {{ vertical-align:top; padding:1.1mm 2mm; border-bottom:.6px solid var(--line); text-align:left; }}
+.spec th {{ background:var(--head); color:#4E473E; font-weight:700; font-size:7pt; border-right:.6px solid var(--line); }}
+.spec td + th {{ border-left:.6px solid var(--line); }}
+.spec tr.nm td {{ padding:1.7mm 2mm 1.6mm; border-bottom:1px solid var(--rule); vertical-align:middle; }}
+.spec .no {{ display:inline-block; min-width:6mm; color:var(--muted); font-weight:700; font-variant-numeric:tabular-nums; }}
+.spec .fn {{ font-weight:800; font-size:9pt; }}
+.spec .fnote {{ margin:.5mm 0 0 6mm; font-size:6.8pt; color:var(--muted); }}
+.spec td.sv {{ text-align:right; font-weight:700; white-space:nowrap; }}
+.notes {{ margin-top:4mm; color:var(--muted); font-size:6.8pt; break-inside:avoid; }}
 </style></head><body>
 <div class="top">
   <div><h1>해외대체 펀드 라인업</h1><div class="en">KB Securities Offshore Alternative Fund Line-up · 글로벌상품영업부</div></div>
   <div class="r"><b>기준일 {ASOF}</b><span>{len(funds)}개 펀드 · {len(acs)}개 자산군 · 운용사 {gps}곳</span></div>
 </div>
-<h2 class="first">자산군별 현황</h2>
+<h2>자산군별 현황</h2>
 {SUMMARY}
+<h2>펀드 목록</h2>
+{LIST}
 {sections}
 <div class="notes">{'<br>'.join(E(n) for n in notes)}</div>
 </body></html>"""
