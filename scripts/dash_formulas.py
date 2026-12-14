@@ -115,39 +115,68 @@ def _num(t):
     return (-x if neg else x), tol
 
 
-def _align(raw_rows, wv, VR, VC):
-    """LibreOffice 격자의 (0,0) 이 보이는 엑셀 행·열 목록의 몇 번째인지 — 글자 칸(적으면 숫자 칸도) 대조. (i0, j0, 맞은 비율, 대조 칸 수)"""
+class _Cells:
+    """엑셀 칸 값 — wf(수식·상수), wv(저장된 계산 결과). 칸마다 한 번만 읽는다."""
+    def __init__(self, wv, wf):
+        self.wv, self.wf, self.m = wv, wf, {}
+    def get(self, r, c):
+        k = (r, c)
+        if k not in self.m:
+            x = self.wf.cell(r, c); v = x.value
+            fx = isinstance(v, ArrayFormula) or (isinstance(v, str) and v.startswith("=") and x.data_type == "f")
+            self.m[k] = (fx, self.wv.cell(r, c).value if fx else v)
+        return self.m[k]
+
+
+def _judge(cells, r, c, t, n):
+    """LibreOffice 칸 글자 t(숫자면 n=(값, 오차)) 가 엑셀 (r, c) 칸과 맞나 — 1 맞음 · -1 틀림 · 0 판단 불가.
+    판단 불가 = 계산 결과가 저장되지 않은 수식 칸, 서식으로 글자가 붙은 숫자·날짜 칸('3건'·'-'·'1월 1일'·'12.3백만')."""
+    fx, v = cells.get(r, c)
+    if n is None:
+        if isinstance(v, str): return 1 if _norm(v) == t else -1
+        if isinstance(v, bool): return 1 if (v and t == "TRUE") or (not v and t == "FALSE") else -1
+        if v is None: return 0 if fx else -1          # 수식인데 결과 없음 · 빈 칸에 글자
+        return 0                                       # 숫자·날짜 + 서식
+    if isinstance(v, bool): return -1
+    if isinstance(v, (int, float)): return 1 if abs(v - n[0]) <= n[1] + abs(v) * 1e-9 else -1
+    if v is None: return 0 if fx else -1
+    return 0 if not isinstance(v, str) else -1
+
+
+def _align(raw_rows, wv, wf, VR, VC):
+    """LibreOffice 격자의 (0,0) 이 보이는 엑셀 행·열 목록의 몇 번째인지 — 글자 칸(적으면 숫자 칸도) 대조.
+    (i0, j0, 맞은 비율 = 맞음 / (맞음 + 틀림), 판단한 칸 수)"""
     cells = [(r, c, _norm(cell["t"])) for r, c, cell in lo_cells(raw_rows) if cell["t"]]
     probe = [(r, c, t, None) for r, c, t in cells if not NUMLIKE.match(t)][:400]
     if len(probe) < 10:
         probe += [(r, c, t, n) for r, c, t in cells if NUMLIKE.match(t) for n in [_num(t)] if n][:200]
-    vals = {}
-    def val(r, c):
-        if (r, c) not in vals: vals[(r, c)] = wv.cell(r, c).value
-        return vals[(r, c)]
-    def hit(v, t, n):
-        if n is None:
-            return (_norm(v) == t) if isinstance(v, str) else (v is True and t == "TRUE") or (v is False and t == "FALSE")
-        return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v - n[0]) <= n[1] + abs(v) * 1e-9
+    xc = _Cells(wv, wf)
     def score(i0, j0):
-        return sum(1 for r, c, t, n in probe if i0 + r < len(VR) and j0 + c < len(VC) and hit(val(VR[i0 + r], VC[j0 + c]), t, n))
-    # 먼저 '값이 있는 첫 보이는 행·열'(LibreOffice 내보내기의 보통 시작 자리), 다 맞지 않으면 넓게 찾는다(서식만 있는 앞 칸 등)
+        hit = miss = 0
+        for r, c, t, n in probe:
+            if i0 + r >= len(VR) or j0 + c >= len(VC): miss += 1; continue
+            j = _judge(xc, VR[i0 + r], VC[j0 + c], t, n)
+            if j > 0: hit += 1
+            elif j < 0: miss += 1
+        return hit - miss, hit, miss
+    # 먼저 '값이 있는 첫 보이는 행·열'(LibreOffice 내보내기의 보통 시작 자리), 틀린 칸이 있으면 넓게 찾는다(서식만 있는 앞 칸 등)
     vr, vc = set(VR), set(VC); fr = fc = None
-    for row in wv.iter_rows():
+    for row in wf.iter_rows():
         for x in row:
             if x.value is not None and x.value != "" and x.row in vr and x.column in vc:
                 fr = x.row if fr is None else min(fr, x.row); fc = x.column if fc is None else min(fc, x.column)
     start = (VR.index(fr) if fr else 0, VC.index(fc) if fc else 0)
     if not probe: return start[0], start[1], 1.0, 0
-    best = (start[0], start[1], score(*start))
-    if best[2] < len(probe):
+    best = (start[0], start[1]) + score(*start)
+    if best[4]:
         for i0 in range(min(len(VR), 60)):
             for j0 in range(min(len(VC), 30)):
                 sc = score(i0, j0)
-                if sc > best[2]: best = (i0, j0, sc)
-                if sc == len(probe): break
-            if best[2] == len(probe): break
-    return best[0], best[1], best[2] / len(probe), len(probe)
+                if sc[0] > best[2]: best = (i0, j0) + sc
+                if not sc[2] and sc[1]: break
+            if not best[4] and best[3]: break
+    n = best[3] + best[4]
+    return best[0], best[1], (best[3] / n if n else 1.0), n
 
 
 def _runs(nums):
@@ -162,19 +191,18 @@ def sheet_xl(raw_rows, keep_rows, ncol, wv, wf):
     """한 시트의 xl(위 머리 주석) 과 경고(없으면 None). raw_rows = LibreOffice 내보내기 행, keep_rows = 격자에 남긴 행 번호들."""
     VR, VC = _axes(wv)
     if not VR or not VC: return None, "보이는 행·열 없음"
-    i0, j0, ratio, n = _align(raw_rows, wv, VR, VC)
+    i0, j0, ratio, n = _align(raw_rows, wv, wf, VR, VC)
     if n >= 3 and ratio < 0.9:
-        return None, f"엑셀 칸 자리를 맞추지 못함(글자 칸 {n}개 중 {ratio:.0%} 일치)"
+        return None, f"엑셀 칸 자리를 맞추지 못함(대조한 칸 {n}개 중 {ratio:.0%} 일치)"
     # 시트 전체 글자 칸으로 한 번 더(앞쪽만 맞고 아래가 밀리면 — 숨김 처리가 다른 행 등 — 수식을 붙이지 않는다)
-    bad = tot = 0
+    xc = _Cells(wv, wf); bad = tot = 0
     for r, c, cell in lo_cells(raw_rows):
         t = _norm(cell["t"])
         if not t or NUMLIKE.match(t): continue
-        tot += 1
-        v = wv.cell(VR[i0 + r], VC[j0 + c]).value if i0 + r < len(VR) and j0 + c < len(VC) else None
-        if not ((isinstance(v, str) and _norm(v) == t) or (v is True and t == "TRUE") or (v is False and t == "FALSE")): bad += 1
+        j = _judge(xc, VR[i0 + r], VC[j0 + c], t, None) if i0 + r < len(VR) and j0 + c < len(VC) else -1
+        if j: tot += 1; bad += j < 0
     if tot >= 3 and bad > max(2, tot * 0.03):
-        return None, f"엑셀 칸 자리가 시트 아래쪽에서 어긋남(글자 칸 {tot}개 중 {bad}개 불일치)"
+        return None, f"엑셀 칸 자리가 시트 아래쪽에서 어긋남(대조한 글자 칸 {tot}개 중 {bad}개 불일치)"
     xr = [VR[i0 + lr] if i0 + lr < len(VR) else None for lr in keep_rows]
     xc = [VC[j0 + c] if j0 + c < len(VC) else None for c in range(ncol)]
     if None in xr or None in xc:   # 엑셀보다 격자가 길다 = 자리 계산이 어긋남
