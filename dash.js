@@ -1504,6 +1504,8 @@ const Dash = (() => {
   function paintGrid(s, host) {
     const key = "kbnote-dz:" + s.name;
     const xl = xlOf(s);
+    // 수식 정보가 없을 때 안내(F2·두 번 누르기·입력줄) — 파일 전체에 없는지, 이 시트만 칸 자리 대조에 실패했는지
+    const NOFX = D.sheets.some((x) => x.xl) ? "이 시트는 수식 정보를 붙이지 못했습니다(대시보드를 다시 뽑으면 보임)" : "이 대시보드 파일에는 수식 정보가 없습니다(대시보드를 다시 올리면 보임)";
     const hw = xl ? Math.max(30, Math.round(14 + 7.5 * String(Math.max(...xl.R, 1)).length)) : 0;   // 행 번호 칸 폭
     const total = s.cols.reduce((a, b) => a + b, 0) + hw;
     const saved = LS.get(key, null);
@@ -1650,7 +1652,7 @@ const Dash = (() => {
       const td = view.sel;
       fbar.classList.remove("open"); ex.setAttribute("aria-expanded", "false");
       if (!td) { nm.value = ""; view.segs = null; fv.classList.remove("isf");
-        fv.innerHTML = `<span class="fb-h">${!xl ? "칸을 누르면 값이 보입니다 (이 대시보드 파일에는 수식 정보가 없음 — 대시보드를 다시 올리면 보임)" : pc ? "칸을 누르면 주소·수식 · F2(두 번 누르기) 참조 칸 표시 · 방향키 이동 · Ctrl+` 수식 표시" : "칸을 누르면 주소와 수식이 보입니다"}</span>`; sub(); return; }
+        fv.innerHTML = `<span class="fb-h">${!xl ? `칸을 누르면 값이 보입니다 (${NOFX})` : pc ? "칸을 누르면 주소·수식 · F2(두 번 누르기) 참조 칸 표시 · 방향키 이동 · Ctrl+` 수식 표시" : "칸을 누르면 주소와 수식이 보입니다"}</span>`; sub(); return; }
       const r = +td.dataset.r, c = +td.dataset.c;
       nm.value = addr(r, c);
       view.segs = fSegs(xl, r, c);
@@ -1800,7 +1802,7 @@ const Dash = (() => {
         if (/^(Arrow\w+|Tab|Enter|Home|F2|PageDown|PageUp)$/.test(k)) { e.preventDefault(); const f = view.tds[0]; if (f) select(f, { reveal: true }); }
         return;
       }
-      if (k === "F2") { e.preventDefault(); setEdit(!view.edit); return; }
+      if (k === "F2") { e.preventDefault(); if (!xl) { note(`수식을 볼 수 없습니다 — ${NOFX}`); return; } setEdit(!view.edit); return; }
       if (k === "Escape") { if (view.edit) { e.preventDefault(); e.stopPropagation(); setEdit(false); } return; }
       if (ctrl && k === "[") { e.preventDefault(); const g = view.segs && view.segs.find((x) => x.ref); if (g) goRef(g.ref); return; }
       if (ctrl && (k === "c" || k === "C") && !String(window.getSelection() || "")) {
@@ -1818,7 +1820,7 @@ const Dash = (() => {
       if (k === "PageDown" || k === "PageUp") { e.preventDefault(); move((k === "PageDown" ? 1 : -1) * Math.max(1, Math.floor((wrap.clientHeight - view.top) / (21 * z)) - 1), 0); }
     });
     tbl.onclick = (e) => { const td = e.target.closest("td[data-t]"); if (td) select(td); };
-    tbl.ondblclick = (e) => { const td = e.target.closest("td[data-t]"); if (td && !mob()) { select(td); setEdit(true); } };
+    tbl.ondblclick = (e) => { const td = e.target.closest("td[data-t]"); if (td && !mob()) { select(td); if (xl) setEdit(true); else note(`수식을 볼 수 없습니다 — ${NOFX}`); } };
     const refClick = (e) => { const x = e.target.closest(".xr[data-i]"); if (!x || !view.segs) return; const g = view.segs[+x.dataset.i]; if (g && g.ref) { e.preventDefault(); goRef(g.ref); } };
     wrap.addEventListener("click", (e) => { if (e.target.closest(".xedit")) refClick(e); });
     fv.onclick = refClick;
