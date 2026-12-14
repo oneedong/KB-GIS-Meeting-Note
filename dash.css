@@ -398,8 +398,9 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
 .a3cap{font-size:12px;color:var(--muted)}
 .a3wrap{overflow:auto;touch-action:pan-x pan-y;background:var(--panel);border:1px solid var(--line);border-radius:2px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .a3{position:relative;margin:0;background:var(--panel);color:var(--fg);font-family:var(--f-body);line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.01em;
-  --a3-ln:color-mix(in srgb, var(--fg) 10%, transparent);--a3-ln2:color-mix(in srgb, var(--kb-gray) 50%, transparent);
-  --a3-head:color-mix(in srgb, var(--kb-gray) 9%, var(--panel));--a3-sum:color-mix(in srgb, var(--kb-yellow) 13%, var(--panel));--a3-sum2:color-mix(in srgb, var(--kb-yellow) 32%, var(--panel))}
+  --a3-ln:color-mix(in srgb, var(--fg) 9%, transparent);--a3-ln2:color-mix(in srgb, var(--kb-gray) 50%, transparent);
+  --a3-head:var(--head);--a3-sum:color-mix(in srgb, var(--kb-yellow) 9%, var(--panel));--a3-sum2:color-mix(in srgb, var(--kb-yellow) 20%, var(--panel));
+  --a3-rs2:color-mix(in srgb, #B5AA97 32%, var(--panel));--a3-rs3:color-mix(in srgb, #8FB0E8 34%, var(--panel))}
 .a3 .a3c{position:absolute;box-sizing:border-box;display:flex;padding:0 3px;overflow:hidden;white-space:nowrap}
 .a3 .a3c span{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .a3 .a3c.w{white-space:normal}
@@ -441,7 +442,22 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
 }
 
 /* 한눈에(A3) 다듬기(2026-11-23): 묶음 제목 앞 노랑 막대, 굵은 숫자는 앱 글꼴 */
-.a3 .a3c.ttl{padding-left:11px;font-weight:800}
+.a3 .a3c.ttl{padding-left:11px;font-weight:700}
+/* 2026-12-14 다시 다듬음(사용자: '대시보드 디자인 너무 투박해'): 노랑 제목 띠 → 흰 바탕 + KB증권 로고 + 노랑 밑줄(앱 머리줄과 같은 모양),
+   기준일·환율 줄은 흐린 글자, 음수 빨강, 셀에 맞춤으로 너무 작아질 글자는 두 줄(w2) */
+.a3 .a3hd{position:absolute;box-sizing:border-box;border-bottom:2px solid var(--kb-yellow);pointer-events:none}
+.a3 .a3c.band{background:transparent}
+.a3 .a3c.band.meta{color:var(--muted);font-weight:500;line-height:1.4;text-align:right}
+.a3 .a3c.band.meta span{display:block;white-space:nowrap}
+.a3 .a3c.logo{padding-left:6px}
+.a3 .a3logo{height:52%;width:auto;flex:none;color:#71685D}
+:root[data-theme="dark"] .a3 .a3logo{color:var(--fg)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .a3 .a3logo{color:var(--fg)}}
+.a3 .a3c.neg span{color:var(--neg)}
+.a3 .a3c.w2{white-space:normal;line-height:1.12}
+.a3 .a3c.w2 span{display:block;overflow-wrap:anywhere;text-overflow:clip}
+.a3 .a3c.w2b span{word-break:break-all}
+@media (min-width:761px) and (pointer:fine){html:has(body.dashmode){scrollbar-gutter:stable}}   /* 윈도우 세로 스크롤바가 생겨도 폭이 그대로(한눈에 화면 맞춤이 잘리지 않게) */
 .a3 .a3c.ttl::before{content:"";position:absolute;left:3px;top:26%;bottom:26%;width:3px;border-radius:0;background:var(--kb-yellow)}
 .a3 .a3c{transition:none}
 .a3wrap:fullscreen{border:0;border-radius:0;box-shadow:none;padding:0;background:var(--panel)}

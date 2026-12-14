@@ -1311,6 +1311,12 @@ const Dash = (() => {
     const nc = A.cols.length, full = new Set();
     A.cells.forEach(([r, c, t, , cs, rs]) => { if (t) for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) full.add((r + a) + ":" + (c + b)); });
     const zKey = "kbnote-a3z2", saved = LS.get(zKey, null), ZQ = a3Zones(A);
+    // 제목 띠 = 맨 위부터 이어지는 노랑 채우기 칸들
+    let BAND = null;
+    A.cells.forEach(([r, c, , k, cs, rs]) => { if (!isBand(k)) return;
+      if (!BAND) BAND = { r0: r, c0: c, r1: r + rs - 1, c1: c + cs - 1 };
+      else { BAND.r0 = Math.min(BAND.r0, r); BAND.c0 = Math.min(BAND.c0, c); BAND.r1 = Math.max(BAND.r1, r + rs - 1); BAND.c1 = Math.max(BAND.c1, c + cs - 1); } });
+    if (BAND && BAND.r0 > 1) BAND = null;
     host.innerHTML = `
       <div class="sh-tools a3tools"><span class="a3cap">엑셀 「대시보드」 시트(A3 인쇄 영역) 배치 그대로 · 화면에 꽉 차게 · 차트는 정리 화면과 같은 데이터</span>
         <div class="sh-zoom" role="group" aria-label="확대"><button type="button" class="btn sm" id="zOut" aria-label="축소">−</button><span id="zLab">100%</span><button type="button" class="btn sm" id="zIn" aria-label="확대">+</button><button type="button" class="btn sm" id="zFit">화면 맞춤</button>${document.fullscreenEnabled ? `<button type="button" class="btn sm" id="zFull" aria-label="전체 화면">전체 화면</button>` : ""}</div></div>
@@ -1329,18 +1335,27 @@ const Dash = (() => {
       const X = X0.map((v) => v * sx), Y = Y0.map((v) => v * sy), fz = Math.min(sx, sy * 1.1);
       const box = (r0, c0, r1, c1) => `left:${X[c0].toFixed(1)}px;top:${Y[r0].toFixed(1)}px;width:${(X[c1] - X[c0]).toFixed(1)}px;height:${(Y[r1] - Y[r0]).toFixed(1)}px`;
       let out = "";
+      // 맨 위 제목 띠(엑셀 노랑 채우기) = 흰 바탕 + KB증권 로고 + 노랑 밑줄(사용자 요청 2026-12-14: '대시보드 디자인 너무 투박해')
+      if (BAND) out += `<div class="a3hd" style="${box(BAND.r0, BAND.c0, BAND.r1 + 1, BAND.c1 + 1)}"></div>`;
       A.cells.forEach(([r, c, t, k, cs, rs, sz, va, wr]) => {
         const st = D.styles[k] || [], al = st[4], nm = t && NUMRE.test(t.trim());
+        const band = isBand(k), neg = nm && /^-\s*[\d.]/.test(t.trim());
         const ja = al === "center" ? "center" : (al === "right" || (nm && al !== "left")) ? "flex-end" : "flex-start";
         const ai = va === "t" ? "flex-start" : va === "b" ? "flex-end" : "center";
-        const fs = Math.round(sz * 4 / 3 * fz * 10) / 10;
+        const fs = Math.round(Math.max(sz, MINPT) * 4 / 3 * fz * 10) / 10;   // 엑셀에서 6~8pt 로 줄인 글자도 읽히게
         let spill = 0;
         if (t && !wr && rs === 1 && ja !== "center") {
           if (ja === "flex-start") { let e = c + cs; while (e < nc && !full.has(r + ":" + e)) e++; spill = X[e] - X[c + cs]; }
           else { let e = c - 1; while (e >= 0 && !full.has(r + ":" + e)) e--; spill = X[c] - X[e + 1]; }
         }
         const sp = spill > 2 ? ` style="max-width:${(X[c + cs] - X[c] + spill - 6).toFixed(1)}px"` : "";
-        out += `<div class="a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && ZQ.at(r, c) ? " dd-c" : ""}" data-r="${r}" data-c="${c}" style="${box(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${t ? `<span${sp}>${h(t).replace(/\n/g, "<br>")}</span>` : ""}</div>`;
+        const logo = band && t && /^KB\s*증권$/.test(t.trim());
+        const cls = `a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && ZQ.at(r, c) ? " dd-c" : ""}${band ? " band" + (ja === "flex-end" ? " meta" : "") : ""}${neg ? " neg" : ""}${logo ? " logo" : ""}`;
+        // 띠 오른쪽 '기준일 … | 환율 …' 은 두 줄로(기준일 / 환율)
+        const meta = band && ja === "flex-end" && t && t.includes("|");
+        const inner = !t ? "" : logo ? `<svg class="a3logo" viewBox="0 0 2040 490" role="img" aria-label="KB증권"><use href="#kblogo"/></svg>`
+          : meta ? `<span>${h(t.slice(0, t.indexOf("|")).trim())}<br>${h(t.slice(t.indexOf("|") + 1).trim())}</span>` : `<span${sp}>${h(t).replace(/\n/g, "<br>")}</span>`;
+        out += `<div class="${cls}" data-r="${r}" data-c="${c}" style="${box(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${inner}</div>`;
       });
       (A.bars || []).forEach((b) => {
         const p = Math.max(0, Math.min(1, b.p || 0));
@@ -1364,12 +1379,24 @@ const Dash = (() => {
       cv.style.width = (W * sx).toFixed(1) + "px"; cv.style.height = (H * sy).toFixed(1) + "px";
       cv.innerHTML = out;
       mounts.forEach((fn) => fn());
-      // 칸에 다 안 들어가는 글자는 엑셀 '셀에 맞춤'처럼 글자를 줄인다(최소 65%)
+      // 칸에 다 안 들어가는 글자는 엑셀 '셀에 맞춤'처럼 줄이되 70% 아래로는 줄이지 않는다(점처럼 작은 글자가 투박해 보였음, 2026-12-14).
+      // 더 줄여야 하면 칸 높이가 되는 곳은 두 줄로, 아니면 70% + 말줄임(…, 칸에 대면 전체 글자)
+      const cz = parseFloat(getComputedStyle(cv).zoom) || 1;
       $$(".a3c > span", cv).forEach((sp) => {
         const d = sp.parentElement; if (d.classList.contains("w")) return;
         const avail = sp.style.maxWidth ? parseFloat(sp.style.maxWidth) : d.clientWidth - 6;
-        const sw = sp.getBoundingClientRect().width / (parseFloat(getComputedStyle(cv).zoom) || 1);
-        if (sp.scrollWidth > avail - 0.5 || sw > avail - 0.5) { const f = parseFloat(d.style.fontSize) || 14; d.style.fontSize = Math.max(f * 0.5, f * (avail - 1.5) / Math.max(sp.scrollWidth, sw)).toFixed(1) + "px"; }
+        const sw = Math.max(sp.scrollWidth, sp.getBoundingClientRect().width / cz);
+        if (sw <= avail - 0.5) return;
+        const f = parseFloat(d.style.fontSize) || 14, k = (avail - 1.5) / sw, meta = d.classList.contains("meta");
+        if (k >= (meta ? 0.6 : 0.7)) { d.style.fontSize = (f * k).toFixed(1) + "px"; return; }
+        if (!meta && !sp.style.maxWidth && d.clientHeight >= f * 1.85) {   // 두 줄(0.82 × 줄 높이 1.12 × 2)
+          d.classList.add("w2"); d.style.fontSize = (f * 0.82).toFixed(1) + "px";
+          const fits = () => sp.scrollHeight <= d.clientHeight + 1 && sp.scrollWidth <= avail + 0.5;
+          if (fits()) return;
+          d.classList.add("w2b"); if (fits()) return;   // 띄어쓰기 없는 말(기타(혼합자산))은 글자 사이에서
+          d.classList.remove("w2", "w2b");
+        }
+        d.style.fontSize = (f * (meta ? 0.6 : 0.7)).toFixed(1) + "px";
       });
     };
     // 확대 = 화면 맞춤 위에 곱하는 배율(100% = 화면 맞춤). 두 손가락·두 번 누르기는 CSS zoom 으로 바로
@@ -1379,7 +1406,8 @@ const Dash = (() => {
       cv.style.zoom = z; $("#zLab").textContent = Math.round(z * 100) + "%";
       if (keep) LS.set(zKey, z); else if (keep === false) LS.set(zKey, null);
     };
-    const refit = () => { [sx, sy] = fitS(); draw(); };
+    let fitW = 0;
+    const refit = () => { fitW = wrap.clientWidth; [sx, sy] = fitS(); draw(); };
     $("#zIn").onclick = () => setZ(z + 0.1, true); $("#zOut").onclick = () => setZ(z - 0.1, true); $("#zFit").onclick = () => { setZ(1, false); refit(); };
     const fb = $("#zFull");
     if (fb) {
@@ -1388,6 +1416,10 @@ const Dash = (() => {
     }
     refit(); setZ(saved != null ? saved : 1);
     a3View = { fit: () => { refit(); } };
+    if (window.ResizeObserver) {   // 윈도우: 화면 맞춤 뒤 페이지 세로 스크롤바가 생기면 칸 폭이 17px 줄어 오른쪽이 잘렸음(2026-12-14)
+      const ro = new ResizeObserver(() => { if (!wrap.isConnected) { ro.disconnect(); return; } if (Math.abs(wrap.clientWidth - fitW) >= 1) refit(); });
+      ro.observe(wrap);
+    }
     let ddT = 0;
     cv.addEventListener("click", (e) => {
       const el = e.target.closest(".dd-c"); if (!el) return;
@@ -1440,18 +1472,23 @@ const Dash = (() => {
     styleEl.textContent = css.join("\n");
   }
   // 한눈에(A3) 서식(사용자 요청 2026-11-23: 검정 실선이 투박 → 앱 톤으로): 테두리는 옅은 선(굵은 선은 회색 강조), 채우기는 앱 색으로 바꿔 다크 모드에서도
-  const A3BG = { "#FFBB00": "var(--kb-yellow)", "#FFBC00": "var(--kb-yellow)", "#FFC000": "var(--kb-yellow)", "#F1F3F6": "var(--a3-head)", "#F2F2F2": "var(--a3-head)", "#D9D9D9": "var(--a3-head)",
-    "#FFFBE6": "var(--a3-sum)", "#FFF2CC": "var(--a3-sum)", "#FFE8A3": "var(--a3-sum2)", "#EDEDED": "var(--soft)", "#FFFEF8": "transparent", "#FFFFFF": "transparent" };
+  // 2026-12-14 다시 다듬음(사용자: '대시보드 디자인 너무 투박해'): 노랑 제목 띠 → 흰 바탕(+로고·밑줄), 합계 노랑은 옅게 + 위 회색 줄, 머리글 글자는 흐리게
+  const A3BG = { "#FFBB00": "transparent", "#FFBC00": "transparent", "#FFC000": "transparent", "#F1F3F6": "var(--a3-head)", "#F2F2F2": "var(--a3-head)", "#D9D9D9": "var(--a3-head)",
+    "#FFFBE6": "var(--a3-sum)", "#FFF2CC": "var(--a3-sum)", "#FFE8A3": "var(--a3-sum2)", "#DCD7CE": "var(--a3-rs2)", "#CFDDF7": "var(--a3-rs3)", "#EDEDED": "var(--cell)", "#FFFEF8": "transparent", "#FFFFFF": "transparent" };
+  const BANDBG = /^#(FFBB00|FFBC00|FFC000)$/, HEADBG = /^#(F1F3F6|F2F2F2|D9D9D9)$/, MINPT = 8.5;
+  const isBand = (k) => { const st = D.styles[k]; return !!st && BANDBG.test(String(st[0] || "").toUpperCase()); };
   const A3FG = /^#(2E3440|1A1A1A|3F4654|000000|222222|262626|333333)$/, A3MU = /^#(6E7480|8C8C8C|7F7F7F|808080|595959|A6A6A6|767171)$/;
   function a3Css(bg, fc, b, i, al, bd) {
     const r = [], B = String(bg || "").toUpperCase(), F = String(fc || "").toUpperCase();
-    const yel = A3BG[B] === "var(--kb-yellow)";
-    if (/^#[0-9A-F]{6}$/.test(B)) r.push(`background:${A3BG[B] || `color-mix(in srgb, ${B} 55%, var(--panel))`}`);
-    if (yel) r.push("color:#2A2621");
-    else if (/^#[0-9A-F]{6}$/.test(F)) r.push(`color:${A3FG.test(F) ? "var(--fg)" : A3MU.test(F) ? "var(--muted)" : F === "#B8860B" ? "var(--s-watch)" : `color-mix(in srgb, ${F} 80%, var(--fg))`}`);
-    if (b) r.push("font-weight:700"); if (i) r.push("font-style:italic");
+    const band = BANDBG.test(B), head = HEADBG.test(B);
+    if (/^#[0-9A-F]{6}$/.test(B)) r.push(`background:${A3BG[B] || `color-mix(in srgb, ${B} 40%, var(--panel))`}`);
+    if (band) r.push("color:var(--fg)");
+    else if (head) r.push("color:var(--muted)");
+    else if (B === "#EDEDED") r.push("color:var(--muted)");
+    else if (/^#[0-9A-F]{6}$/.test(F)) r.push(`color:${A3FG.test(F) ? "var(--fg)" : A3MU.test(F) ? "var(--muted)" : F === "#B8860B" ? "var(--rank)" : F === "#C00000" ? "var(--neg)" : `color-mix(in srgb, ${F} 80%, var(--fg))`}`);
+    if (b) r.push(head ? "font-weight:600" : "font-weight:700"); if (i) r.push("font-style:italic");
     const sides = ["top", "bottom", "left", "right"];
-    String(bd || "0000").split("").forEach((w, j) => { if (+w) r.push(`border-${sides[j]}:${+w >= 2 ? "1.5px solid var(--a3-ln2)" : "1px solid var(--a3-ln)"}`); });
+    String(bd || "0000").split("").forEach((w, j) => { if (+w) r.push(`border-${sides[j]}:${+w >= 2 ? "1px solid var(--rule)" : "1px solid var(--a3-ln)"}`); });
     return r.join(";");
   }
   // 묶음 제목 칸(굵게·왼쪽·위 테두리·채우기 없음·진한 글자) → 앞에 노랑 막대
