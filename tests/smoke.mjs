@@ -313,12 +313,61 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.fill('#shq', 'Demo Partners'); await page.waitForTimeout(350);
   ok('원본 안 찾기', /^1\/\d+$/.test((await page.textContent('#shn')).trim()) && (await page.locator('#xs td.cur').count()) === 1);
   await page.locator('#xs td.nt').first().click();
-  ok('셀 누르면 전체 글자·메모', await page.locator('#cellbar').isVisible() && (await page.textContent('#cellbar')).includes('가상 메모'));
+  ok('셀 누르면 메모 말풍선(엑셀 메모처럼)·수식 입력줄', await page.locator('#fbar').isVisible() && (await page.textContent('#xwrap .xnote')).includes('가상 메모'));
+  const xf = await page.evaluate(() => { const w = document.querySelector('#xwrap'), t = document.querySelector('#xs');
+    return { t: Math.round(t.getBoundingClientRect().width), w: w.clientWidth, n: t.querySelectorAll('thead .xfh').length, f: !!t.querySelector('.xfill') }; });
+  // 표가 틀보다 좁으면 빈 열로 틀 폭까지, 넓으면(휴대폰) 빈 열 없이 옆으로 넘김
+  ok(`표 오른쪽 빈 곳 = 빈 열(엑셀처럼) ${JSON.stringify(xf)}`, xf.t >= xf.w - 2 && (xf.f ? xf.t <= xf.w + 2 && xf.n > 0 : xf.n === 0));
+  // 엑셀처럼(사용자 요청 2026-12-14): 열 머리·행 번호(숨긴 행 건너뜀)·이름 상자·수식 입력줄·F2 참조 상자·방향키·수식 표시·다른 시트 참조로 이동
+  const xh = await page.evaluate(() => ({ c: [...document.querySelectorAll('#xs thead th.xch:not(.xfh)')].map((x) => x.textContent).join(','),
+    r: [...document.querySelectorAll('#xs tbody th.xrh')].map((x) => x.textContent).slice(6, 10).join(',') }));
+  ok(`엑셀 열 머리·행 번호(숨긴 행 건너뜀) ${JSON.stringify(xh)}`, xh.c === 'B,C,D,E' && xh.r === '8,9,11,12');
+  const fb = async () => ({ a: await page.inputValue('#fbNm'), f: (await page.textContent('#fbV')).trim() });
+  await page.locator('#xs tbody tr:last-child td[data-c="3"]').click();
+  let fx = await fb();
+  ok(`칸 누르면 주소·수식 ${JSON.stringify(fx)}`, fx.a === 'E45' && fx.f === '=SUBTOTAL(9,E4:E44)');
+  await page.locator('#fbF2').click();
+  const box = await page.evaluate(() => { const b = document.querySelector('#xwrap .xbox'), a = document.querySelector('#xs tbody tr:nth-child(3) td[data-c="3"]'), z = document.querySelector('#xs tbody tr:nth-child(42) td[data-c="3"]');
+    if (!b) return null; const r = b.getBoundingClientRect(), p = a.getBoundingClientRect(), q = z.getBoundingClientRect();
+    return { n: document.querySelectorAll('#xwrap .xbox').length, ed: (document.querySelector('#xwrap .xedit') || {}).textContent, top: Math.abs(r.top - p.top) < 3, bot: Math.abs(r.bottom - q.bottom) < 3, col: Math.abs(r.left - p.left) < 3 }; });
+  ok(`참조 보기(F2) → 칸 안 수식 + 참조 범위 색 상자(E4:E44) ${JSON.stringify(box)}`, !!box && box.n === 1 && box.ed === '=SUBTOTAL(9,E4:E44)' && box.top && box.bot && box.col
+    && (await page.locator('#fbV .xr.k0').count()) === 1);
+  if (vp.width >= 760) {   // 키보드(PC)
+    await page.keyboard.press('Escape');
+    ok('Esc → 참조 보기 닫힘', (await page.locator('#xwrap .xedit, #xwrap .xbox').count()) === 0);
+    await page.keyboard.press('ArrowUp'); fx = await fb();
+    ok(`↑ → 윗칸 수식 ${JSON.stringify(fx)}`, fx.a === 'E44' && fx.f === '=E43+1234567');
+    await page.keyboard.press('ArrowLeft'); fx = await fb();
+    ok(`← → 값 칸 ${JSON.stringify(fx)}`, fx.a === 'D44' && fx.f === '환차손익');
+    await page.keyboard.press('Control+ArrowUp'); fx = await fb();
+    ok(`Ctrl+↑ → 데이터 끝 ${JSON.stringify(fx)}`, fx.a === 'D3');
+    await page.keyboard.press('F2');
+    ok('F2 → 값 칸은 칸 안에 값(참조 상자 없음)', (await page.locator('#xwrap .xedit').textContent()) === '구분' && (await page.locator('#xwrap .xbox').count()) === 0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Backquote');
+    ok('Ctrl+` → 칸에 수식 표시', (await page.locator('#xs td.fsh').count()) === 41 && (await page.textContent('#xs tbody tr:last-child')).includes('=SUBTOTAL(9,E4:E44)'));
+    await page.keyboard.press('Control+Backquote');
+    ok('Ctrl+` 다시 → 값', (await page.locator('#xs td.fsh').count()) === 0);
+    await page.fill('#fbNm', 'e10'); await page.press('#fbNm', 'Enter'); fx = await fb();
+    ok(`이름 상자 → 그 칸(숨긴 행이면 다음 칸) ${JSON.stringify(fx)}`, fx.a === 'E11' && fx.f === '=E10+1234567');
+  }
   await page.locator('.dz-seg button[data-m="v"]').click();
   await pickSheet('__sum');
   await page.locator('.dz-seg button[data-m="g"]').click();
   await page.locator('#xs td').first().waitFor();
   ok('요약의 원본(화면 배치 시트)은 머리글 고정 없음', (await page.locator('#xs tr.fz').count()) === 0);
+  await page.locator('#xs tbody tr:nth-child(2) td[data-c="1"]').click();
+  fx = await fb();
+  ok(`다른 시트 참조 수식 ${JSON.stringify(fx)}`, fx.a === 'C3' && fx.f === "='샘플 수익표'!E45/100000000");
+  await page.locator('#fbF2').click();
+  await page.locator('#fbV .xr').click();
+  await page.locator('#xs td.pick').waitFor();
+  fx = await fb();
+  ok(`참조 누르면 그 시트·칸으로 ${JSON.stringify(fx)}`, fx.a === 'E45' && fx.f === '=SUBTOTAL(9,E4:E44)' && (await page.textContent('#dzMain h2')).includes('샘플'));
+  await page.locator('#fbBack').click();
+  await page.locator('#xs td.pick').waitFor();
+  fx = await fb();
+  ok(`↩ 돌아가기 → 요약 원본 C3 ${JSON.stringify(fx)}`, fx.a === 'C3' && (await page.textContent('#dzMain h2')).includes('요약'));
   await page.locator('.dz-seg button[data-m="v"]').click();
 
   // 연도별 묶음(tabs, KPI 실적 요약): 처음엔 최근 연도, 단추로 그 해 카드·근거·목록으로 바뀐다

@@ -5,6 +5,7 @@
 
 - 보이는 시트 전부를 LibreOffice HTML 내보내기로 읽어 '표시 형식이 적용된 글자'(1,068,088,784 · 82.38% · 2026-11-05)와
   병합·배경색·글자색·굵게·정렬을 셀 단위로 옮긴다. 수식 결과는 엑셀에 저장된 값 그대로.
+  칸마다 엑셀 주소와 수식도 붙인다(시트의 xl — scripts/dash_formulas.py, 앱 '엑셀 원본'의 수식 입력줄·F2).
 - 시트마다 '정리 화면'(지표 카드·차트·표/카드 목록)을 scripts/dash_views.py 로 만든다(openpyxl, 저장된 값).
   한 시트의 변환이 실패하면 경고만 내고 그 시트는 원본 격자로만 보인다.
 - 평문 JSON은 저장소에 커밋하지 않는다. 암호화: node scripts/vault.mjs encrypt <SP>/dash.json dash.enc.json --salt-from data.enc.json
@@ -136,7 +137,7 @@ def grid_trim(sh):
                 if cell["t"]: used_c = max(used_c, c + cell["cs"] - 1)
                 used_r = max(used_r, r + cell["rs"] - 1)
     # 배경만 있는 칸은 글자가 있는 마지막 열까지만
-    if used_c < 0: return {"cols": [], "rows": [], "rh": []}
+    if used_c < 0: return {"cols": [], "rows": [], "rh": [], "kr": []}
     ncol = used_c + 1
     keep_rows = []
     blank_run = 0
@@ -159,7 +160,7 @@ def grid_trim(sh):
             cs = min(cell["cs"], ncol - c)
             row.append(dict(cell, cs=cs))
         out.append(row)
-    return {"cols": sh["cols"][:ncol], "rows": out, "rh": [sh["rh"][r] for r in keep_rows]}
+    return {"cols": sh["cols"][:ncol], "rows": out, "rh": [sh["rh"][r] for r in keep_rows], "kr": keep_rows}
 
 
 styles = []; sidx = {}
@@ -169,8 +170,10 @@ def st(cell):
     return sidx[k]
 
 
+RAWPOS = {}   # 시트 이름 → (LibreOffice 행들, 격자에 남긴 행 번호, 열 수) — 엑셀 주소·수식 맞추기(dash_formulas)
 def pack(sh):
     g = grid_trim(sh)
+    RAWPOS[sh["name"]] = (sh["rows"], g["kr"], len(g["cols"]))
     rows = []
     for row in g["rows"]:
         pr = []
@@ -294,6 +297,24 @@ for name, blocks in hist:
     out_sheets.append(dict(name=name, short=name, group="이력", cols=[], rows=[], rh=[], hs=0, hdr=0, view=blocks))
 for w in hwarn: print("경고 — 이력 쪽을 만들지 못함:", w, file=sys.stderr)
 
+# ── 엑셀 원본의 칸 주소·수식(사용자 요청 2026-12-14: 셀을 누르거나 F2 → 수식, 진짜 엑셀처럼) — scripts/dash_formulas.py
+import dash_formulas
+nfx = 0
+try:
+    wbf = openpyxl.load_workbook(SRC, data_only=False)
+    for s in out_sheets:
+        if s["name"] not in RAWPOS or s["name"] not in wb.sheetnames or s["name"] not in wbf.sheetnames: continue
+        lo, kr, nc = RAWPOS[s["name"]]
+        try:
+            xl, why = dash_formulas.sheet_xl(lo, kr, nc, wb[s["name"]], wbf[s["name"]])
+        except Exception as e:
+            xl, why = None, f"{type(e).__name__}: {e}"
+        if xl: nfx += xl.pop("n"); s["xl"] = xl
+        else: print(f"경고 — 엑셀 원본 수식을 붙이지 못함: {s['name']} — {why}", file=sys.stderr)
+    del wbf
+except Exception as e:
+    print("경고 — 엑셀 원본 수식을 읽지 못함:", e, file=sys.stderr)
+
 # ── 한눈에(A3): 대시보드(Demo) 시트의 인쇄 영역을 엑셀 배치 그대로 — 칸 위치·크기·서식·글자 크기 + 차트 자리·KPI 달성 막대
 #    (사용자 요청 2026-11-23: '앱에도 대시보드 A3처럼 한눈에'). 앱 dash.js paintA3 이 절대 위치로 그려 화면에 맞춘다.
 def a3_layout(name):
@@ -393,5 +414,6 @@ out_sheets = data["sheets"]
 json.dump(_clean(data), open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), default=str)
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"dash.json → {OUT}  앱에 보일 시트 {len(out_sheets)}개 · 셀 {sum(len(r) for s in out_sheets for r in s['rows']):,}개 · "
-      f"{os.path.getsize(OUT)/1e6:.1f}MB · 검증 {chk['ok']}/{chk['n']} · 기준일 {asof}")
-for s in out_sheets: print(f"  [{s['group']}] {s['name']}: {len(s['rows'])}행 × {len(s['cols'])}열 · 정리 화면 {'블록 ' + str(len(s['view'])) + '개' if s.get('view') else '없음(원본만)'}")
+      f"{os.path.getsize(OUT)/1e6:.1f}MB · 검증 {chk['ok']}/{chk['n']} · 기준일 {asof} · 원본 수식 {nfx:,}칸")
+for s in out_sheets: print(f"  [{s['group']}] {s['name']}: {len(s['rows'])}행 × {len(s['cols'])}열 · 정리 화면 {'블록 ' + str(len(s['view'])) + '개' if s.get('view') else '없음(원본만)'}"
+                + (f" · 수식 {sum(len(v) // 2 for v in s['xl']['f'].values()):,}칸(서로 다른 {len(s['xl']['u']):,})" if s.get("xl") else ""))

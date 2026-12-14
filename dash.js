@@ -1441,66 +1441,160 @@ const Dash = (() => {
   const NUMRE = /^[-+(]?\s*[₩$€]?\s*[\d,]+(\.\d+)?\s*%?\)?$|^[\d,]+(\.\d+)?\s*(조원|억원|억|원|건|%)$/;
   const isNoBg = (k) => { const st = D.styles[k]; return !st || !st[0] || st[0].toUpperCase() === "#FFFFFF"; };
 
+  // ── 엑셀 원본의 칸 주소·수식(사용자 요청 2026-12-14: '셀을 누르거나 F2 → 수식, 진짜 엑셀처럼') ──
+  // 시트의 xl(scripts/dash_formulas.py): r·c = 격자 행·열의 엑셀 번호(이어지는 구간), u = 서로 다른 수식,
+  // f = 격자 행 → [열, u 번호, …]. 수식 속 «행,열» = 그 칸에서 떨어진 칸 수(상대)·'$n' 고정·빈칸 = 열·행 전체 → decode 로 A1 꼴.
+  const colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; };
+  function xlOf(s) {
+    if (!s || !s.xl) return null;
+    if (s._xl !== undefined) return s._xl;
+    const x = s.xl, runs = (a) => { const o = []; (a || []).forEach(([v, n]) => { for (let i = 0; i < n; i++) o.push(v + i); }); return o; };
+    const R = runs(x.r), C = runs(x.c), F = new Map();
+    if (R.length !== s.rows.length || C.length !== s.cols.length) return (s._xl = null);   // 격자와 어긋나면 주소·수식 없이
+    Object.keys(x.f || {}).forEach((g) => { const a = x.f[g]; for (let i = 0; i + 1 < a.length; i += 2) F.set(g + ":" + a[i], a[i + 1]); });
+    return (s._xl = { R, C, F, U: x.u || [] });
+  }
+  const XP = "«(\\$?-?\\d*),(\\$?-?\\d*)»";
+  const XREF = new RegExp(`((?:'(?:[^']|'')+'|[^\\s'!(),;=<>&+\\-*/^{}"«»:%]+)!)?${XP}(?::${XP})?`, "g");
+  const pTxt = (p) => (p.col == null ? "" : (p.ac ? "$" : "") + colL(p.col)) + (p.row == null ? "" : (p.ar ? "$" : "") + p.row);
+  // 칸(격자 r, c)의 수식 → [{t: 글자}, {t, ref: {sh(시트, 없으면 같은 시트), a, b(범위 끝)}, k(색 번호)}] · 수식이 없으면 null
+  function fSegs(xl, r, c) {
+    const i = xl ? xl.F.get(r + ":" + c) : undefined;
+    if (i == null || xl.U[i] == null || xl.R[r] == null || xl.C[c] == null) return null;
+    const enc = xl.U[i], R = xl.R[r], C = xl.C[c], out = [], ks = new Map();
+    const pt = (rr, cc) => ({ row: rr === "" ? null : rr[0] === "$" ? +rr.slice(1) : R + +rr, col: cc === "" ? null : cc[0] === "$" ? +cc.slice(1) : C + +cc, ar: rr[0] === "$", ac: cc[0] === "$" });
+    let last = 0, m;
+    XREF.lastIndex = 0;
+    while ((m = XREF.exec(enc))) {
+      if (m.index > last) out.push({ t: enc.slice(last, m.index) });
+      const a = pt(m[2], m[3]), b = m[4] != null ? pt(m[4], m[5]) : null;
+      const sh = m[1] ? m[1].slice(0, -1).replace(/^'(.*)'$/, "$1").replace(/''/g, "'") : "";
+      const t = (m[1] || "") + pTxt(a) + (b ? ":" + pTxt(b) : "");
+      if (!ks.has(t)) ks.set(t, ks.size % 8);
+      out.push({ t, ref: { sh, a, b }, k: ks.get(t) });
+      last = XREF.lastIndex;
+    }
+    if (last < enc.length) out.push({ t: enc.slice(last) });
+    return out;
+  }
+  const fText = (segs) => segs.map((g) => g.t).join("");
+  const fHtml = (segs, col) => segs.map((g, i) => (g.ref && col ? `<span class="xr k${g.k}" data-i="${i}" title="이 칸으로 이동">${h(g.t)}</span>` : h(g.t))).join("");
+  let showFx = false, xBack = [], pendingCell = null;   // 수식 표시(Ctrl+`) · 참조로 옮기기 전 칸들 · 다른 시트로 옮길 때 고를 칸
+  const pageOf = (name) => (name === DEMO && hasView(sheetBy(DEMO)) ? SUM : name);   // 대시보드 시트 = 요약 쪽
+
   function paintGrid(s, host) {
     const key = "kbnote-dz:" + s.name;
-    const total = s.cols.reduce((a, b) => a + b, 0);
+    const xl = xlOf(s);
+    const hw = xl ? Math.max(30, Math.round(14 + 7.5 * String(Math.max(...xl.R, 1)).length)) : 0;   // 행 번호 칸 폭
+    const total = s.cols.reduce((a, b) => a + b, 0) + hw;
     const saved = LS.get(key, null);
     const freeze = LS.get("kbnote-dzfreeze", true);
+    const pc = !mob();
     host.innerHTML = `
       <div class="sh-tools">
         <div class="sh-find"><input type="search" id="shq" placeholder="이 시트에서 찾기" aria-label="이 시트에서 찾기"><span class="sh-n" id="shn"></span>
           <button type="button" class="btn sm" id="shPrev" aria-label="이전 찾기">▲</button><button type="button" class="btn sm" id="shNext" aria-label="다음 찾기">▼</button></div>
         <div class="sh-zoom" role="group" aria-label="확대"><button type="button" class="btn sm" id="zOut" aria-label="축소">−</button><span id="zLab">100%</span><button type="button" class="btn sm" id="zIn" aria-label="확대">+</button><button type="button" class="btn sm" id="zFit">화면 맞춤</button></div>
         ${s.hdr ? `<label class="sh-fz"><input type="checkbox" id="shFz" ${freeze ? "checked" : ""}> 머리글 고정</label>` : ""}
+        ${xl && xl.F.size ? `<label class="sh-fz" title="칸에 값 대신 수식 (Ctrl+\`)"><input type="checkbox" id="shFx" ${showFx ? "checked" : ""}> 수식 표시</label>` : ""}
       </div>
-      <div class="xwrap" id="xwrap" tabindex="0" aria-label="${h(s.short)} 표"><table class="xs" id="xs"></table></div>
-      <div class="cellbar" id="cellbar" hidden></div>`;
-    const wrap = $("#xwrap"), tbl = $("#xs");
-    tbl.innerHTML = gridHtml(s);
-    const tds = Array.from(tbl.querySelectorAll("td[data-t]"));
-    const view = gridView = { s, tds, hits: [], hi: -1, z: 1 };
+      <div class="fbar" id="fbar">
+        <div class="fb-row">
+          <input class="fb-nm" id="fbNm" value="" placeholder="—" aria-label="이름 상자 — 칸 주소(예: D12)를 넣고 Enter" autocomplete="off" spellcheck="false"${xl ? "" : " disabled"}>
+          <span class="fb-fx" aria-hidden="true">fx</span>
+          <div class="fb-v" id="fbV" aria-live="polite"></div>
+          <div class="fb-b" id="fbB"></div>
+          <button type="button" class="fb-ex" id="fbEx" aria-label="수식 입력줄 펼치기" aria-expanded="false" hidden>⌄</button>
+        </div>
+      </div>
+      <div class="xwrap" id="xwrap" tabindex="0" aria-label="${h(s.short)} 표 — 방향키로 칸 이동, F2 수식 참조 표시"><table class="xs" id="xs"></table></div>`;
+    const wrap = $("#xwrap"), tbl = $("#xs"), fbar = $("#fbar"), nm = $("#fbNm"), fv = $("#fbV"), ex = $("#fbEx"), subEl = $("#fbB");
+    const view = gridView = { s, tds: [], hits: [], hi: -1, z: 1, sel: null, edit: false, segs: null, top: 0 };
+    const cellAt = new Map(), nr = s.rows.length, nc = s.cols.length;
+    let want = { r: 0, c: 0 };
     const fitZ = () => Math.max(0.35, Math.min(1.6, (wrap.clientWidth - 4) / total));
     let z = saved != null ? saved : (fitZ() >= (mob() ? 0.7 : 0.8) ? Math.min(1, fitZ()) : (mob() ? 0.8 : 1));
     const setZ = (v, keep) => {
       z = Math.max(0.35, Math.min(2, Math.round(v * 100) / 100)); view.z = z;
-      tbl.style.setProperty("--z", z);
-      tbl.querySelectorAll("col").forEach((c, i) => c.style.width = (s.cols[i] * z).toFixed(1) + "px");
-      tbl.style.width = (total * z).toFixed(1) + "px";
+      tbl.style.setProperty("--z", z); wrap.style.setProperty("--z", z);
+      const cl = tbl.querySelectorAll("col"), k0 = xl ? 1 : 0;
+      if (xl && cl[0]) cl[0].style.width = (hw * z).toFixed(1) + "px";
+      s.cols.forEach((w, i) => { if (cl[i + k0]) cl[i + k0].style.width = (w * z).toFixed(1) + "px"; });
+      fill();
       $("#zLab").textContent = Math.round(z * 100) + "%";
       if (keep !== false) LS.set(key, z);
-      requestAnimationFrame(() => { sticky(); size(); });
+      requestAnimationFrame(() => { sticky(); size(); redraw(); });
     };
     $("#zIn").onclick = () => setZ(z + 0.1); $("#zOut").onclick = () => setZ(z - 0.1); $("#zFit").onclick = () => setZ(fitZ());
     const sticky = () => {
       const on = s.hdr && (!$("#shFz") || $("#shFz").checked), hs = s.hs || 0;
-      const rows = tbl.rows; let top = 0;
-      for (let i = 0; i < Math.min(rows.length, s.hdr); i++) {
+      const rows = tbl.tBodies[0] ? tbl.tBodies[0].rows : [];
+      let top = tbl.tHead ? tbl.tHead.getBoundingClientRect().height : 0;
+      for (let i = 0; i < Math.min(rows.length, s.hdr || 0); i++) {
         const fz = on && i >= hs; rows[i].classList.toggle("fz", fz);
         for (const td of rows[i].cells) td.style.top = fz ? top + "px" : "";
         if (fz) top += rows[i].getBoundingClientRect().height;
       }
+      view.top = top;
     };
     if ($("#shFz")) $("#shFz").onchange = (e) => { LS.set("kbnote-dzfreeze", e.target.checked); sticky(); };
     const size = () => {
       const r = wrap.getBoundingClientRect(), bottom = mob() ? 78 : 14;
       wrap.style.maxHeight = Math.max(320, window.innerHeight - Math.max(r.top, 0) - bottom) + "px";
     };
-    view.size = size; view.sticky = sticky;
-    setZ(z, saved != null);
+    view.size = size; view.sticky = sticky; view.redraw = () => { fill(); redraw(); };
+    // 표가 틀보다 좁으면 오른쪽을 빈 열(엑셀처럼 K, L …)로 채운다 — 머리 칸 + 줄마다 빈칸 하나(세로 격자선은 배경)
+    const FW = 64; let fillN = -1;
+    function fill() {
+      const room = wrap.clientWidth - total * z;
+      const n = room > 1 ? Math.ceil(room / (FW * z)) : 0;
+      const lastW = n ? room - (n - 1) * FW * z : 0;
+      tbl.style.width = (total * z + (n ? room : 0)).toFixed(1) + "px";
+      if (n !== fillN) {
+        tbl.querySelectorAll(".xfc, .xfh, .xfill").forEach((x) => x.parentNode.removeChild(x));
+        fillN = n;
+        if (n) {
+          const cg = tbl.querySelector("colgroup"), hr = tbl.tHead && xl ? tbl.tHead.rows[0] : null, last = xl ? xl.C[xl.C.length - 1] : 0;
+          for (let i = 0; i < n; i++) {
+            const c = document.createElement("col"); c.className = "xfc"; cg.appendChild(c);
+            if (hr) { const th = document.createElement("th"); th.className = "xch xfh"; th.textContent = colL(last + 1 + i); hr.appendChild(th); }
+          }
+          for (const tr of tbl.tBodies[0].rows) { const td = document.createElement("td"); td.className = "xfill"; td.colSpan = n; td.setAttribute("aria-hidden", "true"); tr.appendChild(td); }
+        }
+      }
+      tbl.querySelectorAll(".xfc").forEach((c, i, a) => { c.style.width = (i === a.length - 1 ? lastW : FW * z).toFixed(1) + "px"; });
+    }
+
+    // 격자 그리기(수식 표시를 바꾸면 다시) — 칸마다 data-r·data-c = 격자 자리
+    function draw() {
+      const keep = view.sel ? [+view.sel.dataset.r, +view.sel.dataset.c] : null;
+      tbl.innerHTML = gridHtml(s, showFx); fillN = -1;
+      view.tds = Array.from(tbl.querySelectorAll("td[data-t]"));
+      cellAt.clear();
+      view.tds.forEach((td) => { const r0 = +td.dataset.r, c0 = +td.dataset.c; for (let a = 0; a < td.rowSpan; a++) for (let b = 0; b < td.colSpan; b++) cellAt.set((r0 + a) + ":" + (c0 + b), td); });
+      view.sel = null; view.hits = []; view.hi = -1;
+      if (q && q.value.trim()) find(true);
+      fill();
+      if (keep) select(cellAt.get(keep[0] + ":" + keep[1]), { focus: false, want: false });
+    }
     const q = $("#shq"), cnt = $("#shn");
     let t = 0;
-    q.oninput = () => { clearTimeout(t); t = setTimeout(find, 160); };
+    q.oninput = () => { clearTimeout(t); t = setTimeout(() => find(), 160); };
     q.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); step(e.shiftKey ? -1 : 1); } };
     $("#shNext").onclick = () => step(1); $("#shPrev").onclick = () => step(-1);
-    function find() {
+    function find(quiet) {
       view.hits.forEach((td) => td.classList.remove("hit", "cur")); view.hits = []; view.hi = -1;
       const w = q.value.trim().toLowerCase();
       if (!w) { cnt.textContent = ""; return; }
       const ws = w.split(/\s+/);
-      view.hits = tds.filter((td) => { const x = (td.dataset.t + " " + (td.dataset.n || "")).toLowerCase(); return ws.every((k) => x.includes(k)); });
+      view.hits = view.tds.filter((td) => {
+        let x = td.dataset.t + " " + (td.dataset.n || "");
+        if (showFx && td.classList.contains("fx")) { const g = fSegs(xl, +td.dataset.r, +td.dataset.c); if (g) x += " " + fText(g); }
+        x = x.toLowerCase(); return ws.every((k) => x.includes(k));
+      });
       view.hits.forEach((td) => td.classList.add("hit"));
       cnt.textContent = view.hits.length ? `${view.hits.length}건` : "없음";
-      if (view.hits.length) step(1);
+      if (view.hits.length && !quiet) step(1);
     }
     function step(d) {
       if (!view.hits.length) return;
@@ -1510,33 +1604,237 @@ const Dash = (() => {
       cnt.textContent = `${view.hi + 1}/${view.hits.length}`;
       const wr = wrap.getBoundingClientRect(), r = td.getBoundingClientRect();
       wrap.scrollBy({ left: r.left - wr.left - wr.width / 2 + r.width / 2, top: r.top - wr.top - wr.height / 2 + r.height / 2, behavior: "smooth" });
+      select(td, { focus: false });
     }
-    tbl.onclick = (e) => {
-      const td = e.target.closest("td[data-t]"); if (!td) return;
-      tbl.querySelectorAll("td.pick").forEach((x) => x.classList.remove("pick")); td.classList.add("pick");
-      const bar = $("#cellbar"), row = td.parentElement.rowIndex + 1;
-      bar.innerHTML = `<div class="cb-h"><span>${h(s.short)} · ${row}번째 줄</span><button type="button" class="btn sm" id="cbX" aria-label="닫기">닫기</button></div>
-        <div class="cb-t">${h(td.dataset.t) || "<span class='muted'>(빈 칸)</span>"}</div>${td.dataset.n ? `<div class="cb-n"><b>메모</b>${h(td.dataset.n)}</div>` : ""}`;
-      bar.hidden = false; $("#cbX").onclick = () => { bar.hidden = true; td.classList.remove("pick"); };
+
+    // ── 칸 고르기 · 수식 입력줄 ──
+    const addr = (r, c) => (xl && xl.R[r] != null && xl.C[c] != null ? colL(xl.C[c]) + xl.R[r] : "");
+    let onH = [];
+    function heads(td) {
+      onH.forEach((x) => x.classList.remove("on")); onH = [];
+      if (!xl || !td || !tbl.tHead) return;
+      const r0 = +td.dataset.r, c0 = +td.dataset.c, hc = tbl.tHead.rows[0].cells, br = tbl.tBodies[0].rows, w = +(td.dataset.w || 1);
+      for (let b = 0; b < w; b++) if (hc[c0 + b + 1]) onH.push(hc[c0 + b + 1]);
+      for (let a = 0; a < td.rowSpan; a++) if (br[r0 + a] && br[r0 + a].cells[0].tagName === "TH") onH.push(br[r0 + a].cells[0]);
+      onH.forEach((x) => x.classList.add("on"));
+    }
+    function select(td, o = {}) {
+      if (!td) return;
+      if (view.sel) view.sel.classList.remove("pick");
+      view.sel = td; td.classList.add("pick");
+      if (o.want !== false) want = { r: o.r != null ? o.r : +td.dataset.r, c: o.c != null ? o.c : +td.dataset.c };
+      heads(td); bar(); redraw();
+      if (o.reveal) reveal(td);
+      if (o.focus !== false) wrap.focus({ preventScroll: true });
+    }
+    function bar() {
+      const td = view.sel;
+      fbar.classList.remove("open"); ex.setAttribute("aria-expanded", "false");
+      if (!td) { nm.value = ""; view.segs = null; fv.classList.remove("isf");
+        fv.innerHTML = `<span class="fb-h">${!xl ? "칸을 누르면 값이 보입니다 (이 대시보드 파일에는 수식 정보가 없음 — 대시보드를 다시 올리면 보임)" : pc ? "칸을 누르면 주소·수식 · F2(두 번 누르기) 참조 칸 표시 · 방향키 이동 · Ctrl+` 수식 표시" : "칸을 누르면 주소와 수식이 보입니다"}</span>`; sub(); return; }
+      const r = +td.dataset.r, c = +td.dataset.c;
+      nm.value = addr(r, c);
+      view.segs = fSegs(xl, r, c);
+      fv.classList.toggle("isf", !!view.segs);
+      fv.innerHTML = view.segs ? fHtml(view.segs, view.edit) : h(td.dataset.t);
+      sub();
+      requestAnimationFrame(() => { ex.hidden = !(fv.scrollWidth > fv.clientWidth + 1); });
+    }
+    function sub() {   // 수식 입력줄 오른쪽 단추: 돌아가기(참조로 옮긴 뒤) · 참조 보기(F2)
+      const td = view.sel, b = [];
+      if (xBack.length) { const x = xBack[xBack.length - 1]; b.push(`<button type="button" class="btn sm" id="fbBack" title="참조로 옮기기 전 칸으로">↩ ${h(x.n === s.name ? x.a : (sheetBy(x.n) ? sheetBy(x.n).short : x.n) + " " + x.a)}</button>`); }
+      if (td && view.segs) b.push(`<button type="button" class="btn sm fb-f2" id="fbF2" aria-pressed="${view.edit}" title="${pc ? "F2 · 칸을 두 번 눌러도 됨 · Esc 닫기" : "참조한 칸을 색 상자로"}">참조 보기${pc ? " F2" : ""}</button>`);
+      if (td && !xl) b.push(`<span class="fb-no">수식 정보 없음</span>`);
+      subEl.innerHTML = b.join(""); subEl.hidden = !b.length;
+      const bb = $("#fbBack"), f2 = $("#fbF2");
+      if (bb) bb.onclick = back;
+      if (f2) f2.onclick = () => { setEdit(!view.edit); wrap.focus({ preventScroll: true }); };
+    }
+    ex.onclick = () => { const o = fbar.classList.toggle("open"); ex.setAttribute("aria-expanded", String(o)); };
+    // 이름 상자: 'D12' 또는 '시트!D12' → 그 칸으로(엑셀처럼)
+    nm.onfocus = () => nm.select();
+    nm.onkeydown = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); nm.value = view.sel ? addr(+view.sel.dataset.r, +view.sel.dataset.c) : ""; wrap.focus(); return; }
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const m = nm.value.trim().replace(/\$/g, "").match(/^(?:(?:'((?:[^']|'')+)'|([^!]+))!)?([A-Za-z]{1,3})(\d{1,7})$/);
+      if (!m) { nm.value = view.sel ? addr(+view.sel.dataset.r, +view.sel.dataset.c) : ""; return; }
+      const sh = (m[1] || m[2] || "").replace(/''/g, "'"), cc = m[3].toUpperCase().split("").reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+      goRef({ sh, a: { row: +m[4], col: cc }, b: null }, true);
     };
+
+    // ── F2: 칸 안에 수식 · 참조 칸을 색 상자로(엑셀처럼). 읽기 전용 ──
+    function setEdit(on) {
+      view.edit = !!on && !!view.sel;
+      fbar.classList.toggle("edit", view.edit);
+      bar(); redraw();
+      if (view.edit && view.sel) reveal(view.sel);
+    }
+    const rectIn = (el) => { const w = wrap.getBoundingClientRect(), r = el.getBoundingClientRect();
+      return { x: r.left - w.left + wrap.scrollLeft - wrap.clientLeft, y: r.top - w.top + wrap.scrollTop - wrap.clientTop, w: r.width, h: r.height }; };
+    const place = (el, rc) => { el.style.left = rc.x + "px"; el.style.top = rc.y + "px"; el.style.width = rc.w + "px"; el.style.height = rc.h + "px"; };
+    // 엑셀 행·열 → 격자 자리(숨긴 행·열이면 그다음 보이는 칸)
+    const gIdx = (arr, v, up) => { if (v == null) return up ? arr.length - 1 : 0; let i = arr.findIndex((x) => x >= v); if (i < 0) return up ? arr.length - 1 : -1; if (up && arr[i] > v) i -= 1; return i; };
+    function refBox(ref) {
+      const a = ref.a, b = ref.b || ref.a;
+      const r1 = Math.min(a.row ?? 0, b.row ?? 0) || null, r2 = Math.max(a.row ?? 0, b.row ?? 0) || null;
+      const c1 = Math.min(a.col ?? 0, b.col ?? 0) || null, c2 = Math.max(a.col ?? 0, b.col ?? 0) || null;
+      const g1 = gIdx(xl.R, a.row == null ? null : r1, false), g2 = gIdx(xl.R, a.row == null ? null : r2, true);
+      const k1 = gIdx(xl.C, a.col == null ? null : c1, false), k2 = gIdx(xl.C, a.col == null ? null : c2, true);
+      if (g1 < 0 || k1 < 0 || g2 < g1 || k2 < k1) return null;
+      const t1 = cellAt.get(g1 + ":" + k1), t2 = cellAt.get(g2 + ":" + k2);
+      if (!t1 || !t2) return null;
+      const p = rectIn(t1), q2 = rectIn(t2);
+      return { x: p.x, y: p.y, w: q2.x + q2.w - p.x, h: q2.y + q2.h - p.y };
+    }
+    function redraw() {
+      $$(".xedit, .xbox, .xnote", wrap).forEach((x) => x.remove());
+      const td = view.sel;
+      if (!td || !td.isConnected) return;
+      if (td.dataset.n && !view.edit) {   // 메모 = 칸 옆 말풍선(엑셀 메모처럼)
+        const rc = rectIn(td), m = document.createElement("div");
+        m.className = "xnote"; m.innerHTML = `<b>메모</b>${h(td.dataset.n)}`;
+        const room = wrap.scrollLeft + wrap.clientWidth - (rc.x + rc.w) - 12;
+        m.style.top = rc.y + "px";
+        if (room >= 200) m.style.left = rc.x + rc.w + 6 + "px"; else { m.style.left = Math.max(wrap.scrollLeft + 4, rc.x) + "px"; m.style.top = rc.y + rc.h + 4 + "px"; }
+        wrap.appendChild(m);
+      }
+      if (!view.edit) return;
+      const segs = view.segs, rc = rectIn(td);
+      if (segs && xl) segs.forEach((g) => {
+        if (!g.ref || (g.ref.sh && g.ref.sh !== s.name)) return;
+        const bx = refBox(g.ref); if (!bx) return;
+        const d = document.createElement("div"); d.className = `xbox k${g.k}`; place(d, bx); wrap.appendChild(d);
+      });
+      const ed = document.createElement("div");
+      ed.className = "xedit"; ed.innerHTML = segs ? fHtml(segs, true) : h(td.dataset.t);
+      ed.style.left = rc.x + "px"; ed.style.top = rc.y + "px"; ed.style.minWidth = rc.w + "px"; ed.style.minHeight = rc.h + "px";
+      ed.style.maxWidth = Math.max(rc.w, wrap.clientWidth - (rc.x - wrap.scrollLeft) - 10) + "px";
+      wrap.appendChild(ed);
+    }
+    function reveal(td) {
+      const wr = wrap.getBoundingClientRect(), r = td.getBoundingClientRect(), tr = td.parentElement;
+      const top = wr.top + wrap.clientTop + (tr.classList.contains("fz") ? 0 : view.top), left = wr.left + wrap.clientLeft + hw * z;
+      const bottom = wr.top + wrap.clientTop + wrap.clientHeight, right = wr.left + wrap.clientLeft + wrap.clientWidth;
+      if (!tr.classList.contains("fz")) { if (r.top < top) wrap.scrollTop -= top - r.top; else if (r.bottom > bottom) wrap.scrollTop += Math.min(r.bottom - bottom, r.top - top); }
+      if (r.left < left) wrap.scrollLeft -= left - r.left; else if (r.right > right) wrap.scrollLeft += Math.min(r.right - right, r.left - left);
+      redraw();
+    }
+
+    // ── 참조로 옮기기 · 돌아가기 ──
+    function goRef(ref, typed) {
+      const here = view.sel ? { n: s.name, p: sel, r: +view.sel.dataset.r, c: +view.sel.dataset.c, a: addr(+view.sel.dataset.r, +view.sel.dataset.c) } : null;
+      const a = ref.a, b = ref.b || ref.a;
+      const row = Math.min(a.row ?? 1, b.row ?? 1), col = Math.min(a.col ?? 1, b.col ?? 1);
+      if (!ref.sh || ref.sh === s.name) {
+        const g = gIdx(xl.R, row, false), k = gIdx(xl.C, col, false);
+        if (g < 0 || k < 0) { note(`${typed ? "그 칸" : "참조한 칸"}은 이 화면에 없습니다(엑셀에서 숨긴 칸).`); return; }
+        if (here && !typed) push(here);
+        jump(g, k);
+        return;
+      }
+      const t = sheetBy(ref.sh);
+      if (!t || !(t.rows && t.rows.length)) { note(`'${ref.sh}' 시트는 앱에 없습니다(엑셀에서만 보는 시트).`); return; }
+      if (here) push(here);
+      pendingCell = { row, col, edit: view.edit };
+      const pk = pageOf(t.name); mode[pk] = "g"; go(pk);
+    }
+    const push = (x) => { const l = xBack[xBack.length - 1]; if (!l || l.n !== x.n || l.r !== x.r || l.c !== x.c) xBack.push(x); if (xBack.length > 30) xBack.shift(); };
+    function back() {
+      const x = xBack.pop(); if (!x) return;
+      if (x.n === s.name) { jump(x.r, x.c); return; }
+      if (!sheetBy(x.n)) { sub(); return; }
+      pendingCell = { g: x.r, k: x.c, edit: view.edit }; mode[x.p] = "g"; go(x.p);
+    }
+    const note = (m) => { if (typeof window.toast === "function") window.toast(m); };
+
+    // ── 방향키 이동(엑셀처럼: Enter 아래·Tab 오른쪽·Ctrl+방향키 데이터 끝·Home·Ctrl+Home/End·PgUp/PgDn) ──
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    function jump(r, c, keep) {
+      r = clamp(r, 0, nr - 1); c = clamp(c, 0, nc - 1);
+      const td = cellAt.get(r + ":" + c); if (!td) return;
+      select(td, { reveal: true, r: keep === "h" ? want.r : (keep === "v" ? r : null), c: keep === "v" ? want.c : (keep === "h" ? c : null) });
+    }
+    function move(dr, dc) {
+      const td = view.sel, r0 = +td.dataset.r, c0 = +td.dataset.c;
+      let r = dr ? (dr > 0 ? r0 + td.rowSpan - 1 + dr : r0 + dr) : want.r;
+      let c = dc ? (dc > 0 ? c0 + td.colSpan - 1 + dc : c0 + dc) : want.c;
+      if (r < 0 || r >= nr || c < 0 || c >= nc) { r = clamp(r, 0, nr - 1); c = clamp(c, 0, nc - 1); }
+      jump(r, c, dr ? "v" : "h");
+    }
+    function edge(dr, dc) {
+      const td = view.sel, r0 = +td.dataset.r, c0 = +td.dataset.c;
+      let r = dr > 0 ? r0 + td.rowSpan - 1 : dr < 0 ? r0 : want.r, c = dc > 0 ? c0 + td.colSpan - 1 : dc < 0 ? c0 : want.c;
+      // 글자가 넘쳐 덮은 빈칸은 빈칸(엑셀처럼) — 칸의 제 폭(data-w, 병합)까지만 값 칸
+      const full = (y, x) => { const e = cellAt.get(y + ":" + x); return !!e && x - +e.dataset.c < +(e.dataset.w || 1) && (e.dataset.t !== "" || e.classList.contains("fx")); };
+      const ok = (y, x) => y >= 0 && y < nr && x >= 0 && x < nc;
+      if (!ok(r + dr, c + dc)) return;
+      if (full(r, c) && full(r + dr, c + dc)) { while (ok(r + dr, c + dc) && full(r + dr, c + dc)) { r += dr; c += dc; } }
+      else { r += dr; c += dc; while (ok(r + dr, c + dc) && !full(r, c)) { r += dr; c += dc; } }
+      jump(r, c, dr ? "v" : "h");
+    }
+    wrap.addEventListener("keydown", (e) => {
+      if (e.target !== wrap) return;
+      const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && (e.code === "Backquote" || k === "`") && $("#shFx")) { e.preventDefault(); $("#shFx").click(); return; }
+      if (!view.sel) {
+        if (/^(Arrow\w+|Tab|Enter|Home|F2|PageDown|PageUp)$/.test(k)) { e.preventDefault(); const f = view.tds[0]; if (f) select(f, { reveal: true }); }
+        return;
+      }
+      if (k === "F2") { e.preventDefault(); setEdit(!view.edit); return; }
+      if (k === "Escape") { if (view.edit) { e.preventDefault(); e.stopPropagation(); setEdit(false); } return; }
+      if (ctrl && k === "[") { e.preventDefault(); const g = view.segs && view.segs.find((x) => x.ref); if (g) goRef(g.ref); return; }
+      if (ctrl && (k === "c" || k === "C") && !String(window.getSelection() || "")) {
+        e.preventDefault();
+        const txt = view.edit && view.segs ? fText(view.segs) : view.sel.dataset.t;
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => note(view.edit && view.segs ? "수식을 복사했습니다" : "값을 복사했습니다"), () => {});
+        return;
+      }
+      const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
+      if (mv) { e.preventDefault(); if (ctrl) edge(mv[0], mv[1]); else move(mv[0], mv[1]); return; }
+      if (k === "Tab") { e.preventDefault(); if (view.edit) setEdit(false); move(0, e.shiftKey ? -1 : 1); return; }
+      if (k === "Enter") { e.preventDefault(); if (view.edit) setEdit(false); move(e.shiftKey ? -1 : 1, 0); return; }
+      if (k === "Home") { e.preventDefault(); jump(ctrl ? 0 : want.r, 0); return; }
+      if (k === "End" && ctrl) { e.preventDefault(); jump(nr - 1, nc - 1); return; }
+      if (k === "PageDown" || k === "PageUp") { e.preventDefault(); move((k === "PageDown" ? 1 : -1) * Math.max(1, Math.floor((wrap.clientHeight - view.top) / (21 * z)) - 1), 0); }
+    });
+    tbl.onclick = (e) => { const td = e.target.closest("td[data-t]"); if (td) select(td); };
+    tbl.ondblclick = (e) => { const td = e.target.closest("td[data-t]"); if (td && !mob()) { select(td); setEdit(true); } };
+    const refClick = (e) => { const x = e.target.closest(".xr[data-i]"); if (!x || !view.segs) return; const g = view.segs[+x.dataset.i]; if (g && g.ref) { e.preventDefault(); goRef(g.ref); } };
+    wrap.addEventListener("click", (e) => { if (e.target.closest(".xedit")) refClick(e); });
+    fv.onclick = refClick;
+    if ($("#shFx")) $("#shFx").onchange = (e) => { showFx = e.target.checked; draw(); requestAnimationFrame(sticky); wrap.focus({ preventScroll: true }); };
+
+    draw();
+    setZ(z, saved != null);
+    sub();
+    if (pendingCell && xl) {
+      const p = pendingCell; pendingCell = null;
+      const g = p.g != null ? p.g : gIdx(xl.R, p.row, false), k = p.k != null ? p.k : gIdx(xl.C, p.col, false);
+      requestAnimationFrame(() => { if (g >= 0 && k >= 0) { jump(g, k); if (p.edit) setEdit(true); } });
+    } else pendingCell = null;
   }
-  function gridHtml(s) {
-    const cols = s.cols.map((w) => `<col style="width:${w}px">`).join("");
-    const nc = s.cols.length;
+  function gridHtml(s, showF) {
+    const xl = xlOf(s), nc = s.cols.length;
+    const cols = (xl ? `<col class="xhc">` : "") + s.cols.map((w) => `<col style="width:${w}px">`).join("");
+    const fAt = (r, c) => (xl ? xl.F.get(r + ":" + c) : undefined);
     const occ = new Set(); let out = "";
     s.rows.forEach((row, r) => {
       let c = 0, tr = "";
       for (let i = 0; i < row.length; i++) {
         while (occ.has(r + ":" + c)) c++;
         const [t, k, cs0 = 1, rs = 1, note = ""] = row[i];
+        const fi = fAt(r, c), segs = showF && fi != null ? fSegs(xl, r, c) : null;
+        const dt = segs ? fText(segs) : t;
         let cs = cs0;
         const st = D.styles[k] || [];
-        const nm = t && NUMRE.test(t.trim());
-        if (t && rs === 1 && !nm && st[4] !== "right" && st[4] !== "center" && !/\n/.test(t)) {
+        const nm = !segs && t && NUMRE.test(t.trim());
+        // 글자가 오른쪽 빈 칸으로 넘침(엑셀처럼) — 수식이 있는 빈 칸('' 을 돌려주는 수식)에서는 멈춘다
+        if (dt && rs === 1 && !nm && (segs || (st[4] !== "right" && st[4] !== "center")) && !/\n/.test(dt)) {
           let j = i + 1;
           while (j < row.length) {
             const nx = row[j];
-            if (nx[0] || (nx[2] || 1) > 1 || (nx[3] || 1) > 1 || nx[4] || occ.has(r + ":" + (c + cs))) break;
+            if (nx[0] || (nx[2] || 1) > 1 || (nx[3] || 1) > 1 || nx[4] || occ.has(r + ":" + (c + cs)) || fAt(r, c + cs) != null) break;
             const ns = D.styles[nx[1]] || [];
             if ((ns[0] || "") !== (st[0] || "") || (ns[5] && ns[5] !== "0000")) break;
             cs += 1; j += 1;
@@ -1545,22 +1843,23 @@ const Dash = (() => {
           i = j - 1;
         }
         for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) occ.add((r + a) + ":" + (c + b));
-        const ml = /\n/.test(t), hh = (s.rh && s.rh[r]) || 0;
-        const cls = [`s${k}`]; if (nm) cls.push("n"); if (ml) cls.push("w"); if (note) cls.push("nt"); if (isNoBg(k)) cls.push("nb");
-        const inner = ml ? `<div class="ml" style="--h:${Math.max(17, hh * rs)}">${h(t).replace(/\n/g, "<br>")}</div>` : h(t);
-        tr += `<td class="${cls.join(" ")}"${cs > 1 ? ` colspan="${Math.min(cs, nc - c)}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""} data-t="${h(t)}"${note ? ` data-n="${h(note)}"` : ""}>${inner}</td>`;
+        const ml = /\n/.test(dt), hh = (s.rh && s.rh[r]) || 0;
+        const cls = [`s${k}`]; if (nm) cls.push("n"); if (ml) cls.push("w"); if (note) cls.push("nt"); if (isNoBg(k)) cls.push("nb"); if (fi != null) cls.push("fx"); if (segs) cls.push("fsh");
+        const inner = ml ? `<div class="ml" style="--h:${Math.max(17, hh * rs)}">${h(dt).replace(/\n/g, "<br>")}</div>` : h(dt);
+        tr += `<td class="${cls.join(" ")}"${cs > 1 ? ` colspan="${Math.min(cs, nc - c)}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""} data-r="${r}" data-c="${c}"${cs0 > 1 ? ` data-w="${cs0}"` : ""} data-t="${h(t)}"${note ? ` data-n="${h(note)}"` : ""}>${inner}</td>`;
         c += cs;
       }
-      out += `<tr>${tr}</tr>`;
+      out += `<tr>${xl ? `<th class="xrh" scope="row">${xl.R[r]}</th>` : ""}${tr}</tr>`;
     });
-    return `<colgroup>${cols}</colgroup><tbody>${out}</tbody>`;
+    const head = xl ? `<thead><tr class="xh"><th class="xh0"></th>${xl.C.map((v) => `<th class="xch" scope="col">${colL(v)}</th>`).join("")}</tr></thead>` : "";
+    return `<colgroup>${cols}</colgroup>${head}<tbody>${out}</tbody>`;
   }
 
   // 화면 폭이 휴대폰↔PC 로 바뀌면 다시 그림(표 ↔ 카드)
   let rt = 0;
   window.addEventListener("resize", () => {
     if (!D || !$("#dzBody")) return;
-    if (gridView) { gridView.size(); gridView.sticky(); }
+    if (gridView) { gridView.size(); gridView.sticky(); gridView.redraw(); }
     if (a3View && $("#a3")) a3View.fit();
     clearTimeout(rt); rt = setTimeout(() => {
       if (!document.body.classList.contains("dashmode")) return;
