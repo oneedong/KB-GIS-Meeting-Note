@@ -525,6 +525,16 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('연동 서랍: EUR 펀드는 수수료·약정을 EUR 로도(USD 환산 함께)', eurT.includes('수수료 합계(EUR, 2022~)') && eurT.includes('EUR 10,000.00') && eurT.includes('EUR 10,000,000.00')
     && eurT.includes('11,000.00') && /USD 11\.00M 환산/.test(eurT));
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup-eur.png`) });
+  if (vp.width >= 1000) {   // 표: 통화는 따로 '통화' 열, 금액 칸은 숫자만(사용자 요청 2026-12-14)
+    const cy = await page.evaluate(() => {
+      const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:900px;visibility:hidden'; document.body.appendChild(el);
+      Dash.blocks([{ t: 'table', id: 'zcy', title: 't', compact: 1, cols: [{ k: 'lp', l: '기관' }, { k: 'am', l: '총약정금액', f: 'amt2' }],
+        rows: [{ _i: 0, c: { lp: 'A', am: 1000, cy: 'EUR' } }, { _i: 1, c: { lp: 'B', am: 2000, cy: 'EUR' } }] }], el, 'zcy');
+      const t = el.querySelector('table.dt'); const out = t && { h: [...t.tHead.rows[0].cells].map((c) => c.textContent.trim()), r: [...t.tBodies[0].rows[0].cells].map((c) => c.textContent.trim()), f: t.tFoot ? [...t.tFoot.rows[0].cells].map((c) => c.textContent.trim()) : [] };
+      el.remove(); return out; });
+    ok('표: 통화 열 따로 · 금액은 숫자만', !!cy && cy.h.join('|') === '기관|통화|총약정금액' && cy.r[1] === 'EUR' && cy.r[2] === '1,000.00' && cy.f[1] === 'EUR' && cy.f[2] === '3,000.00');
+    if (!cy || cy.r[1] !== 'EUR') console.log(JSON.stringify(cy));
+  }
   await page.keyboard.press('Escape');
   await page.locator('#luBody .lu-f[data-no="1"] .lu-lk').click();
   await page.locator('#luDd [data-oid]').first().waitFor({ timeout: 5000 });

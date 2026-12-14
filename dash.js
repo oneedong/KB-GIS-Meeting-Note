@@ -482,6 +482,17 @@ const Dash = (() => {
       default: return num(v, v % 1 ? 2 : 0);
     }
   }
+  // 통화가 행마다 붙는 금액(amt·amt2): 표에서는 통화를 따로 '통화' 열로, 금액 칸은 숫자만(사용자 요청 2026-12-14)
+  //   표에 통화 열(cy)이 이미 있으면 그 열을 쓰고, 없으면 첫 금액 열 앞에 넣는다. 카드·펼침 목록은 그대로 'USD 1,234.00'.
+  const AMTF = /^amt2?$/;
+  function cyCols(cols, rows) {
+    if (!cols.some((c) => AMTF.test(c.f))) return cols;
+    let put = cols.some((c) => c.k === "cy");
+    if (!put && !rows.some((r) => r && r.cy)) return cols;
+    const out = [];
+    cols.forEach((c) => { if (AMTF.test(c.f)) { if (!put) { out.push({ k: "cy", l: "통화", f: "text", nw: 1 }); put = true; } out.push(Object.assign({}, c, { nocy: 1 })); } else out.push(c); });
+    return out;
+  }
   const isNum = (c) => /^(won|wk|eok|eok1|usd|usd2|usdk|usdk2|n\d|m2|pct\d?|bar|x2|amt|amt2|int)$/.test(c.f);
   const TONE = { ok: "ok", warn: "warn", info: "info", bad: "bad", muted: "muted" };
   function cell(c, r, unit) {
@@ -492,7 +503,7 @@ const Dash = (() => {
     if (c.f === "bar" && typeof v === "number") return `<span class="pbar"><i style="width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%"></i></span><span class="pv">${fmt(v, "pct")}</span>`;
     if (c.f === "months") return months(v);
     if (c.f === "long") return `<span class="long">${h(v)}</span>`;
-    const s = fmt(v, c.f, r, unit), k = c.cu && typeof v === "number" ? krw(v, c.cu) : "";
+    const s = fmt(v, c.f, c.nocy ? null : r, unit), k = c.cu && typeof v === "number" ? krw(v, c.cu) : "";
     return (typeof v === "number" && v < 0 ? `<span class="neg">${s}</span>` : s) + (k ? `<span class="krw">${k}</span>` : "");
   }
   let curLabels = null;
@@ -787,7 +798,7 @@ const Dash = (() => {
     return hit ? hit.k : null;
   }
   function tableHtml(b, st, secs) {
-    const cols = visCols(b, st), dc = detCols(b, st), nc = cols.length;
+    const cols = cyCols(visCols(b, st), secs.flatMap((s) => s.rows.map((r) => r.c))), dc = detCols(b, st), nc = cols.length;
     const sk = st.sort && st.sort.k, cyk = curYearCol(cols);
     const ccls = (c) => (isNum(c) ? "n" : "") + (c.k === cyk ? " cy" : "");
     const th = cols.map((c, i) => `<th class="${ccls(c)}${c.f === "months" ? " mo" : ""}" data-k="${h(c.k)}"${c.f !== "months" && c.f !== "long" ? ` data-sort="1" aria-sort="${sk === c.k ? (st.sort.d > 0 ? "ascending" : "descending") : "none"}"` : ""}>${c.f === "months" ? monthHead(b) : h(c.l)}${sk === c.k ? `<i class="so">${st.sort.d > 0 ? "▲" : "▼"}</i>` : ""}</th>`).join("");
@@ -798,7 +809,7 @@ const Dash = (() => {
       if (ex && open) out += `<tr class="xrow"><td colspan="${nc}"><div class="xin">${detailHtml(b, st, r, dc)}</div></td></tr>`;   // .xin = 표 틀의 보이는 폭(--xw)에 맞춰 옆으로 넘겨도 제자리
       return out;
     };
-    const footRow = (f, cls) => `<tr class="${cls}">${cols.map((c, i) => `<td class="${ccls(c)}">${i === 0 ? (f.l != null ? h(f.l) : cell(c, f.c)) : ((f.c[c.k] != null && f.c[c.k] !== "" || f.txt && f.txt[c.k]) && c.f !== "tag" ? fcell(c, f) : (c.f === "months" && f.c.mo ? months(f.c.mo) : ""))}</td>`).join("")}</tr>`;
+    const footRow = (f, cls) => `<tr class="${cls}">${cols.map((c, i) => `<td class="${ccls(c)}">${i === 0 ? (f.l != null ? h(f.l) : cell(c, f.c)) : ((f.c[c.k] != null && f.c[c.k] !== "" || f.txt && f.txt[c.k]) && (c.f !== "tag" || c.k === "cy") ? fcell(c, f) : (c.f === "months" && f.c.mo ? months(f.c.mo) : ""))}</td>`).join("")}</tr>`;
     const fl = filtered(st);
     let body = "";
     secs.forEach((s) => {
@@ -815,13 +826,14 @@ const Dash = (() => {
     return `<div class="dtw${tall ? " tall" : ""}"><table class="dt"><thead><tr>${th}</tr></thead><tbody>${body}</tbody>${tf.length ? `<tfoot>${tf.map((f) => footRow(f, "tf")).join("")}</tfoot>` : ""}</table></div>`;
   }
   const monthHead = (b) => `<span class="mstrip hd">${(b.mlabels || []).map((l) => `<span><i>${h(l)}</i></span>`).join("")}</span>`;
-  function miniFoot(x) {   // 펼침 안 작은 표(입금 건 등)도 합계
+  function miniFoot(x, cols) {   // 펼침 안 작은 표(입금 건 등)도 합계
     if (x.nosum) return "";
-    const f = autoFoot(x.cols, x.rows || [], `합계 (${(x.rows || []).length}건)`); if (!f) return "";
+    cols = cols || x.cols;
+    const f = autoFoot(cols, x.rows || [], `합계 (${(x.rows || []).length}건)`); if (!f) return "";
     let lab = false;
-    return `<tfoot><tr class="tf">${x.cols.map((c, i) => {
-      const has = (f.c[c.k] != null || f.txt[c.k]) && c.f !== "tag";
-      if (!has && !lab && i < x.cols.length - 1 && !autoCols([c]).length) { lab = true; return `<td>${h(f.l)}</td>`; }
+    return `<tfoot><tr class="tf">${cols.map((c, i) => {
+      const has = (f.c[c.k] != null || f.txt[c.k]) && (c.f !== "tag" || c.k === "cy");
+      if (!has && !lab && i < cols.length - 1 && !autoCols([c]).length) { lab = true; return `<td>${h(f.l)}</td>`; }
       return `<td class="${isNum(c) ? "n" : ""}">${has ? fcell(c, f) : ""}</td>`;
     }).join("")}</tr></tfoot>`;
   }
@@ -834,7 +846,8 @@ const Dash = (() => {
       // 긴 글자 열(펀드·내용·관련 LP 등)만 줄바꿈 — 날짜·금액 글자·짧은 구분은 한 줄 그대로
       const wide = new Set(x.cols.filter((c) => !isNum(c) && (x.rows || []).some((y) => String(y[c.k] ?? "").length > 24)).map((c) => c.k));
       const cls = (c) => isNum(c) ? "n" : wide.has(c.k) ? "tx" : "";
-      return `<div class="xd"><h4>${h(x.h)}</h4><div class="dtw"><table class="dt mini"><thead><tr>${x.cols.map((c) => `<th class="${isNum(c) ? "n" : ""}">${h(c.l)}</th>`).join("")}</tr></thead><tbody>${x.rows.map((y) => `<tr>${x.cols.map((c) => `<td class="${cls(c)}">${cell(c, y)}</td>`).join("")}</tr>`).join("")}</tbody>${miniFoot(x)}</table></div></div>`;
+      const xc = cyCols(x.cols, x.rows || []);
+      return `<div class="xd"><h4>${h(x.h)}</h4><div class="dtw"><table class="dt mini"><thead><tr>${xc.map((c) => `<th class="${isNum(c) ? "n" : ""}">${h(c.l)}</th>`).join("")}</tr></thead><tbody>${x.rows.map((y) => `<tr>${xc.map((c) => `<td class="${cls(c)}">${cell(c, y)}</td>`).join("")}</tr>`).join("")}</tbody>${miniFoot(x, xc)}</table></div></div>`;
     }).join("");
     return dl + xs;
   }
@@ -1225,12 +1238,12 @@ const Dash = (() => {
     const S = ddState, sp = S.sp, R0 = ddRows();
     const { R, so } = ddSorted(R0);
     if (!sp.cols || !sp.cols.length || !R.length) return `<div class="dd-none">${sp.rows.length ? "고른 기간에 해당하는 행이 없습니다." : "건별 근거 행이 없습니다(위 막대가 원본 표 값)."}</div>`;
-    const tot = R.reduce((a, x) => a + (x.v || 0), 0);
+    const tot = R.reduce((a, x) => a + (x.v || 0), 0), cols = cyCols(sp.cols, R.map((x) => x.c));
     const th = (c) => { const on = so.k === c.k;
       return `<th class="srt${isNum(c) ? " n" : ""}${on ? " on" : ""}" data-k="${h(c.k)}" tabindex="0" aria-sort="${on ? (so.d > 0 ? "ascending" : "descending") : "none"}" title="누르면 정렬">${h(c.l)}<i aria-hidden="true">${on ? (so.d > 0 ? "▲" : "▼") : "↕"}</i></th>`; };
-    return `<div class="dd-tw"><table class="dd-t"><thead><tr>${sp.cols.map(th).join("")}</tr></thead>
-      <tbody>${R.map((x) => `<tr>${sp.cols.map((c) => `<td${isNum(c) ? ' class="n"' : String(x.c[c.k] ?? "").length > 14 ? ' class="tx"' : ""}>${cell(c, x.c) || ""}</td>`).join("")}</tr>`).join("")}</tbody>
-      <tfoot><tr><td colspan="${sp.cols.length}">${R.length}건${S.pick ? ` · ${h(S.pick)}` : ""}${sp.sumOff ? "" : ` · 합계 <b>${h(num(tot, sp.dg))} ${h(sp.unit)}</b>`}</td></tr></tfoot></table></div>`;
+    return `<div class="dd-tw"><table class="dd-t"><thead><tr>${cols.map(th).join("")}</tr></thead>
+      <tbody>${R.map((x) => `<tr>${cols.map((c) => `<td${isNum(c) ? ' class="n"' : String(x.c[c.k] ?? "").length > 14 ? ' class="tx"' : ""}>${cell(c, x.c) || ""}</td>`).join("")}</tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="${cols.length}">${R.length}건${S.pick ? ` · ${h(S.pick)}` : ""}${sp.sumOff ? "" : ` · 합계 <b>${h(num(tot, sp.dg))} ${h(sp.unit)}</b>`}</td></tr></tfoot></table></div>`;
   }
   function ddOpen() {
     let el = $("#dd");
