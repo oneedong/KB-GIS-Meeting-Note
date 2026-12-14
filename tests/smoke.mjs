@@ -562,10 +562,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator(`${tabSel}[data-tab="dash"]`).click();
   await page.locator(vp.width < 760 ? '#dzNav .dz-pick select' : '#dzNav .dz-item').first().waitFor();
 
-  // 기억하기 → 새로고침해도 바로 열림
-  await page.reload();
+  // 기억하기 → 새로고침해도 바로 열림. 새로고침 = 머리줄(PC 넓으면 왼쪽 메뉴)의 'KB증권 | GIS' 로고(사용자 요청 2026-12-14)
+  await Promise.all([page.waitForEvent('load'), page.locator('[data-reload]:visible').first().click()]);
   await page.locator('#stats', { hasText: '미팅 2' }).waitFor({ state: 'attached' });   // 휴대폰에선 건수 줄이 숨겨져 있음
   ok('기억된 키로 자동 열림', !(await page.locator('#gate').isVisible()));
+  ok('로고 누르면 새로고침 → 보던 탭(대시보드) 그대로', await page.locator('#p-dash').isVisible() && await page.locator(`${tabSel}[data-tab="dash"][aria-selected="true"]`).count() === 1);
   ok('다크 모드 기억', (await theme()).startsWith('dark'));
   await page.click('#themeBtn');
   ok('라이트 모드로 되돌리기', (await theme()) === 'light rgb(242, 241, 239)');

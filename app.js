@@ -642,7 +642,8 @@ function markNew(){let seen="";try{seen=localStorage.getItem("kbnote-seen")||""}
 function load(j){M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];Tap.set(j.tap);indexPosters();indexSearch();markNew();
   mSel=M.length?M[0].id:null;oSel=null;pSel=null;
   authorsRefresh();orgSelRefresh();oGroups();stats();renderTab();
-  $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";ASOF=(j.generatedAt||"").slice(5).replace("-","/");renderMList();document.body.classList.add("ready")}
+  $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";ASOF=(j.generatedAt||"").slice(5).replace("-","/");renderMList();document.body.classList.add("ready");
+  const ht=(location.hash||"").replace("#","");if(ht!==tab&&["dash","research","reports","lineup"].includes(ht))setTab(ht,false)}   /* 데이터가 필요한 탭은 연 뒤에(새로고침 때 보던 탭) */
 // 월 이동 · 맨 위로 · 고정 머리(월·기관 구분줄)가 붙을 자리 = 헤더 바로 아래
 $("#mJump").onchange=e=>{const k=e.target.value;e.target.value="";const hd=k&&document.querySelector(`#mList .mhead[data-ym="${k}"]`);if(!hd)return;
   const L=$("#mList");if(L.scrollHeight>L.clientHeight+2)L.scrollTop+=hd.getBoundingClientRect().top-L.getBoundingClientRect().top;   /* PC: 목록 안에서 */
@@ -659,4 +660,7 @@ addEventListener("keydown",e=>{const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(doc
   if(e.key==="/"&&!typing&&$("#gate").hidden){/* 비밀번호 화면이 아닐 때만 */const box={meetings:"#mq",orgs:"#oq",demand:"#dq",tap:"#tpq",people:"#pq"}[tab];if(tab==="dash"){if(Dash.focusFind())e.preventDefault()}else if(box){e.preventDefault();$(box).focus();$(box).select()}}
   else if(e.key==="Escape"&&typing&&document.activeElement.type==="search"&&document.activeElement.value){document.activeElement.value="";document.activeElement.dispatchEvent(new Event("input"))}});
 addEventListener("offline",()=>toast("오프라인 — 마지막으로 받은 사본을 보여줍니다"));addEventListener("online",()=>toast("다시 연결됐습니다"));
+/* 머리줄·왼쪽 메뉴의 'KB증권 | GIS' 로고 = 새로고침(사용자 요청 2026-12-14). 보던 탭은 주소 #탭 으로 다시 열고(load 끝), 키는 기억돼 있어 비밀번호 없이 열린다 */
+document.querySelectorAll("[data-reload]").forEach(el=>{const go=()=>{try{history.replaceState(null,"","#"+tab)}catch(e){}location.reload()};
+  el.onclick=go;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
 Vault.boot(j=>{load(j);if(!navigator.onLine)setTimeout(()=>toast("오프라인 — 마지막으로 받은 사본입니다"),2600)});

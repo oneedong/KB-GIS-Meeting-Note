@@ -42,6 +42,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 :root[data-theme="dark"] .kbl,:root[data-theme="dark"] .gis{color:var(--fg)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .kbl,:root:not([data-theme="light"]) .gis{color:var(--fg)}}
 .sb-logo{display:none}
+[data-reload]{cursor:pointer;border-radius:2px;-webkit-user-select:none;user-select:none}   /* 로고 = 새로고침 */
+[data-reload]:hover{opacity:.78}
+[data-reload]:active{opacity:.6}
+[data-reload]:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:4px}
 .grow{flex:1}
 .stats{font:500 12px var(--f-body);color:var(--muted);font-variant-numeric:tabular-nums}
 /* 탭: 글자 + KB 노랑 밑줄(Market 의 밑줄 탭). 넓은 PC(1200px~)는 왼쪽 메뉴(아래 '왼쪽 메뉴') */
