@@ -143,9 +143,15 @@ const Dash = (() => {
     // 휴대폰: 시트가 많아 가로 칩 대신 묶음별 목록(선택 상자)
     let pick = `<option value="${SUM}"${sel === SUM ? " selected" : ""}>요약</option>`;
     let g = null;
-    D.sheets.forEach((s) => {
-      if (s.name === DEMO && hasView(s)) return;     // 요약이 곧 대시보드 시트
-      if (s.group !== g) { if (g !== null) pick += `</optgroup>`; g = s.group; out += `<div class="dz-grp">${h(g)}</div>`; pick += `<optgroup label="${h(g)}">`; }
+    const list = D.sheets.filter((s) => !(s.name === DEMO && hasView(s)));   // 요약이 곧 대시보드 시트
+    list.forEach((s, i) => {
+      if (s.group !== g) {
+        if (g !== null) pick += `</optgroup>`;
+        g = s.group;
+        let n = 0; while (list[i + n] && list[i + n].group === g) n++;   // 묶음 머리 오른쪽 시트 수
+        out += `<div class="dz-grp" role="heading" aria-level="3"><span>${h(g)}</span><i aria-hidden="true">${n}</i></div>`;
+        pick += `<optgroup label="${h(g)}">`;
+      }
       out += `<button type="button" class="dz-item" data-s="${h(s.name)}" title="${h(s.name)}" aria-current="${sel === s.name}">${h(s.short)}</button>`;
       pick += `<option value="${h(s.name)}"${sel === s.name ? " selected" : ""}>${h(s.short)}</option>`;
     });
