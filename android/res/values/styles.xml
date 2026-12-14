@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Light 테마면 WebView 가 prefers-color-scheme: light 로 알린다 -->
+    <!-- Light 테마면 WebView 가 prefers-color-scheme: light 로 알린다.
+         상단 줄 = 흰 바탕 + 어두운 시계·배터리 아이콘(웹앱 흰 머리줄, KB GIS Market 앱과 같음) -->
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">@color/kb_gray</item>
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
 </resources>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="kb_gray">#4A443B</color>
+    <color name="bar">#24211C</color>
     <color name="bg">#1B1915</color>
 </resources>

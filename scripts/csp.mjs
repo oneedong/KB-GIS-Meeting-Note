@@ -3,7 +3,7 @@
 //   node scripts/csp.mjs          해시 다시 계산해 index.html 에 써 넣기
 //   node scripts/csp.mjs --check  맞는지 확인만(tests/smoke.mjs 가 부름)
 // 정책: 스크립트는 이 사이트 파일과 index.html 인라인 2개만, 데이터 통신은 이 사이트로만(connect-src 'self').
-// → 복호화한 미팅노트가 다른 주소로 나갈 길을 막는다. 외부는 Pretendard 글꼴(cdn.jsdelivr.net)뿐.
+// → 복호화한 미팅노트가 다른 주소로 나갈 길을 막는다. 외부 주소는 없음(2026-12-14 Pretendard 글꼴을 빼고 KB GIS Market 과 같은 맑은 고딕 — 기기 글꼴).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
@@ -16,8 +16,8 @@ const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
 const policy = [
   "default-src 'self'",
   `script-src 'self' ${hashes.join(' ')}`,
-  "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-  "font-src 'self' https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data:",
   "connect-src 'self'",
   "worker-src 'self'",

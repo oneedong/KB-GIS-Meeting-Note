@@ -1,5 +1,5 @@
 /* KB GIS service worker — 오프라인 앱 셸 + 새 배포 자동 반영 */
-const CACHE = 'kbnote-v56';
+const CACHE = 'kbnote-v57';
 
 // 설치 때 미리 받아 두는 파일. data.enc.json 은 암호문이라 캐시에 둬도 된다.
 const SHELL = [
@@ -64,7 +64,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 다른 출처(Pretendard 글꼴): 캐시 우선.
+  // 다른 출처(지금은 없음 — 예전 Pretendard 글꼴): 캐시 우선.
   event.respondWith(
     caches.match(req).then((cached) => cached || fetch(req).then((res) => {
       if (res && (res.ok || res.type === 'opaque')) {

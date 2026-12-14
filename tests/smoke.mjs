@@ -220,7 +220,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('지난 방문 이후 새 미팅 NEW 표시', (await page.locator('#mList .badge.new').count()) === 2 && await page.locator('#mNewOnly').isVisible());
   ok('추가 버튼 숨김(읽기 전용)', !(await page.locator('#mNew').isVisible()));
   const theme = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor].join(' '));
-  ok('기본은 라이트 모드(휴대폰이 다크여도)', (await theme()) === 'light rgb(247, 246, 243)');
+  ok('기본은 라이트 모드(휴대폰이 다크여도)', (await theme()) === 'light rgb(242, 241, 239)');
   await page.click('#themeBtn');
   ok('다크 모드로 전환', (await theme()) === 'dark rgb(27, 25, 21)');
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-list.png`) });
@@ -568,7 +568,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('기억된 키로 자동 열림', !(await page.locator('#gate').isVisible()));
   ok('다크 모드 기억', (await theme()).startsWith('dark'));
   await page.click('#themeBtn');
-  ok('라이트 모드로 되돌리기', (await theme()) === 'light rgb(247, 246, 243)');
+  ok('라이트 모드로 되돌리기', (await theme()) === 'light rgb(242, 241, 239)');
 
   // 읽기 기능: 구분 칩·검색 강조·미리보기·이전/다음·뒤로가기·글자 크기·연락처 링크
   await page.locator(vp.width < 760 ? '.bnav button[data-tab="meetings"]' : '.tab[data-tab="meetings"]').click();

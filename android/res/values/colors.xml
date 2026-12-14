@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- KB 회색 · 앱 바탕 (웹앱 app.css 토큰과 같음) -->
+    <!-- 상단 줄 = 웹앱 흰 머리줄(KB GIS Market 과 같음, 2026-12-14) · 앱 바탕(웹앱 app.css 토큰과 같음) -->
     <color name="kb_gray">#60584C</color>
-    <color name="bg">#F7F6F3</color>
+    <color name="bar">#FFFFFF</color>
+    <color name="bg">#F2F1EF</color>
     <color name="ic_launcher_background">#60584C</color>
 </resources>

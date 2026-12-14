@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 다크 모드: 어두운 테마 → WebView 가 prefers-color-scheme: dark 로 알려 웹앱도 어둡게 -->
+    <!-- 다크 모드: 어두운 테마 → WebView 가 prefers-color-scheme: dark 로 알려 웹앱도 어둡게. 상단 줄 = 어두운 머리줄 색 -->
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">@color/kb_gray</item>
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
 </resources>
