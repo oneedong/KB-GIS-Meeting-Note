@@ -187,17 +187,24 @@ const Lineup = (() => {
     YS.sort().reverse();
     const og = new Map(); (o.og || []).forEach((it) => (it.r.lk || []).forEach((k) => og.set(kn(k), { it, n: it.r.lk.length })));
     const used = new Set(), gLabel = (g) => (g ? String(g.it.h || "").replace(/^\d+\.\s*/, "") : "");
-    const com = [];
+    // 약정 통화가 USD 가 아니면(EUR 등, 사용자 요청 2026-12-14: USD 환산은 기본, 약정 통화로도 같이) 수수료를 약정 통화로 되돌린다:
+    //   그 해 수수료(USD) × 총약정금액 ÷ 그 해 USD 환산(엑셀이 쓴 환산 비율 그대로). 비율이 없으면 기준일 환율(dz.fx)
+    const fxK = (cy) => { const f = LK && LK.dz && LK.dz.fx, v = f && f[String(cy || "").toLowerCase()]; return f && f.usd && v ? f.usd / v : null; };
+    const kOf = (am, u, cy) => (typeof am === "number" && am && typeof u === "number" && u ? am / u : fxK(cy));
+    const inCy = (usd, k) => (typeof usd === "number" && k != null ? usd * k : null);
+    const com = [], fyc = [];
     (o.cm || []).forEach((it) => {
-      const c = it.r.c, g = og.get(lkKey("cm", c)), gl = gLabel(g); if (g) used.add(g.it);
+      const c = it.r.c, g = og.get(lkKey("cm", c)), gl = gLabel(g), X = c.cy || "USD", nu = X !== "USD"; if (g) used.add(g.it);
       const us = YS.map((y) => c["u" + y]).find((v) => typeof v === "number" && v) || (g && g.n === 1 ? g.it.r.c.us : null);
-      const fy = YS.filter((y) => c["f" + y] || c["u" + y]).map((y) => ({ y, u: c["u" + y], f: c["f" + y], r: c["r" + y] }));
-      com.push({ gl, c: { lp: c.lp || "(기관 미기재)", ym: c.ym || "", cy: c.cy, am: c.am, us, ft: c.ft, rt: c.rt, st: c.st, rc: c.rc, ab: c.ab, fn: c.fn, nm: gl && gl !== c.lp ? gl : "", sh: "약정내역(2022~현재)", vi: c.vi },
-        x: (fy.length ? [{ h: "연도별 수수료(약정내역)", cols: FYC, rows: fy }] : []).concat((it.r.x || []).filter((v) => v.ledger)) });
+      const fy = YS.filter((y) => c["f" + y] || c["u" + y]).map((y) => ({ y, u: c["u" + y], f: c["f" + y], r: c["r" + y], cy: X, fc: nu ? inCy(c["f" + y], kOf(c.am, c["u" + y], X)) : c["f" + y] }));
+      const fc = !nu ? c.ft : fy.some((z) => z.fc != null) ? fy.reduce((a, z) => a + (z.fc || 0), 0) : inCy(c.ft, kOf(c.am, us, X));
+      fyc.push({ X, fy });
+      com.push({ gl, c: { lp: c.lp || "(기관 미기재)", ym: c.ym || "", cy: c.cy, am: c.am, us, ft: c.ft, fc, rt: c.rt, st: c.st, rc: c.rc, ab: c.ab, fn: c.fn, nm: gl && gl !== c.lp ? gl : "", sh: "약정내역(2022~현재)", vi: c.vi },
+        x: (fy.length ? [{ h: "연도별 수수료(약정내역)", cols: nu ? FYC.slice(0, 3).concat(T_("fc", `수수료(${X})`, "amt2"), FYC[3]) : FYC, rows: fy }] : []).concat((it.r.x || []).filter((v) => v.ledger)) });
     });
     (o.hi || []).forEach((it) => {
-      const c = it.r.c, g = og.get(lkKey("hi", c)), gl = gLabel(g), gc = g && g.n === 1 ? g.it.r.c : {}; if (g) used.add(g.it);
-      com.push({ gl, c: { lp: c.lp || "(기관 미기재)", ym: c.ym || String(c.yr || ""), cy: c.cy, am: c.am, us: gc.us, ft: gc.fe, rt: gc.rt, st: gc.fs, rc: c.rc, ab: c.ab, fn: c.fn,
+      const c = it.r.c, g = og.get(lkKey("hi", c)), gl = gLabel(g), gc = g && g.n === 1 ? g.it.r.c : {}, X = c.cy || "USD"; if (g) used.add(g.it);
+      com.push({ gl, c: { lp: c.lp || "(기관 미기재)", ym: c.ym || String(c.yr || ""), cy: c.cy, am: c.am, us: gc.us, ft: gc.fe, fc: X === "USD" ? gc.fe : inCy(gc.fe, kOf(c.am, gc.us, X)), rt: gc.rt, st: gc.fs, rc: c.rc, ab: c.ab, fn: c.fn,
         nm: gl && gl !== c.lp ? gl : "", sh: "약정내역(2010~2021)", fe2: c.fe, fr: c.fr, ps: c.st, vi: c.vi }, x: (it.r.x || []).filter((v) => v.ledger) });
     });
     // 약정내역 행과 이어지지 않은 기관별 약정 행(연결 키 없음 — 드묾). 같은 펀드·같은 기관 약정내역 행이 이미 있으면 빼고
@@ -206,7 +213,8 @@ const Lineup = (() => {
     (o.og || []).filter((it) => !used.has(it)).forEach((it) => {
       const c = it.r.c, gl = String(it.h || "").replace(/^\d+\.\s*/, "");
       if (com.some((x) => kn(x.c.ab) === kn(c.ab) && same(x.c.lp, gl))) return;
-      com.push({ gl, c: { lp: gl || c.nm || "(기관 미기재)", ym: String(c.yr || ""), cy: c.cy, am: c.am, us: c.us, ft: c.fe, rt: c.rt, st: c.fs, rc: c.rc, ab: c.ab, fn: c.fn, sh: "기관별 약정", ps: c.st }, x: [] });
+      const X = c.cy || "USD";
+      com.push({ gl, c: { lp: gl || c.nm || "(기관 미기재)", ym: String(c.yr || ""), cy: c.cy, am: c.am, us: c.us, ft: c.fe, fc: X === "USD" ? c.fe : inCy(c.fe, kOf(c.am, c.us, X)), rt: c.rt, st: c.fs, rc: c.rc, ab: c.ab, fn: c.fn, sh: "기관별 약정", ps: c.st }, x: [] });
     });
     const chips = new Map();
     com.forEach((x) => {
@@ -215,7 +223,13 @@ const Lineup = (() => {
       const ch = chips.get(key) || { org, l: org ? org.name : x.gl || x.c.lp, us: 0, n: 0 };
       ch.us += +x.c.us || 0; ch.n++; chips.set(key, ch);
     });
-    const fy = YS.map((y) => { let u = 0, f = 0; (o.cm || []).forEach((it) => { u += +it.r.c["u" + y] || 0; f += +it.r.c["f" + y] || 0; }); return { y, u, f, r: u ? f / u : null }; }).filter((z) => z.u || z.f);
+    const fy = YS.map((y) => {
+      const z = { y, u: 0, f: 0 };
+      fyc.forEach(({ X, fy: rs }) => rs.filter((q) => q.y === y).forEach((q) => { z.u += +q.u || 0; z.f += +q.f || 0; if (X !== "USD" && q.fc != null) z["c_" + X] = (z["c_" + X] || 0) + q.fc; }));
+      z.r = z.u ? z.f / z.u : null; return z;
+    }).filter((z) => z.u || z.f);
+    // 펀드 단위 환산 비율(약정 통화 ÷ USD) — 월별 발생·마케팅 리스트의 USD 금액을 약정 통화로
+    const kf = (X, y) => { let a = 0, u = 0; (o.cm || []).forEach((it) => { const c = it.r.c; if ((c.cy || "USD") === X && typeof c.am === "number" && +c["u" + y]) { a += c.am; u += +c["u" + y]; } }); return u ? a / u : fxK(X); };
     const seen = new Set(), cons = [];
     [["ct", "2026년 계약서"], ["cth", "PA 계약 이력"]].forEach(([s, nm]) => (o[s] || []).forEach((it) => {
       const c = it.r.c, k = [c.dt || "", kn(c.cp), kn(c.ty)].join("|"); if (seen.has(k)) return; seen.add(k);
@@ -228,7 +242,7 @@ const Lineup = (() => {
       return { c: Object.assign({}, c, { dp: x.dp, cd: x.cd, sdd: x.sd, md: x.md, sl: x.sl, co: x.co }) }; });
     const byD = (a, b) => String(b.m.date || "").localeCompare(String(a.m.date || ""));
     o._m = {
-      com, chips: [...chips.values()].sort((a, b) => b.us - a.us || b.n - a.n), fy, cons, rev,
+      com, chips: [...chips.values()].sort((a, b) => b.us - a.us || b.n - a.n), fy, kf, cons, rev,
       led: (o.led || []).map((it) => ({ c: it.r.c })),
       mk: (o.mk || []).map((it) => ({ c: it.r.c })), mon: (o.mon || []).map((it) => ({ c: Object.assign({ m: it.h }, it.r.c) })),
       cf: (o.cf || []).map((it) => ({ c: Object.assign({ m: it.h }, it.r.c) })), rf: (o.rf || []).map((it) => ({ c: Object.assign({ p: it.p }, it.r.c) })),
@@ -280,12 +294,20 @@ const Lineup = (() => {
       return [...by].map(([cy, v]) => (cy === "KRW" ? `${NUM(v / 1e8, 2)}억원` : `${cy} ${NUM(v / 1e6, 2)}M`)).join(" · ");
     };
     const inst = m.com.filter((x) => !feeOnly(x.c.lp));
+    // 약정 통화: USD 가 아닌 약정이 있으면 약정 통화 금액 칸을 더한다(USD 환산 칸은 그대로)
+    const curs = [...new Set(m.com.filter((x) => typeof x.c.am === "number").map((x) => x.c.cy || "USD"))], nonU = curs.filter((c) => c !== "USD");
+    const one = curs.length === 1 && nonU.length === 1 ? nonU[0] : "";
+    const byCy = (rows, k) => { const by = new Map(); rows.forEach((x) => { const cy = x.c.cy || "USD", v = x.c[k]; if (cy !== "USD" && typeof v === "number" && v) by.set(cy, (by.get(cy) || 0) + v); }); return [...by].map(([cy, v]) => `${cy} ${NUM(v, 2)}`).join(" · "); };
+    const cyLab = (rows) => { const s = [...new Set(rows.map((x) => x.c.cy || "USD").filter((c) => c !== "USD"))]; return s.length === 1 ? s[0] : "약정 통화"; };
+    const toCy = (rows, pairs) => rows.map((x) => { const X = x.c.cy || "USD"; if (X === "USD") return x; const k = m.kf(X, Y), c = Object.assign({}, x.c);
+      pairs.forEach(([from, to]) => { if (typeof c[from] === "number" && k != null) c[to] = c[from] * k; }); return Object.assign({}, x, { c }); });
     const last = m.cons.map((x) => x.c).filter((c) => c.dt).sort((a, b) => b.dt.localeCompare(a.dt))[0];
     const ledLast = m.led.map((x) => x.c.d).filter(Boolean).sort().pop();
     const K = [];
     if (m.cons.length) K.push({ l: "계약", v: m.cons.length, f: "n0", u: "건", s: last ? `최근 ${last.dt}${last.ty ? " · " + last.ty : ""}` : "계약일 미기재" });
-    if (m.chips.length) K.push({ l: "약정 기관", v: m.chips.length, f: "n0", u: "곳", s: amtTxt(inst) || "" });
-    if (sum(m.com, "ft")) K.push({ l: "약정내역 수수료 (USD, 2022~)", v: sum(m.com, "ft"), f: "usd2", cu: 1, s: "기관별 수수료 합계" });
+    if (m.chips.length) K.push({ l: "약정 기관", v: m.chips.length, f: "n0", u: "곳", s: [amtTxt(inst), nonU.length && sum(inst, "us") ? `USD ${NUM(sum(inst, "us") / 1e6, 2)}M 환산` : ""].filter(Boolean).join(" · ") });
+    if (sum(m.com, "ft")) { const fcT = byCy(m.com, "fc");
+      K.push({ l: "약정내역 수수료 (USD, 2022~)", v: sum(m.com, "ft"), f: "usd2", cu: 1, s: fcT ? `${fcT}${one ? "" : " (약정 통화분)"} · 기관별 합계` : "기관별 수수료 합계" }); }
     if (m.led.length) K.push({ l: "수수료 원장 입금", v: sum(m.led, "k"), f: "wk", u: "억", s: `${m.led.length}건${ledLast ? " · 최근 " + ledLast : ""}` });
     if (m.rev.length) K.push({ l: "수익 인식 (2018~)", v: sum(m.rev, "k"), f: "wk", u: "억", s: `${m.rev.length}건` });
     if (m.mt.length + m.mg.length) K.push({ l: "관련 미팅", v: m.mt.length + m.mg.length, f: "n0", u: "건", s: `펀드 언급 ${m.mt.length} · 운용사 ${m.mg.length}` });
@@ -294,13 +316,14 @@ const Lineup = (() => {
     if (m.com.length) {
       const chips = m.chips.map((c) => c.org ? `<button type="button" class="lu-oc" data-oid="${h(c.org.id)}" title="기관 상세로">${h(c.l)}</button>` : `<span class="lu-oc">${h(c.l)}</span>`).join("");
       S.push({ id: "lc", l: "약정 기관", n: m.chips.length, html: m.chips.length ? `<div class="lu-orgs"><span class="lu-l">약정 기관 ${m.chips.length}곳</span>${chips}</div>` : "",
-        blocks: [tbl("lc", "약정 기관·수수료", "대시보드 약정내역(2022~현재·2010~2021) · 행을 누르면 연도별 수수료·원장 입금", [
+        blocks: [tbl("lc", "약정 기관·수수료", `대시보드 약정내역(2022~현재·2010~2021) · 행을 누르면 연도별 수수료·원장 입금${nonU.length ? ` · ${one || "약정 통화"} 수수료 = USD 수수료 × 총약정금액 ÷ USD 환산` : ""}`, [
           T_("lp", "기관"), T_("ym", "약정", "text", { nw: 1 }), T_("am", "총약정금액", "amt2"), T_("us", "USD 환산", "usd2", { cu: 1 }),
-          T_("ft", "수수료 합계(USD, 2022~)", "usd2", { cu: 1 }), T_("rt", "수수료율", "pct2"), T_("st", "수수료 상태", "tag"), T_("rc", "원장 입금(건·최근)", "text", { nw: 1 }),
+          T_("ft", "수수료 합계(USD, 2022~)", "usd2", { cu: 1 }), ...(nonU.length ? [T_("fc", `수수료 합계(${one || "약정 통화"}, 2022~)`, "amt2")] : []), T_("rt", "수수료율", "pct2"), T_("st", "수수료 상태", "tag"), T_("rc", "원장 입금(건·최근)", "text", { nw: 1 }),
           T_("nm", "기관(기관별 약정 표기)", "text", { d: 1 }), T_("ab", "펀드(약칭)", "text", { d: 1 }), T_("fn", "펀드명(전체)", "text", { d: 1 }), T_("fe2", "보수 조건", "text", { d: 1 }),
           T_("fr", "잔여 보수·보고 리소스", "text", { d: 1 }), T_("ps", "펀드 상태", "text", { d: 1 }), T_("vi", "국내재간접 운용사", "text", { d: 1 }), T_("sh", "약정 시트", "text", { d: 1 })],
-          m.com.map((x) => ({ c: x.c, x: x.x })), { sort: { k: "ym", d: -1 }, card: { title: "lp", sub: ["ym"], amt: "am", meta: ["ft", "rt", "rc"], chips: ["st"] } })] });
-      if (m.fy.length > 1) S.push({ id: "ly", blocks: [tbl("ly", "연도별 수수료", "약정내역(2022~) 기관 합계 · 수수료율 = 수수료 ÷ USD 환산", FYC, m.fy.map((z) => ({ c: z })), { compact: 1 })] });
+          m.com.map((x) => ({ c: x.c, x: x.x })), { sort: { k: "ym", d: -1 }, card: { title: "lp", sub: ["ym"], amt: "am", meta: ["us", "ft"].concat(nonU.length ? ["fc"] : [], ["rt", "rc"]), chips: ["st"] } })] });
+      const fyCols = FYC.slice(0, 3).concat(nonU.map((X) => T_("c_" + X, `수수료(${X}${curs.length > 1 ? " 약정분" : ""})`, "m2")), FYC[3]);
+      if (m.fy.length > 1) S.push({ id: "ly", blocks: [tbl("ly", "연도별 수수료", "약정내역(2022~) 기관 합계 · 수수료율 = 수수료 ÷ USD 환산", fyCols, m.fy.map((z) => ({ c: z })), { compact: 1 })] });
     }
     if (m.cons.length) S.push({ id: "lt", l: "계약", n: m.cons.length, blocks: [tbl("lt", "계약", "2026년 계약서·PA 계약 이력(2023~)", [
       T_("dt", "계약일", "date"), T_("cp", "계약 상대방"), T_("ty", "계약 종류"), T_("st", "체결현황·구분", "tag"), T_("fe", "Fee"), T_("fd", "관련 펀드 표기"),
@@ -314,11 +337,13 @@ const Lineup = (() => {
       T_("d", "일자", "date"), T_("ty", "보수 유형", "tag"), T_("st", "구분", "tag"), T_("k", "금액(원)", "won"), T_("i", "기관"), T_("fd", "펀드 표기"),
       T_("n", "비고", "text", { d: 1 }), T_("sh", "시트", "text", { d: 1 })], m.rev, { sort: { k: "d", d: -1 } })] });
     const mkB = [];
+    const mkNU = m.mk.some((x) => (x.c.cy || "USD") !== "USD"), monNU = m.mon.some((x) => (x.c.cy || "USD") !== "USD");
     if (m.mk.length) { const src = T.mk && T.mk.b; mkB.push(tbl("lm", `${Y} 주요 마케팅 펀드 리스트`, "월별 로드쇼(●)·약정", [
       T_("fd", "Fund Name"), T_("ac", "자산군", "tag"), T_("mo", "월별 로드쇼·약정", "months"), T_("fe", "Fee(bp)", "m2"), T_("sm", "판매(mil)", "m2"), T_("fu", `${Y} 발생(USD)`, "usd2", { cu: 1 }),
-      T_("fk", "발생(억)", "eok"), T_("rc", `${Y} 인식(억)`, "wk"), T_("ur", "미인식(억)", "eok"), T_("st", "상태", "tag"), T_("nrs", "로드쇼 횟수", "n0", { d: 1 })], m.mk, { mlabels: src && src.mlabels, compact: 1 })); }
-    if (m.mon.length) mkB.push(tbl("lmo", `${Y} 월별 발생`, "월별 실적 시트", [T_("m", "월"), T_("lp", "기관"), T_("us", "약정(USD 환산)", "usd2", { cu: 1 }), T_("fu", "발생 수수료(USD)", "usd2", { cu: 1 }),
-      T_("fk", "발생(억원)", "wk"), T_("ca", "Cash 수취(억원)", "wk"), T_("rt", "수수료율", "pct2"), T_("nt", "비고", "tag")], m.mon));
+      ...(mkNU ? [T_("fux", `${Y} 발생(${cyLab(m.mk)})`, "amt2")] : []), T_("fk", "발생(억)", "eok"), T_("rc", `${Y} 인식(억)`, "wk"), T_("ur", "미인식(억)", "eok"), T_("st", "상태", "tag"), T_("nrs", "로드쇼 횟수", "n0", { d: 1 })], mkNU ? toCy(m.mk, [["fu", "fux"]]) : m.mk, { mlabels: src && src.mlabels, compact: 1 })); }
+    if (m.mon.length) mkB.push(tbl("lmo", `${Y} 월별 발생`, `월별 실적 시트${monNU ? ` · ${cyLab(m.mon)} = USD × 약정내역 ${Y} 환산 비율` : ""}`, [T_("m", "월"), T_("lp", "기관"), T_("us", "약정(USD 환산)", "usd2", { cu: 1 }),
+      ...(monNU ? [T_("ucx", `약정(${cyLab(m.mon)})`, "amt2")] : []), T_("fu", "발생 수수료(USD)", "usd2", { cu: 1 }), ...(monNU ? [T_("fcx", `발생 수수료(${cyLab(m.mon)})`, "amt2")] : []),
+      T_("fk", "발생(억원)", "wk"), T_("ca", "Cash 수취(억원)", "wk"), T_("rt", "수수료율", "pct2"), T_("nt", "비고", "tag")], monNU ? toCy(m.mon, [["us", "ucx"], ["fu", "fcx"]]) : m.mon));
     if (m.cf.length) mkB.push(tbl("lcf", "연도별 CF", "(총정리) 연도별 CF", [T_("m", "시기"), T_("sec", "구분", "tag"), T_("ty", "보수 유형", "tag"), T_("am", "금액", "amt2"), T_("st", "상태", "tag"), T_("nt", "메모")], m.cf));
     if (mkB.length) S.push({ id: "lm", l: "마케팅·발생", n: m.mk.length + m.mon.length + m.cf.length, blocks: mkB });
     if (m.rf.length) S.push({ id: "lf", l: "RFP", n: m.rf.length, blocks: [tbl("lf", "RFP·RFI 제출", `${Y} RFP·RFI 시트의 제출기관 줄`, [
@@ -353,6 +378,7 @@ const Lineup = (() => {
       ${GO.length ? `<div class="lu-orgs lu-go"><span class="lu-l">대시보드에서 보기</span>${GO.join("")}</div>` : ""}
       <p class="dd-note">연동 = 라인업의 펀드 이름·약칭·운용사로 대시보드(약정내역·기관별 약정·계약·마케팅 리스트·월별 발생·수익·RFP·시딩·로드쇼)·수수료 원장·미팅노트를 맞춘 결과입니다.
         표기가 많이 다르면 빠질 수 있고, 같은 운용사의 다른 빈티지는 번호(로마 숫자·N호)로 가릅니다. 금액·글자는 원본 그대로${fx ? ` · 억원 = 달러 × 기준일(${h(dz.asof)}) USDKRW ${NUM(fx, 2)}` : ""}.
+        ${nonU.length ? `${h(one || "약정 통화")} 금액은 USD 환산을 약정 통화로 되돌린 값(대시보드가 쓴 연도별 USD 환산 ÷ 총약정금액 비율, 없으면 기준일 환율)입니다.` : ""}
         ${dz ? "" : "대시보드를 열지 못해 미팅만 보여 줍니다."}</p>`;
     if (K.length) Dash.blocks([{ t: "kpis", id: "k", items: K }], $("#luDdK", B), `lu${f.no}`);
     S.forEach((s) => { if (s.blocks) Dash.blocks(s.blocks, $(`#luS-${s.id} .lu-db`, B), `lu${f.no}`); });

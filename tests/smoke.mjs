@@ -511,12 +511,21 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   const ddT = await page.locator('#luDd .lu-dd').textContent();
   ok('연동 서랍: 약정 기관(가상기관B·샘공)·기관별 수수료', ddT.includes('가상기관B') && ddT.includes('샘공') && ddT.includes('2,500.00') && ddT.includes('2,000.00'));
   ok('연동 서랍: 번호가 다른 펀드(Test Fund III)는 빼기', !ddT.includes('Test Fund III') && !ddT.includes('3,000.00'));
+  ok('연동 서랍: USD 펀드는 약정 통화 칸 없음', !ddT.includes('수수료 합계(EUR') && !ddT.includes('약정 통화'));
   ok('연동 서랍: 운용사 미팅 → 누르면 그 미팅', (await page.locator('#luDd [data-mid]').count()) >= 1);
   ok('연동 서랍: 약정 기관 → 기관 상세 단추', (await page.locator('#luDd button[data-oid]').count()) >= 1);
   ok('연동 서랍 가로 넘침 없음', await page.evaluate(() => { const a = document.querySelector('#luDd .lu-dd'); return a.scrollWidth <= a.clientWidth + 1; }) && await noX());
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup-link.png`) });
   await page.keyboard.press('Escape');
   ok('연동 서랍: Esc 로 닫기', await page.locator('#luDd').isHidden());
+  // EUR 약정 펀드(가상 Demo Fund II: EUR 10M, 2025 USD 환산 11M·수수료 USD 11,000) → 수수료를 EUR 로도(11,000 × 10M ÷ 11M = EUR 10,000), USD 환산은 그대로
+  await page.locator('#luBody .lu-f[data-no="2"] .lu-lk').click();
+  await page.locator('#luS-lc .blk').first().waitFor({ timeout: 5000 });
+  const eurT = await page.locator('#luDd .lu-dd').textContent();
+  ok('연동 서랍: EUR 펀드는 수수료·약정을 EUR 로도(USD 환산 함께)', eurT.includes('수수료 합계(EUR, 2022~)') && eurT.includes('EUR 10,000.00') && eurT.includes('EUR 10,000,000.00')
+    && eurT.includes('11,000.00') && /USD 11\.00M 환산/.test(eurT));
+  await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup-eur.png`) });
+  await page.keyboard.press('Escape');
   await page.locator('#luBody .lu-f[data-no="1"] .lu-lk').click();
   await page.locator('#luDd [data-oid]').first().waitFor({ timeout: 5000 });
   await page.locator('#luDd button[data-oid]').first().click();
