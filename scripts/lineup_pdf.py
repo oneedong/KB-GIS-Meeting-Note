@@ -77,6 +77,29 @@ NA = '<span class="na">-</span>'
 v = lambda x: E(x) if t(x) else NA
 STATUS = list(TONE)
 
+# 운용사는 짧은 이름만(사용자 요청 2026-12-14: 'full name 안 적어도 돼'). 엑셀·앱은 그대로 둔다.
+# 새 운용사가 표에 없으면 법인 꼬리(LLP·LLC·Inc.·AG·괄호 등)를 떼고 쓰니, 어색하면 여기에 더한다.
+GP_SHORT = {
+    'Neuberger Berman Group LLC': 'Neuberger Berman', 'Wellington Management Company LLP': 'Wellington',
+    'Allianz Global Investors (AllianzGI)': 'AllianzGI', 'Apax Partners LLP': 'Apax', 'Apollo Global Management, Inc.': 'Apollo',
+    'Ares Management Corporation': 'Ares', 'The Carlyle Group Inc.': 'Carlyle', 'Crescent Capital Group LP': 'Crescent',
+    'Jefferies Credit Partners, LLC': 'Jefferies', 'Oak Hill Advisors, L.P.': 'OHA', 'Pemberton Asset Management': 'Pemberton',
+    'EQT Real Estate (EQT AB)': 'EQT', 'Orion Capital Managers LLP': 'Orion', 'PCCP, LLC': 'PCCP',
+    'CVC DIF (舊 DIF Capital Partners)': 'CVC DIF', 'Energy Infrastructure Partners AG': 'EIP',
+    'Global Infrastructure Partners (BlackRock)': 'GIP', 'I Squared Capital': 'I Squared', 'InfraRed Capital Partners': 'InfraRed', 'KKR & Co. Inc.': 'KKR',
+    'TD Asset Management Inc. (TD Greystone)': 'TD Asset Management', 'Carlyle Aviation Partners (Carlyle Group)': 'Carlyle Aviation',
+}
+def gp_short(g):
+    g = t(g)
+    if not g: return g
+    if g in GP_SHORT: return GP_SHORT[g]
+    x = re.sub(r'\s*\(.*?\)', '', g).strip()
+    x = re.sub(r'^The\s+', '', x)
+    x = re.sub(r',?\s+(LLP|LLC|L\.P\.|LP|Inc\.|Corporation|Corp\.|AG|S\.A\.|Ltd\.?|Limited|plc)$', '', x).strip()
+    return x
+for f in funds: f['gp'] = gp_short(f['gp'])
+gps = len({f['gp'] for f in funds})
+
 # 1) 자산군별 현황(펀드 수·모집 상태별 수·주요 전략) — 엑셀 'By Asset Class' 와 같은 내용
 def srow(a):
     fs = [f for f in funds if f['ac'] == a]
@@ -92,7 +115,7 @@ SUMMARY = ('<table class="lst"><colgroup><col style="width:28mm"><col style="wid
            + f'<td class="mut">운용사 {gps}곳</td></tr></tfoot></table>')
 
 # 2) 펀드 목록(한눈에): No·펀드명·운용사·투자유형·모집 상태, 자산군별 묶음 줄
-LIST = ('<table class="lst"><colgroup><col style="width:9mm"><col><col style="width:58mm"><col style="width:17mm">'
+LIST = ('<table class="lst"><colgroup><col style="width:9mm"><col><col style="width:34mm"><col style="width:20mm">'
         '<col style="width:19mm"></colgroup><thead><tr><th class="c">No</th><th>펀드명</th><th>운용사</th>'
         '<th>투자유형</th><th>모집 상태</th></tr></thead><tbody>'
         + ''.join(f'<tr class="grp"><td colspan="5">{E(a)} <span>{sum(1 for f in funds if f["ac"] == a)}개 펀드</span></td></tr>'
