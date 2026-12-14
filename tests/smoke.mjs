@@ -501,6 +501,29 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('라인업: 자산군 고르기', (await page.locator('#luBody .lu-f').count()) === 1);
   await page.locator('.lu-seg button[data-ac=""]').click();
   ok('라인업 가로 넘침 없음', await noX());
+  // 펀드 연동 정보(가상: Sample Fund I ↔ 가상 기관별 약정 2건·수수료, 운용사 미팅). 번호가 다른 Test Fund III 는 붙지 않아야
+  const lk1 = page.locator('#luBody .lu-f[data-no="1"] .lu-lk');
+  await page.waitForFunction(() => /약정/.test((document.querySelector('#luBody .lu-f[data-no="1"] .lu-lk') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  const lkT = await lk1.textContent();
+  ok('라인업 연동 요약(약정 2곳·미팅)', /약정\s*2\s*곳/.test(lkT) && /미팅\s*\d/.test(lkT));
+  await page.locator('#luBody .lu-f[data-no="1"] .lu-overview').click();   // 카드 아무 곳이나 → 서랍
+  await page.locator('#luS-lc .blk').first().waitFor({ timeout: 5000 });
+  const ddT = await page.locator('#luDd .lu-dd').textContent();
+  ok('연동 서랍: 약정 기관(가상기관B·샘공)·기관별 수수료', ddT.includes('가상기관B') && ddT.includes('샘공') && ddT.includes('2,500.00') && ddT.includes('2,000.00'));
+  ok('연동 서랍: 번호가 다른 펀드(Test Fund III)는 빼기', !ddT.includes('Test Fund III') && !ddT.includes('3,000.00'));
+  ok('연동 서랍: 운용사 미팅 → 누르면 그 미팅', (await page.locator('#luDd [data-mid]').count()) >= 1);
+  ok('연동 서랍: 약정 기관 → 기관 상세 단추', (await page.locator('#luDd button[data-oid]').count()) >= 1);
+  ok('연동 서랍 가로 넘침 없음', await page.evaluate(() => { const a = document.querySelector('#luDd .lu-dd'); return a.scrollWidth <= a.clientWidth + 1; }) && await noX());
+  await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup-link.png`) });
+  await page.keyboard.press('Escape');
+  ok('연동 서랍: Esc 로 닫기', await page.locator('#luDd').isHidden());
+  await page.locator('#luBody .lu-f[data-no="1"] .lu-lk').click();
+  await page.locator('#luDd [data-oid]').first().waitFor({ timeout: 5000 });
+  await page.locator('#luDd button[data-oid]').first().click();
+  ok('연동 서랍 → 기관 상세(서랍 닫힘)', await page.locator('#p-orgs').waitFor({ timeout: 3000 }).then(() => true, () => false) && await page.locator('#luDd').isHidden()
+    && (await page.locator('#oMain h2').textContent().catch(() => '')).includes('샘플공제회'));
+  await page.locator(`${tabSel}[data-tab="lineup"]`).click();
+  await page.locator('#luBody .lu-f').first().waitFor();
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup.png`), fullPage: vp.width < 760 });
   if (vp.width >= 1000) {   // 넓은 PC: 엑셀처럼 한 줄 = 펀드 하나(머리줄 + 모든 열)
     await page.setViewportSize({ width: 1920, height: 1000 });
