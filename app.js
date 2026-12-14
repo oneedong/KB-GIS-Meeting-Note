@@ -206,7 +206,7 @@ function renderMMain(){const W=$("#mMain");if(mMode!=="view")return renderMForm(
     ${r.nextAction?`<div class="next"><span>다음 액션</span>${hl(esc(r.nextAction),q)}</div>`:""}
     ${att.length?`<div class="attendees"><span class="lab">참석자</span>${att.map(a=>`<div class="att"><b>${hl(esc(a.who),q)}</b><div>${a.note?hl(esc(a.note),q):"<span class='ro'>소개 없음</span>"}</div></div>`).join("")}</div>`:""}
     ${checks.length?`<div class="warnbox">${checks.map(esc).join(" · ")}</div>`:""}
-    <div class="meta"><div><span>작성·당사 참석</span>${esc(r.kbAttendees)||"—"}</div><div><span>출처</span>${esc(r.source)||"직접 입력"}</div><div><span>최종 수정</span>${r.updatedAt?esc(r.updatedAt.slice(0,10)):"—"}</div>
+    <div class="meta"><div><span>작성·당사 참석</span>${esc(r.kbAttendees)||"—"}</div><div><span>최종 수정</span>${r.updatedAt?esc(r.updatedAt.slice(0,10)):"—"}</div>
       ${(r.tags||[]).length?`<div class="tags"><span>태그</span>${(r.tags||[]).map(t=>`<button type="button" class="chip tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}</div>`:""}</div>
   </aside>
     ${newer||older?`<div class="pn">${nav(newer,"newer")}${nav(older,"older")}</div>`:""}
@@ -388,7 +388,7 @@ function renderPMain(){const W=$("#pMain");if(pMode!=="view")return renderPForm(
   if(p){const o=orgOf(p.org),ms=M.filter(m=>(m.attendees||"").includes(p.name)&&(m.org===p.org||(o&&meetingsOf(o).includes(m)))).sort((a,b)=>b.date.localeCompare(a.date));
     h+=BACK+`<div class="head"><div class="t"><div class="eyebrow">${esc(p.org)}${p.dept?" · "+esc(p.dept):""}${p.team?" · "+esc(p.team):""}</div><h2>${esc(p.name)} ${esc(p.title||"")}</h2></div>
       <div class="actions">${canWrite?`<button class="btn" id="pEdit" type="button">수정</button>`:""}</div></div>
-      <div class="body"><div class="kv">${[["전화",p.phone||p.ext,p.phone?"tel:":""],["휴대폰",p.mobile,"tel:"],["이메일",p.email,"mailto:"],["최근 언급",p.lastSeen],["출처",p.source]].filter(x=>x[1]).map(([k,v,ln])=>`<div><span>${k}</span>${ln?`<a class="contact" href="${ln}${esc(ln==="tel:"?v.replace(/[^\d+]/g,""):v.trim())}">${esc(v)}</a>`:esc(v)}</div>`).join("")}</div>
+      <div class="body"><div class="kv">${[["전화",p.phone||p.ext,p.phone?"tel:":""],["휴대폰",p.mobile,"tel:"],["이메일",p.email,"mailto:"],["최근 언급",p.lastSeen]].filter(x=>x[1]).map(([k,v,ln])=>`<div><span>${k}</span>${ln?`<a class="contact" href="${ln}${esc(ln==="tel:"?v.replace(/[^\d+]/g,""):v.trim())}">${esc(v)}</a>`:esc(v)}</div>`).join("")}</div>
       ${p.note?`<div class="sec"><h3>메모</h3><p>${esc(p.note)}</p></div>`:""}
       ${ms.length?`<div class="sec"><h3>참석한 미팅</h3><div class="timeline">${ms.map(m=>`<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span>${esc(m.org)} ${esc(m.dept||"")}</span></button>`).join("")}</div></div>`:""}</div>`}
   const chartOrg=org||(p&&p.org);
