@@ -5,7 +5,7 @@
 
 - 내용은 엑셀 'A4 인쇄' 시트와 같은 칸만: 전략·투자대상·지역·구조·목표규모·목표수익률·개요·실적 + 모집 상태·일정
   (비고·최종 수정일 같은 내부용 칸은 넣지 않는다). 셀 글자는 그대로, 빈 칸('-')은 줄째 뺀다.
-- A4 세로(사용자 요청 2026-12-14). ① 제목·기준일 + 자산군별 현황 표 ② 펀드 목록 표(No·펀드명·운용사·투자유형·모집 상태)
+- A4 세로(사용자 요청 2026-12-14). ① 제목 + 자산군별 현황 표(제목 오른쪽 기준일·펀드 수 줄은 뺌 — 사용자 요청 2026-12-16, 기준일은 매 쪽 머리에) ② 펀드 목록 표(No·펀드명·운용사·투자유형·모집 상태)
   ③ 펀드별 상세 = 항목/내용 4열 표(번호·펀드명 | 모집 상태 → 운용사·투자유형 / 전략·투자대상 / 지역·구조 / 목표규모·목표수익률 → 모집 일정·개요·주요 실적).
   머리·꼬리(기준일·쪽 번호)는 매 쪽.
 - 디자인(사용자 요청 2026-12-14: 'AI 티 안 나게', '색 표시 없애고 표로 가독성 좋게'): 표지·타일·알약·색 네모 없음, 머리 아래 노랑 줄 하나,
@@ -149,9 +149,6 @@ body {{ margin:0; font-family:Pretendard,'Noto Sans CJK KR',sans-serif; color:va
 .top {{ display:flex; justify-content:space-between; align-items:flex-end; padding-bottom:2.6mm; border-bottom:2px solid var(--y); }}
 h1 {{ margin:0; font-size:15pt; font-weight:800; letter-spacing:-.01em; line-height:1.2; }}
 .top .en {{ margin-top:.8mm; font-size:7.8pt; color:var(--muted); }}
-.top .r {{ text-align:right; }}
-.top .r b {{ display:block; font-size:9.5pt; font-weight:700; }}
-.top .r span {{ font-size:7.4pt; color:var(--muted); }}
 h2 {{ break-after:avoid; page-break-after:avoid; margin:6mm 0 2mm; font-size:10.5pt; font-weight:800; }}
 h2 small {{ margin-left:2mm; font-size:7.6pt; font-weight:500; color:var(--muted); }}
 h2.page {{ break-before:page; page-break-before:always; margin-top:0; }}
@@ -186,7 +183,6 @@ tr {{ break-inside:avoid; page-break-inside:avoid; }}
 </style></head><body>
 <div class="top">
   <div><h1>해외대체 펀드 라인업</h1><div class="en">KB Securities Offshore Alternative Fund Line-up · 글로벌상품영업부</div></div>
-  <div class="r"><b>기준일 {ASOF}</b><span>{len(funds)}개 펀드 · {len(acs)}개 자산군 · 운용사 {gps}곳</span></div>
 </div>
 <h2>자산군별 현황</h2>
 {SUMMARY}
