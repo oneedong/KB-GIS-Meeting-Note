@@ -620,7 +620,9 @@ const Dash = (() => {
       const tsum = b.rank && items.length > 2 && (MONEYF.test(b.f || "") || /^n[0-2]$/.test(b.f || "")) && !TNOSUM.test(`${b.title || ""} ${b.sub || ""}`)
         ? items.reduce((a, x) => a + (typeof x.v === "number" ? x.v : 0), 0) : null;
       const tl = /top\s*\d/i.test(b.title || "") ? `Top ${items.length} 합계` : /상위/.test(`${b.title || ""} ${b.sub || ""}`) ? `상위 ${items.length} 합계` : "합계";
-      el.innerHTML = `${head(b, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${i + 1}</span>` : ""}<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span><span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span></div>`).join("")
+      // 동점은 같은 순위(1·2·3·3·5 — 사용자 요청 2026-12-16)
+      const rk = items.map((x) => 1 + items.filter((y) => Math.round((y.v || 0) * 100) > Math.round((x.v || 0) * 100)).length);
+      el.innerHTML = `${head(b, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${rk[i]}</span>` : ""}<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span><span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span></div>`).join("")
         + (tsum != null ? `<div class="hb-r hb-f"><span class="hb-n"></span><span class="hb-y">${tl}</span><span class="hb-v">${fmt(tsum, b.f)}${b.cu ? `<small class="krw">${krw(tsum, b.cu)}</small>` : ""}</span></div>` : "") : `<div class="empty">값 없음</div>`}</div>`;
       $$("[data-p]", el).forEach((x) => x.onclick = () => { st.pick = x.dataset.p; draw(); const r = el.closest(".prow"); if (r) requestAnimationFrame(() => fillRow(r)); });
     };
