@@ -75,6 +75,82 @@ acs = [a for a in ACS if any(f['ac'] == a for f in funds)]
 gps = len({f['gp'] for f in funds})
 NA = '<span class="na">-</span>'
 v = lambda x: E(x) if t(x) else NA
+
+# 상세 표 칸 읽기 좋게(사용자 요청 2026-12-16: 지역·구조·개요·주요 실적 등 줄 띄움). 글자는 그대로, 나누기만 한다.
+#  - 괄호 밖의 ' / '·줄바꿈 → 한 줄씩(2줄 이상이면 앞에 '–'). 'Gross IRR 22.4% / Net IRR 14.0%'·'20.8% / 1.1x' 처럼
+#    뒤 조각이 지표(Net·Gross·Levered·TVPI…·'8.4%'·'1.1x'·'5년 …')로 시작하면 앞 줄에 붙여 둔다(한 쌍).
+#    전략·투자대상·투자유형은 짧은 이름이라 나누지 않는다.
+#  - 지역·규모·수익률·실적 끝의 근거 괄호('(… 기준)'·'('26.09말, … 공시)'·'(목표 배분)') → 아래 흐린 작은 줄(_BASIS).
+#    괄호에 수치(%·x·금액)·':' 가 있거나 내용('(미국·캐나다)'·'('17 마감)')이면 그대로 둔다.
+#  - 개요 '[펀드] …' / '[투자 포인트] ① … ② …' → 굵은 항목 이름 + ①②③ 한 줄씩(내어쓰기)
+def _split_top(s, sep=' / '):
+    out, buf, d, i = [], '', 0, 0
+    while i < len(s):
+        ch = s[i]
+        if ch in '(（[': d += 1
+        elif ch in ')）]': d = max(0, d - 1)
+        if d == 0 and (s.startswith(sep, i) or ch == '\n'):
+            out.append(buf.strip()); buf = ''; i += (len(sep) if ch != '\n' else 1); continue
+        buf += ch; i += 1
+    out.append(buf.strip())
+    segs = []
+    for x in (x for x in out if x):
+        if segs and _CONT.match(x): segs[-1] += sep + x
+        else: segs.append(x)
+    return segs
+_CONT = re.compile(r'^(?:(?:Net|Gross|Unlevered|Levered|TVPI|DPI|MOIC|Multiple)\b|\d+(?:\.\d+)?(?:%|x\b)|\d+년\s)')
+_BASIS = re.compile(r"'\d\d(?:\.\d\d|\.Q\d|\.\dQ|\.H\d)?말|기준|공시|자료|가이던스|응답|K-BIZ|경력|목표 배분|목표 범위|Time-weighted")   # 근거 표기로 볼 괄호
+_NUM = re.compile(r'%|\d(?:\.\d+)?x\b|[$€£]\s?\d')
+def _tail_paren(s):
+    """끝의 괄호 묶음(근거 표기)을 떼어 낸다: '북미 60% · 유럽 40% (목표 배분)' → ('북미 60% · 유럽 40%', '목표 배분')"""
+    s = s.rstrip()
+    if not s.endswith(')') or len(s) < 4: return s, ''
+    d = 0
+    for i in range(len(s) - 1, -1, -1):
+        if s[i] == ')': d += 1
+        elif s[i] == '(':
+            d -= 1
+            if d == 0:
+                head, tail = s[:i].rstrip(), s[i + 1:-1]
+                ok = head and _BASIS.search(tail) and not _NUM.search(tail) and ':' not in tail
+                return (head, tail) if ok else (s, '')
+    return s, ''
+def _lines(segs, basis=False):
+    parts = []
+    for x in segs:
+        h, b = _tail_paren(x) if basis else (x, '')
+        parts.append(E(h) + (f'<span class="bs">({E(b)})</span>' if b else ''))
+    if len(parts) == 1: return parts[0]
+    return ''.join(f'<div class="ln">{x}</div>' for x in parts)
+def _circled(s):
+    """괄호 밖의 ①②③ 앞에서만 나눈다 — '(①② KKR 판단)' 같은 근거 괄호 속 번호는 그대로."""
+    out, buf, d = [], '', 0
+    for ch in s:
+        if ch in '(（[': d += 1
+        elif ch in ')）]': d = max(0, d - 1)
+        if d == 0 and ch in '①②③④⑤⑥⑦⑧⑨' and buf.strip(): out.append(buf.strip()); buf = ''
+        buf += ch
+    out.append(buf.strip())
+    return [x for x in out if x]
+def _overview(s):
+    out = []
+    for ln in [x.strip() for x in str(s).split('\n') if x.strip()]:
+        m = re.match(r'^\[(펀드|투자 포인트)\]\s*(.*)$', ln)
+        if not m: out.append(f'<div class="ovp">{E(ln)}</div>'); continue
+        lab, body = m.groups()
+        if lab == '펀드':
+            out.append(f'<div class="ovp"><b class="lb">펀드</b>{E(body)}</div>')
+        else:
+            items = _circled(body)
+            out.append('<div class="ovp ovk"><b class="lb">투자 포인트</b></div>'
+                       + ''.join(f'<div class="it">{E(x)}</div>' for x in items))
+    return ''.join(out)
+def R(k, x):
+    if not t(x): return NA
+    s = str(x)
+    if k == 'overview' and ('[펀드]' in s or '[투자 포인트]' in s): return _overview(s)
+    if k in ('strategy', 'target', 'type', 'gp'): return E(s)
+    return _lines(_split_top(s), basis=k in ('geo', 'size', 'ret', 'track'))
 STATUS = list(TONE)
 
 # 운용사는 짧은 이름만(사용자 요청 2026-12-14: 'full name 안 적어도 돼'). 엑셀·앱은 그대로 둔다.
@@ -126,8 +202,8 @@ LIST = ('<table class="lst"><colgroup><col style="width:9mm"><col><col style="wi
 # 3) 펀드별 상세 = 항목/내용 4열 표(쪽을 넘기지 않음). 맨 윗줄 = 번호·펀드명 | 모집 상태
 def fund(f):
     note = f'<div class="fnote">{E(f["note"])}</div>' if f['note'] else ''
-    pair = lambda l1, k1, l2, k2: f'<tr><th>{l1}</th><td>{v(f[k1])}</td><th>{l2}</th><td>{v(f[k2])}</td></tr>'
-    wide = lambda l, k: f'<tr><th>{l}</th><td colspan="3">{v(f[k])}</td></tr>'
+    pair = lambda l1, k1, l2, k2: f'<tr><th>{l1}</th><td>{R(k1, f[k1])}</td><th>{l2}</th><td>{R(k2, f[k2])}</td></tr>'
+    wide = lambda l, k: f'<tr><th>{l}</th><td colspan="3">{R(k, f[k])}</td></tr>'
     return (f'<table class="spec"><colgroup><col style="width:19mm"><col><col style="width:19mm"><col></colgroup>'
             f'<tr class="nm"><td colspan="3"><span class="no">{f["no"]}</span><span class="fn">{E(f["fund"])}</span>{note}</td>'
             f'<td class="sv">{v(f["status"])}</td></tr>'
@@ -179,6 +255,15 @@ tr {{ break-inside:avoid; page-break-inside:avoid; }}
 .spec .fn {{ font-weight:800; font-size:9pt; }}
 .spec .fnote {{ margin:.5mm 0 0 6mm; font-size:6.8pt; color:var(--muted); }}
 .spec td.sv {{ text-align:right; font-weight:700; white-space:nowrap; }}
+.spec .ln {{ position:relative; padding-left:2.6mm; }}
+.spec .ln::before {{ content:'–'; position:absolute; left:0; color:var(--muted); }}
+.spec .ln + .ln {{ margin-top:.45mm; }}
+.spec .bs {{ display:block; color:var(--muted); font-size:6.7pt; line-height:1.35; margin-top:.2mm; }}
+.spec .ovp + .ovp {{ margin-top:.9mm; }}
+.spec .lb {{ display:inline-block; margin-right:1.6mm; font-weight:700; color:#4E473E; }}
+.spec .ovk .lb {{ margin-bottom:.2mm; }}
+.spec .it {{ padding-left:3.3mm; text-indent:-3.3mm; }}
+.spec .it + .it {{ margin-top:.45mm; }}
 .notes {{ margin-top:4mm; color:var(--muted); font-size:6.8pt; break-inside:avoid; }}
 </style></head><body>
 <div class="top">
