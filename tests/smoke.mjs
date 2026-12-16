@@ -124,7 +124,7 @@ ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT
   execFileSync('python3', [join(ROOT, 'scripts/dash_curate.py'), f], { stdio: 'pipe' });
   execFileSync('python3', [join(ROOT, 'scripts/dash_curate.py'), f], { stdio: 'pipe' });   // 두 번 돌려도 같아야 한다
   const c = JSON.parse(readFileSync(f, 'utf8')), st = c.sheets.find((x) => x.name === '약정 통계');
-  ok('대시보드 다듬기: 시트 순서·검증 숨김', c.sheets.map((x) => x.short).join(',') === 'KPI 실적 요약,RFP·RFI,약정 현황 (2010~),시딩 관리판');
+  ok('대시보드 다듬기: 시트 순서·검증 숨김', c.sheets.map((x) => x.short).join(',') === '약정 현황 (2010~),KPI 실적 요약,RFP·RFI,시딩 관리판');   // 흐름 순서(① 계약 → ② 약정 → ③ 청구 → ④ 입금) 뒤에 실적·영업·시딩
   {
     const sd = c.sheets.find((x) => x.short === '시딩 관리판').view, fund = sd[1].rows.map((r) => r.c);
     ok('시딩 약정 = 심사 승인금액(원화 그대로·외화는 기준일 환율)', fund[0].ck === 300000000 && !fund[0].cfx && fund[1].ck === 100000000 && fund[1].cfx === 'USD 100,000.00'
@@ -146,7 +146,7 @@ ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT
   execFileSync('python3', [join(ROOT, 'scripts/dash_curate.py'), f], { stdio: 'pipe' });
   const v = JSON.parse(readFileSync(f, 'utf8')).sheets[0].view, fs = Object.fromEntries(v[2].cols.map((x) => [x.l, x.f]));
   ok('금액은 소수점 둘째 자리(금액 칸·카드·막대 → 2자리, 건수·원 단위는 그대로)', v[0].items[0].f === 'm2' && v[0].items[1].f === 'n0' && v[1].f === 'eok'
-    && fs['수수료(USD)'] === 'usd2' && fs['총약정금액'] === 'amt2' && fs['Fee(bp)'] === 'm2' && fs['약정 건수'] === 'n0' && fs['수익(원)'] === 'won' && fs['KRW 기준'] === 'n0');
+    && fs['수수료(USD)'] === 'usd2' && fs['총약정금액'] === 'amt' && fs['Fee(bp)'] === 'm2' && fs['약정 건수'] === 'n0' && fs['수익(원)'] === 'won' && fs['KRW 기준'] === 'n0');
 }
 
 // 기관별 약정금액·수수료는 항상 보이게(가상 데이터): 약정내역(2022~) '전체'에 총약정금액·수수료 합계, 기관별 약정 행·묶음 머리·약정 현황 기관별 표에 수수료
@@ -274,7 +274,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   // 시트 고르기: PC·태블릿은 왼쪽 목록, 휴대폰은 묶음별 선택 상자
   const pickSheet = (name) => vp.width < 760 ? page.selectOption('#dzNav .dz-pick select', name) : page.locator(`.dz-item[data-s="${name}"]`).click();
   if (vp.width < 760) ok('휴대폰 시트 선택 상자(묶음별)', (await page.locator('#dzNav .dz-pick optgroup').count()) >= 1 && !(await page.locator('.dz-item').first().isVisible()));
-  ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 3);
+  ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 4);   // 앱에서 만든 쪽(계약 → 입금 흐름)은 빼고 엑셀 시트만
   // 월말 대시보드: 기준 달 드롭다운('2026-09' 꼴, 맨 위 = 최신) → 노랑 줄·그 달 기준일 → 최신으로 (최신과 같은 달은 뺀다)
   const opt = page.locator('#dzAsof option'), pressed = async (i) => (await page.inputValue('#dzAsof')) === (i ? '' : '2025-12');
   ok('기준 달 드롭다운(YYYY-MM, 최신 + 지난 월말)', (await opt.count()) === 2 && (await opt.nth(0).textContent()).startsWith('2026-01 (최신') && (await opt.nth(1).textContent()) === '2025-12' && await pressed(1));
@@ -527,8 +527,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#luBody .lu-f[data-no="2"] .lu-lk').click();
   await page.locator('#luS-lc .blk').first().waitFor({ timeout: 5000 });
   const eurT = await page.locator('#luDd .lu-dd').textContent();
-  ok('연동 서랍: EUR 펀드는 수수료·약정을 EUR 로도(USD 환산 함께)', eurT.includes('수수료 합계(EUR, 2022~)') && eurT.includes('EUR 10,000.00') && eurT.includes('EUR 10,000,000.00')
-    && eurT.includes('11,000.00') && /USD 11\.00M 환산/.test(eurT));
+  ok('연동 서랍: EUR 펀드는 수수료·약정을 EUR 로도(USD 환산 함께)', eurT.includes('수수료 합계(EUR, 2022~)') && eurT.includes('EUR 10,000.00') && eurT.includes('EUR 10,000,000') && !eurT.includes('EUR 10,000,000.00')
+    && eurT.includes('11,000.00') && /USD 11M 환산/.test(eurT));   // 약정금액은 소수점 없이, 수수료는 둘째 자리
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup-eur.png`) });
   if (vp.width >= 1000) {   // 표: 통화는 따로 '통화' 열, 금액 칸은 숫자만(사용자 요청 2026-12-14)
     const cy = await page.evaluate(() => {
@@ -652,8 +652,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.evaluate(() => gotoOrg('샘플공제회'));
   await page.locator('#oDash:not([hidden])').waitFor({ timeout: 5000 });
   const od = await page.textContent('#oDash');
-  ok('기관 상세에 대시보드 약정·수수료(약칭·괄호 표기로 맞춤, 다른 기관 제외)', (await page.locator('#oDash .dzr').count()) === 3 && od.includes('2건') && od.includes('USD 31.00M')
-    && od.includes('Test Fund III') && od.includes('수수료 2025 USD 11,000.00') && !od.includes('5.00M'));
+  ok('기관 상세에 대시보드 약정·수수료(약칭·괄호 표기로 맞춤, 다른 기관 제외)', (await page.locator('#oDash .dzr').count()) === 3 && od.includes('2건') && od.includes('USD 31M')
+    && od.includes('Test Fund III') && od.includes('수수료 2025 USD 11,000.00') && !od.includes('USD 5M'));
   ok('약정 금액에 억원 함께', /≈ [\d,.]+억/.test(await page.textContent('#oDash .dzk')));
   ok('기관 상세에 조직·인사 변동(최근 것 먼저·이전 → 이후·보도 표시)', (await page.locator('#oMain .o-rg .rg-i').count()) === 2 && (await page.textContent('#oMain .o-rg .rg-i >> nth=0')).includes('가상 해외투자부')
     && (await page.locator('#oMain .o-rg .rg-i.rep').count()) === 1 && (await page.locator('#oMain .o-rg .rg-ft .ar').count()) === 1);
@@ -772,6 +772,24 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('크로스체크: 분할 일정·약정내역 대조·수익 이력 대조·인보이스 번호·메모', xc.includes('분할 일정') && xc.includes('가상 Alpha Fund I') && xc.includes('약정내역 ↔ 원장')
     && xc.includes('가상 약정 대조 메모') && xc.includes('수익 이력') && xc.includes('가상 원장에 없음')
     && xc.includes('인보이스 번호') && xc.includes('가상 연내 계획 메모') && (await page.locator('#dzBody .kc').count()) === 4);
+  // 계약 → 약정 → 청구 → 입금 흐름(사용자 요청 2026-12-16): ① 묶음 맨 앞 '계약 → 입금 흐름' 쪽 + 계약 표 행을 누르면 서랍(계약 조건·LP 약정·청구·입금)
+  ok(`흐름 쪽이 ① 묶음 맨 앞(${vp.name})`, await page.evaluate(() => { const o = [...document.querySelectorAll('#dzNav [data-s], #dzNav option')].map((x) => x.dataset.s || x.value); return o.indexOf('계약 → 입금 흐름') >= 0 && o.indexOf('계약 → 입금 흐름') < o.indexOf('가상 계약서'); }));
+  await pick('계약 → 입금 흐름');
+  await page.locator('#dzMain h2', { hasText: '계약 → 입금 흐름' }).waitFor();
+  const flT = await page.textContent('#dzBody');
+  ok(`흐름 표: 단계·청구 방식(${vp.name})`, flT.includes('Test Fund III') && flT.includes('③ 청구 대기') && flT.includes('One-time') && flT.includes('협의중'));
+  await pick('가상 계약서');
+  await page.locator('#dzBody [data-fl]').first().waitFor();
+  const ctT = await page.textContent('#dzBody');
+  ok(`계약 표에 청구 방식·시작·기한·흐름 단계(${vp.name})`, ctT.includes('청구 방식') && ctT.includes('가상 첫 콜 후 30일 내') && ctT.includes('③ 청구 대기'));
+  await page.locator('#dzBody [data-fl]', { hasText: 'Sample Capital' }).first().click();
+  await page.locator('#flDd .fl-steps').waitFor({ timeout: 5000 });
+  const dd = await page.textContent('#flDd');
+  ok(`계약 서랍: ① 조건 → ② 약정 → ③ 청구 → ④ 입금(${vp.name})`, (await page.locator('#flDd .fl-steps li').count()) === 4 && dd.includes('가상 청구 시작 조건') && dd.includes('USD 3,000')
+    && dd.includes('가상 유의 사항') && dd.includes('LP 약정') && dd.includes('샘공') && dd.includes('인보이스 청구') && dd.includes('Cash 입금'));
+  ok(`계약 서랍 가로 넘침 없음(${vp.name})`, await page.evaluate(() => { const a = document.querySelector('#flDd .dd'); return a.scrollWidth <= a.clientWidth + 1; }));
+  await page.keyboard.press('Escape');
+  ok(`계약 서랍: Esc 로 닫힘(${vp.name})`, await page.locator('#flDd').isHidden());
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-fees.png`), fullPage: vp.width < 760 });
   if (vp.width >= 760) {   // 통합 검색이 원장 표도 찾는다
     await page.click('#gsq'); await page.fill('#gsq', 'Epsilon');

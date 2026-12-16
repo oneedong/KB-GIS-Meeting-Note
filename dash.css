@@ -627,3 +627,43 @@ body.dd-on-body{overflow:hidden}
 @media (prefers-reduced-motion: reduce){.a3 .a3c.chg{animation:none}}
 /* 휴대폰: 환율 줄은 한 줄 전체·오른쪽 끝(줄바꿈 때 앞에 구분선이 남지 않게 좁힘) */
 @media (max-width:560px){.dz-top .dz-meta{flex-basis:100%;justify-content:flex-end;font-size:11.5px;letter-spacing:-.01em}.dz-meta>span+span::before{margin:0 6px}}
+
+/* ── 계약 → 약정 → 청구 → 입금 흐름(flow.js, 사용자 요청 2026-12-16) ─────────────────────
+   계약 표·흐름 표 행을 누르면 서랍: 위 4단계 띠(지나온 단계 = 노랑 숫자) → ① 계약 조건 → ② LP 약정 → ③ 청구 일정 → ④ 입금. */
+.dt tr.r.fl{cursor:pointer}
+.dt tr.r.fl:hover td{background:var(--hover)}
+.dt tr.r.fl td:first-child{box-shadow:inset 3px 0 0 transparent}
+.dt tr.r.fl:hover td:first-child,.dt tr.r.fl:focus-visible td:first-child{box-shadow:inset 3px 0 0 var(--kb-yellow)}
+.dt tr.r.fl:focus-visible{outline:none}
+.cards .cd.fl{cursor:pointer}
+.cards .cd.fl:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:-2px}
+.fl-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--rule);border-bottom:1px solid var(--line)}
+.fl-steps li{position:relative;display:flex;flex-direction:column;gap:1px;padding:8px 10px 9px 30px;min-width:0}
+.fl-steps li+li{box-shadow:inset 1px 0 0 var(--line)}
+.fl-steps b{position:absolute;left:8px;top:8px;width:17px;height:17px;display:grid;place-items:center;border-radius:2px;font:700 11.5px/1 var(--f-body);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.fl-steps li.on b{background:var(--kb-yellow);color:#2E2B26;box-shadow:none}
+.fl-steps span{font:700 13px/1.4 var(--f-body);color:var(--muted)}
+.fl-steps li.on span{color:var(--fg)}
+.fl-steps small{font-size:11.5px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+#flDdB{display:flex;flex-direction:column;gap:16px;min-width:0}
+.fl-sec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fl-db{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fl-step{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding-bottom:5px;border-bottom:1.5px solid var(--kb-gray,#60584C)}
+.fl-step b{font:700 15px/1.3 var(--f-display);color:var(--fg)}
+.fl-step span{font:700 15px/1.3 var(--f-display)}
+.fl-step small{font-size:12px;color:var(--muted)}
+.fl-terms{gap:8px}
+.fl-terms .bh h3{font-size:14px}
+.fl-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));margin:0;border-top:1px solid var(--line)}
+.fl-kv>div{padding:6px 10px 7px 0;border-bottom:1px solid var(--line);min-width:0}
+.fl-kv>div.w{grid-column:1/-1}
+.fl-kv>div.k dd{font-weight:700}
+.fl-kv dt{font-size:11.5px;color:var(--muted)}
+.fl-kv dd{margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.fl-t{width:100%}
+.fl-t td.tx{white-space:normal}
+.fl-h4{margin:4px 0 0;font:700 13px/1.4 var(--f-body)}
+.fl-warn{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
+.fl-warn li{position:relative;padding-left:14px;font-size:12.5px;line-height:1.5;color:var(--fg)}
+.fl-warn li::before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:1px;background:var(--s-watch,#C77700)}
+@media (max-width:760px){.fl-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.fl-steps li:nth-child(3){box-shadow:inset 0 1px 0 var(--line)}.fl-steps li:nth-child(4){box-shadow:inset 1px 0 0 var(--line),inset 0 1px 0 var(--line)}}

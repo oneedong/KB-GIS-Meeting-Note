@@ -31,7 +31,9 @@ const Dash = (() => {
     const hx = fetch("dash-hist/index.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     loadP = Promise.all([Vault.openExtra("dash.enc.json"), Vault.openExtra("fees.enc.json").catch(() => ({})), hx]).then(([r, f, hi]) => {
       if (r.data) {
-        D = LIVE = r.data; addExtra(f && f.data); state = "ready"; buildStyles(); index(D);
+        D = LIVE = r.data; addExtra(f && f.data);
+        if (typeof Flow !== "undefined") { try { Flow.attach(D); } catch (e) { console.error(e); } }   // 계약 → 약정 → 청구 → 입금 흐름 쪽(flow.js)
+        state = "ready"; buildStyles(); index(D);
         const lm = String(D.asof || "").slice(0, 7);
         HIST = (hi && Array.isArray(hi.months) ? hi.months : []).filter((x) => /^\d{4}-\d{2}$/.test(x.m) && /^\d{4}-\d{2}-\d{2}$/.test(x.asof) && x.m < lm)
           .sort((a, b) => (a.m < b.m ? 1 : -1));
@@ -46,8 +48,12 @@ const Dash = (() => {
     if (!x || !Array.isArray(x.sheets) || !x.sheets.length) return;
     const names = new Set(x.sheets.map((s) => s.name));
     const base = D.sheets.filter((s) => !names.has(s.name));
-    let at = -1; base.forEach((s, i) => { if (s.group === "실적·KPI") at = i; });
+    // 흐름 순서(사용자 요청 2026-12-16: 계약 → 약정 → 청구 → 입금): 수수료 원장은 '④ Cash 입금' 바로 뒤(예전 보관본은 '실적·KPI' 뒤)
+    let at = -1; base.forEach((s, i) => { if (/^④/.test(s.group || "")) at = i; });
+    if (at < 0) base.forEach((s, i) => { if (s.group === "실적·KPI") at = i; });
     if (at < 0) at = base.length - 1;
+    D.terms = (x.src && x.src.notes && Array.isArray(x.src.notes.terms)) ? x.src.notes.terms : [];
+    D.feesSrc = x.src || null;   // 원장 원본 행('약정 연결' 키) — flow.js 가 약정 → 입금을 잇는 데 쓴다
     D.sheets = base.slice(0, at + 1).concat(x.sheets, base.slice(at + 1));
     linkLedger(x);
   }
@@ -569,7 +575,7 @@ const Dash = (() => {
   const kro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => kfitOne(e.target))) : null;   // 숨은 탭에서 그린 뒤 보일 때·폭이 바뀔 때도
   function kfit(root) { $$(".kcards", root).forEach((el) => { kfitOne(el); if (kro && !el._ro) { el._ro = 1; kro.observe(el); } }); }
   function linksHtml() {
-    const items = D.sheets.filter((s) => !(s.name === DEMO && hasView(s))).map((s) => {
+    const items = D.sheets.filter((s) => !(s.name === DEMO && hasView(s)) && !s.app).map((s) => {   // 앱에서 만든 쪽(flow.js)은 엑셀 시트가 아님
       const k = (s.view || []).find((b) => b.t === "kpis"), yr = String(D.asof || "").slice(0, 4);
       const it = k && (k.items.find((x) => yr && String(x.l).includes(yr)) || k.items[0]);
       const line = it ? `${it.l} ${typeof it.v === "number" ? fmt(it.v, it.f || "n0") : ""}${it.u || ""}` : `${s.group}`;
@@ -860,6 +866,8 @@ const Dash = (() => {
       if (cnt.size < 2 && !st.f[k]) return "";
       const vals = [...cnt.entries()].sort((a, b2) => b2[1] - a[1] || a[0].localeCompare(b2[0], "ko"));
       if (vals.every(([v]) => /^20\d\d$/.test(v))) vals.sort((a, b2) => b2[0].localeCompare(a[0]));   // 연도는 최근 연도부터
+      else if (vals.every(([v]) => /^20\d\d \dQ$/.test(v))) vals.sort((a, b2) => b2[0].localeCompare(a[0]));   // '2026 4Q' — 최근 분기부터
+      else if (vals.every(([v]) => /^\dQ/.test(v))) vals.sort((a, b2) => a[0].localeCompare(b2[0]));   // '1Q (1~3월)' — 1분기부터
       if (vals.length > 9) return `<label class="tb-sel"><span>${h(c.l)}</span><select data-f="${h(k)}"><option value="">전체</option>${vals.map(([v, n]) => `<option value="${h(v)}"${st.f[k] === v ? " selected" : ""}>${h(v)} (${n})</option>`).join("")}</select></label>`;
       return `<div class="tb-chips" role="group" aria-label="${h(c.l)}"><span class="tb-l">${h(c.l)}</span><button type="button" class="fchip" data-f="${h(k)}" data-v="" aria-pressed="${!st.f[k]}">전체</button>${vals.map(([v, n]) => `<button type="button" class="fchip" data-f="${h(k)}" data-v="${h(v)}" aria-pressed="${st.f[k] === v}">${h(v)} <small>${n}</small></button>`).join("")}</div>`;
     }).join("");
@@ -926,7 +934,8 @@ const Dash = (() => {
   }
   const fcell = (c, f, unit) => f.txt && f.txt[c.k] ? h(f.txt[c.k]) : cell(c, f.c, unit);   // 합계 줄 칸(여러 통화 글자 포함)
   const filtered = (st) => !!(st.q || Object.values(st.f || {}).some((v) => v));
-  const expandable = (b, st, r) => (r.x && r.x.length) || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== "");
+  const expandable = (b, st, r) => !r.c._fl && ((r.x && r.x.length) || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== ""));
+  const flAttr = (r) => (r.c._fl ? ` data-fl="${h(r.c._fl)}" tabindex="0" role="button" title="계약 → 약정 → 청구 → 입금 보기"` : "");
 
   // 연도 열이 둘 이상인 표: 기준일 연도 열을 노랑으로(A3 '2026' 열)
   const YCOL = /^(20\d\d)\s*년?(\s*\(.*\))?$/;
@@ -943,7 +952,7 @@ const Dash = (() => {
     const row = (r) => {
       const ex = expandable(b, st, r), open = st.open.has(r._i);
       const tds = cols.map((c, i) => `<td class="${ccls(c)}${c.f === "long" ? " lg" : c.f === "text" && !c.nw ? " tx" : ""}${c.nw ? " nw" : ""}">${i === 0 && ex ? `<span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>` : ""}${cell(c, r.c)}</td>`).join("");
-      let out = `<tr class="r${ex ? " ex" : ""}${r.st ? " st-" + r.st : ""}${open ? " open" : ""}" data-i="${r._i}"${ex ? ` tabindex="0" aria-expanded="${open}"` : ""}>${tds}</tr>`;
+      let out = `<tr class="r${ex ? " ex" : ""}${r.c._fl ? " fl" : ""}${r.st ? " st-" + r.st : ""}${open ? " open" : ""}" data-i="${r._i}"${ex ? ` tabindex="0" aria-expanded="${open}"` : ""}${flAttr(r)}>${tds}</tr>`;
       if (ex && open) out += `<tr class="xrow"><td colspan="${nc}"><div class="xin">${detailHtml(b, st, r, dc)}</div></td></tr>`;   // .xin = 표 틀의 보이는 폭(--xw)에 맞춰 옆으로 넘겨도 제자리
       return out;
     };
@@ -1005,7 +1014,7 @@ const Dash = (() => {
     const fv = (k, r, unit = true) => byK[k] ? cell(byK[k], r.c, unit) : h(r.c[k]);
     const card = (r) => {
       const leftover = cols.filter((c) => !skip.has(c.k) && !c.d && r.c[c.k] != null && r.c[c.k] !== "");
-      const ex = (r.x && r.x.length) || leftover.length || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== "");
+      const ex = !r.c._fl && ((r.x && r.x.length) || leftover.length || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== ""));
       const open = st.open.has(r._i);
       const sub = subs.map((k) => r.c[k]).filter((v) => v != null && v !== "").map((v, i) => byK[subs[i]] && byK[subs[i]].f !== "text" && byK[subs[i]].f !== "tag" ? fv(subs[i], r) : h(v)).join(" · ");
       const amt = ak && r.c[ak] != null ? fv(ak, r) : "";
@@ -1014,7 +1023,7 @@ const Dash = (() => {
       const bar = bk && typeof r.c[bk] === "number" ? `<div class="cd-bar"><span class="pbar"><i style="width:${Math.max(0, Math.min(100, r.c[bk] * 100)).toFixed(1)}%"></i></span><span>${h(byK[bk].l)} ${fmt(r.c[bk], "pct")}</span></div>` : "";
       const sg = stats.length ? `<dl class="cd-st">${stats.filter((k) => r.c[k] != null).map((k) => `<div><dt>${h(byK[k].l.replace(/\((억원|원|USD)\)/, "").trim())}</dt><dd>${fv(k, r)}</dd></div>`).join("")}</dl>` : "";
       const wide = wk && r.c[wk] ? `<div class="cd-w">${cell(byK[wk], r.c)}</div>` : "";
-      return `<article class="cd${ex ? " ex" : ""}${open ? " open" : ""}${r.st ? " st-" + r.st : ""}" data-i="${r._i}"${ex ? ` tabindex="0" role="button" aria-expanded="${open}"` : ""}>
+      return `<article class="cd${ex ? " ex" : ""}${r.c._fl ? " fl" : ""}${open ? " open" : ""}${r.st ? " st-" + r.st : ""}" data-i="${r._i}"${ex ? ` tabindex="0" role="button" aria-expanded="${open}"` : ""}${flAttr(r)}>
         <div class="cd-1"><b class="cd-t">${fv(tk, r, false) || "-"}</b>${amt ? `<span class="cd-a">${amt}</span>` : ""}</div>
         ${sub ? `<div class="cd-2">${sub}</div>` : ""}${ch || meta ? `<div class="cd-3">${ch}${meta ? `<span class="cd-m">${meta}</span>` : ""}</div>` : ""}${bar}${sg}${wide}
         ${ex && open ? `<div class="cd-x">${detailHtml(b, st, r, detCols(b, st), skip)}</div>` : ""}${ex ? `<span class="cd-more">${open ? "접기" : "자세히"}</span>` : ""}</article>`;
@@ -1046,6 +1055,11 @@ const Dash = (() => {
     $$("tr.r.ex, article.cd.ex", body).forEach((el) => {
       el.onclick = (e) => { if (e.target.closest("a,button,select,input")) return; toggle(el); };
       el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(el); } };
+    });
+    $$("[data-fl]", body).forEach((el) => {
+      const go = () => { if (typeof Flow !== "undefined") Flow.open(el.dataset.fl); };
+      el.onclick = (e) => { if (e.target.closest("a,button,select,input")) return; go(); };
+      el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
     });
     $$("th[data-sort]", body).forEach((th) => th.onclick = () => {
       const k = th.dataset.k, c = b.cols.find((x) => x.k === k), first = isNum(c) || c.f === "date" ? -1 : 1;

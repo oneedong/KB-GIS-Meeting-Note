@@ -460,7 +460,7 @@ function dzOf(o){if(!DZ)return null;const K=orgKeys(o),gp=o.type==="GP",mine=x=>
   const lbls={};[...com,...fee].forEach(x=>{const l=gp?x.c.gp:x.lbl;if(l)lbls[l]=(lbls[l]||0)+1});
   return {gp,rows,yr,us,n:com.length,usd:com.reduce((a,x)=>a+(+x.c.us||0),0),y0:yrs[0],y1:yrs[yrs.length-1],fees,lbls:Object.keys(lbls).sort((a,b)=>lbls[b]-lbls[a])}}
 const eok=v=>DZ&&DZ.usd&&v?`≈ ${n2(v*DZ.usd/1e8)}억`:"";
-const amtTxt=(cy,am)=>am==null||am===""?"":cy==="KRW"?`${n2(am/1e8)}억원`:`${esc(cy||"")} ${n2(am/1e6)}M`;
+const amtTxt=(cy,am)=>am==null||am===""?"":cy==="KRW"?`${n2(am/1e8)}억원`:`${esc(cy||"")} ${n2(am/1e6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")}M`;   // 약정금액은 소수점 뒤 0 빼기(사용자 요청 2026-12-16)
 // 지분·그룹 관계(사용자 요청 2026-11-23: 기관마다 최신 지분관계를 시각화) — 데이터는 암호화된 DB 의 orgs[].own
 // {kind, group, basis, regulator, holders[{n,p,note}], pending[{n,p,date,st,note,grp}], events[{d,t}], asof, src[{t,url,date}], notes}
 // 위: 주주(또는 주무부처) 카드 → 가운데: 이 기관 → 아래: 앱에 있는 같은 그룹 기관(누르면 그 기관). 인수 예정은 점선·노랑.
@@ -510,7 +510,7 @@ function fillODash(o){const el=$("#oDash");if(!el)return;
   const last=z.fees[0];
   el.innerHTML=`<h3>${z.gp?"당사 경유 약정 (이 운용사 펀드)":"약정·수수료"} <span class="h-sub">대시보드 · 기준일 ${esc(DZ.asof||"")}</span></h3>
     <div class="dzk"><div><span>누적 약정</span><b>${z.n}건</b><small>${z.y0?esc(z.y0===z.y1?z.y0:z.y0+"~"+z.y1):"—"}</small></div>
-      <div><span>약정 합계 (USD 환산)</span><b>USD ${n2(z.usd/1e6)}M</b><small>${eok(z.usd)}</small></div>
+      <div><span>약정 합계 (USD 환산)</span><b>USD ${n2(z.usd/1e6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")}M</b><small>${eok(z.usd)}</small></div>
       ${last?`<div><span>수수료 ${esc(last.y)} (발생)</span><b>USD ${n2(last.v)}</b><small>${eok(last.v)}</small></div>`:""}</div>
     ${z.fees.length>1?`<div class="dzfy"><span>연도별 수수료</span>${z.fees.map(x=>`<span class="yy"><b>${esc(x.y)}</b> USD ${n2(x.v)} <small>${eok(x.v)}</small></span>`).join("")}</div>`:""}
     <div class="dzrows">${z.rows.slice(0,SHOW).map(row).join("")}</div>

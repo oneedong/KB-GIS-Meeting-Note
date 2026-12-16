@@ -1909,6 +1909,96 @@
    ]
   },
   {
+   "name": "가상 계약서",
+   "group": "① PA 계약",
+   "short": "가상 계약 현황",
+   "view": [
+    {
+     "t": "table",
+     "id": "ct",
+     "title": "계약 목록",
+     "sub": "2건",
+     "cols": [
+      {
+       "k": "no",
+       "l": "No",
+       "f": "n0"
+      },
+      {
+       "k": "cp",
+       "l": "계약 상대방",
+       "f": "text"
+      },
+      {
+       "k": "st",
+       "l": "체결현황",
+       "f": "tag"
+      },
+      {
+       "k": "fd",
+       "l": "관련 펀드",
+       "f": "text"
+      },
+      {
+       "k": "dt",
+       "l": "계약일",
+       "f": "date"
+      },
+      {
+       "k": "ty",
+       "l": "계약 종류",
+       "f": "text"
+      },
+      {
+       "k": "fe",
+       "l": "Fee",
+       "f": "text"
+      },
+      {
+       "k": "mm",
+       "l": "메모",
+       "f": "text"
+      }
+     ],
+     "rows": [
+      {
+       "c": {
+        "no": 1,
+        "cp": "Sample Capital",
+        "st": "체결완료(KPI 관련O)",
+        "fd": "Test Fund III",
+        "dt": "2026-02-10",
+        "ty": "Placement Agent Agreement",
+        "fe": "0.10%",
+        "mm": "가상 계약 메모"
+       }
+      },
+      {
+       "c": {
+        "no": 2,
+        "cp": "가상 운용사",
+        "st": "협의중",
+        "fd": "Nothing Fund I"
+       }
+      }
+     ],
+     "card": {
+      "title": "cp",
+      "sub": [
+       "fd",
+       "ty"
+      ],
+      "meta": [
+       "dt"
+      ],
+      "chips": [
+       "st"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "name": "가상 기관별 약정",
    "short": "가상 기관별 약정",
    "group": "약정",

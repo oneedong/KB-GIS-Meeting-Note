@@ -12,12 +12,15 @@ import json, re, sys
 # 앱 왼쪽 시트 목록: (묶음, [(시트 이름 정규식, 짧은 이름)]) 순서대로. 여기에 없는 시트는 원래 묶음·이름으로 맨 뒤에.
 LAYOUT = [
     ("대시보드", [(r"^대시보드\(Demo\)$", "대시보드 시트")]),
-    ("실적·KPI", [(r"^KPI 실적 요약$", "KPI 실적 요약"), (r"현금기준 수익$", "수익 (현금기준)"),
-                (r"월별 실적$", "월별 실적 (발생)"), (r"연도별 CF", "PA Fee 일정"), (r"^수익 이력", "수익 이력 (2018~)")]),
-    ("영업 현황", [(r"계약서$", "PA 계약 현황"), (r"^PA 계약 이력", "PA 계약 이력 (2023~)"), (r"마케팅 펀드", "마케팅 펀드"),
-                (r"RFP", "RFP·RFI"), (r"로드쇼", "로드쇼·세미나")]),
-    ("약정", [(r"^약정 통계", "약정 현황 (2010~)"), (r"^기관별 약정", "기관별 약정"),
-             (r"^약정내역\(2022|^약정내역&수수료$", "약정내역 (2022~)"), (r"^약정내역\(2010", "약정내역 (2010~21)")]),
+    # 사용자 요청(2026-12-16): PA 계약 체결 → LP 약정 → 인보이스 청구 → Cash 입금 순으로 흐름을 볼 수 있게.
+    #   '계약 → 입금 흐름' 쪽(계약별 4단계 한눈에)은 앱(flow.js)이 대시보드·수수료 원장을 맞춰 ① 묶음 맨 앞에 만든다. 수수료 원장 묶음은 ④ 바로 뒤(dash.js addExtra).
+    ("① PA 계약", [(r"계약서$", "PA 계약 현황"), (r"^PA 계약 이력", "PA 계약 이력 (2023~)")]),
+    ("② LP 약정", [(r"^약정내역\(2022|^약정내역&수수료$", "약정내역 (2022~)"), (r"월별 실적$", "월별 실적 (발생)"),
+                  (r"^약정 통계", "약정 현황 (2010~)"), (r"^기관별 약정", "기관별 약정"), (r"^약정내역\(2010", "약정내역 (2010~21)")]),
+    ("③ 인보이스 청구", [(r"연도별 CF", "PA Fee 청구 일정")]),
+    ("④ Cash 입금", [(r"현금기준 수익$", "수익 (현금기준)"), (r"^수익 이력", "수익 이력 (2018~)")]),
+    ("실적·KPI", [(r"^KPI 실적 요약$", "KPI 실적 요약")]),
+    ("영업 현황", [(r"마케팅 펀드", "마케팅 펀드"), (r"RFP", "RFP·RFI"), (r"로드쇼", "로드쇼·세미나")]),
     ("분석", [(r"국내 LP별", "LP별 수익"), (r"GP별", "GP별 수익"), (r"자산군별", "자산군별 실적")]),
     ("시딩", [(r"시딩 관리판(_금액|$)", "시딩 관리판"), (r"시딩 관리판_기타정보", "시딩 심사부·기타정보")]),
 ]
@@ -260,6 +263,107 @@ def _money_decimals(d):
                 b["f"] = _f2(b["f"], bool(b.get("cu")) or bool(re.match(r"(USD|억원|조원)", b.get("sub") or "")))
 
 
+# ── 약정금액은 소수점 없이, 수수료는 둘째 자리까지(사용자 요청 2026-12-16) ─────────────────
+# 약정·USD 환산·판매 금액 열(원 단위 금액)만 usd2→usd · amt2→amt. 수수료·발생·수익·입금 열과 USD M·천 단위 값은 그대로.
+COMMIT_L = re.compile(r"약정|USD\s*환산|USD기준 환산|판매금액|투자금액")
+NOTC_L = re.compile(r"수수료|Fee|보수|발생|수익|입금|Cash|율|\(M\)|mil|USD M")
+F0 = {"usd2": "usd", "amt2": "amt"}
+
+def _commit_whole(d):
+    for s in d["sheets"]:
+        for b in _walk(s.get("view") or []):
+            if b.get("t") != "table": continue
+            for c in b["cols"]:
+                l = c.get("l", "")
+                if c.get("f") in F0 and c.get("cu") not in ("M", "K") and COMMIT_L.search(l) and not NOTC_L.search(l):
+                    c["f"] = F0[c["f"]]
+
+
+# ── 분기별 보기(사용자 요청 2026-12-16: 실적·약정내역을 분기별로도) ────────────────────────
+# 월별 발생(mon)·현금 수익(cash)·약정내역(2022~, cm) 행에 '분기' 칸(q)을 넣어 거르기 칩으로 고르게 하고, 표 앞에 분기별 합계 표를 둔다.
+QL = {1: "1Q (1~3월)", 2: "2Q (4~6월)", 3: "3Q (7~9월)", 4: "4Q (10~12월)"}
+
+def _qof(m): return (int(m) - 1) // 3 + 1
+
+def _qtab(tid, title, sub, cols, rows):
+    return {"t": "table", "id": tid, "title": title, "sub": sub, "compact": 1, "nosum": 0,
+            "cols": [{"k": "q", "l": "분기", "f": "text", "nw": 1}] + cols, "rows": [{"c": r} for r in rows]}
+
+def _ins_before(s, tid, blk):
+    v = s.get("view") or []
+    for i, b in enumerate(v):
+        if b.get("t") == "table" and b.get("id") == tid:
+            v.insert(i, blk); return True
+        if b.get("t") == "row" and any(x.get("id") == tid for x in b.get("blocks") or []):
+            v.insert(i, blk); return True
+    return False
+
+def _quarters(d):
+    Y = str(d.get("asof") or "")[:4]
+    for s in d["sheets"]:
+        for b in list(_walk(s.get("view") or [])):
+            if b.get("t") != "table" or b.get("id") not in ("mon", "cash", "cm") or b.get("qdone"): continue
+            b["qdone"] = 1
+            secs = b.get("secs") or [{"h": "", "rows": b.get("rows") or []}]
+            if b["id"] in ("mon", "cash"):
+                agg = {}
+                for sec in secs:
+                    m = re.match(r"^(\d{1,2})월$", str(sec.get("h") or ""))
+                    if not m and not sec.get("rows"): continue
+                    q = _qof(m.group(1)) if m else 9                     # 월이 없는 묶음(Retainer·중개 등) = '기타' — 합계가 KPI 와 맞게
+                    lab = QL[q] if m else "기타 (월 구분 없음)"
+                    a = agg.setdefault(q, {"q": lab, "n": 0})
+                    for r in sec["rows"]:
+                        r["c"]["q"] = lab; a["n"] += 1
+                        for k in (("us", "fu", "fk", "ca") if b["id"] == "mon" else ("k",)):
+                            v = r["c"].get(k)
+                            if isinstance(v, (int, float)): a[k] = a.get(k, 0) + v
+                    if b["id"] == "cash":
+                        for f in sec.get("foot") or []:
+                            v = (f.get("c") or {}).get("k")
+                            if isinstance(v, (int, float)): a["m"] = a.get("m", 0) + v
+                if not agg: continue
+                rows = [agg[q] for q in sorted(agg)]
+                if b["id"] == "mon":
+                    cols = [{"k": "n", "l": "건(펀드)", "f": "n0", "nosum": 0}, {"k": "us", "l": "약정(USD 환산)", "f": "usd", "cu": "1"},
+                            {"k": "fu", "l": "발생 수수료(USD)", "f": "usd2", "cu": "1"}, {"k": "fk", "l": "발생(억원)", "f": "wk"}, {"k": "ca", "l": "Cash 수취(억원)", "f": "wk"}]
+                    blk = _qtab("monq", f"{Y} 분기별 발생", "월별 실적을 분기로 합침 · 아래 표의 '분기' 칩으로 그 분기 펀드만", cols, rows)
+                else:
+                    for r in rows:
+                        if "m" in r: r["k"] = r.pop("m")
+                    cols = [{"k": "n", "l": "건", "f": "n0"}, {"k": "k", "l": "수익(원)", "f": "won"}]
+                    blk = _qtab("cashq", f"{Y} 분기별 수익 (현금기준)", "월별 부서별 수익을 분기로 합침 · 아래 표의 '분기' 칩으로 그 분기 내역만", cols, rows)
+                ch = {"t": "col", "id": blk["id"] + "c", "title": blk["title"], "sub": "억원",
+                      "cats": [r["q"].split(" ")[0] for r in rows], "f": "eok",
+                      "series": ([{"n": "발생", "v": [(r.get("fk") or 0) / 1e8 for r in rows]}, {"n": "Cash 수취", "v": [(r.get("ca") or 0) / 1e8 for r in rows]}]
+                                 if b["id"] == "mon" else [{"n": "수익", "v": [(r.get("k") or 0) / 1e8 for r in rows]}])}
+                _ins_before(s, b["id"], blk); _ins_before(s, b["id"], ch)   # 표·차트를 따로 두면 PC 에서 앱이 폭에 맞춰 나란히 놓는다
+            else:   # cm: 약정연월 → 'YYYY nQ'
+                agg = {}
+                for sec in secs:
+                    for r in sec["rows"]:
+                        m = re.match(r"^(20\d\d)-(\d\d)", str(r["c"].get("ym") or ""))
+                        if not m: continue
+                        y, q = m.group(1), _qof(m.group(2)); lab = f"{y} {q}Q"
+                        r["c"]["q"] = lab
+                        a = agg.setdefault((y, q), {"q": lab, "n": 0, "u": 0, "f": 0})
+                        a["n"] += 1
+                        u, f = r["c"].get(f"u{y}"), r["c"].get(f"f{y}")
+                        if isinstance(u, (int, float)): a["u"] += u
+                        if isinstance(f, (int, float)): a["f"] += f
+                if not agg: continue
+                rows = [agg[k] for k in sorted(agg, reverse=True)]
+                for r in rows: r["r"] = r["f"] / r["u"] if r["u"] else None
+                cols = [{"k": "n", "l": "약정 건수", "f": "n0"}, {"k": "u", "l": "그 해 USD 환산", "f": "usd", "cu": "1"},
+                        {"k": "f", "l": "그 해 수수료(USD)", "f": "usd2", "cu": "1"}, {"k": "r", "l": "수수료율", "f": "pct2", "nosum": 1}]
+                blk = _qtab("cmq", "분기별 약정 (약정연월 기준)", "약정연월이 있는 행 · 금액은 그 해 USD 환산·수수료 칸 · 아래 표의 '분기' 칩으로 그 분기 약정만", cols, rows)
+                blk["filters"] = []
+                _ins_before(s, "cm", blk)
+            if not any(c["k"] == "q" for c in b["cols"]):
+                b["cols"].append({"k": "q", "l": "분기", "f": "text", "d": 1})
+            b["filters"] = [f for f in (b.get("filters") or []) if f != "q"] + ["q"]
+
+
 # ── 기관별 약정금액·수수료는 항상 보이게(사용자 요청 2026-11-17) ─────────────────
 # '약정내역(2022~)'(표 cm): '전체'에서도 총약정금액과 수수료 합계(2022~, 연도별 f{YYYY} 합)를 보인다(연도를 고르면 그 해 USD 환산·수수료·수수료율).
 # '기관별 약정'(표 og): 약정 행마다 수수료 합계(cm 의 같은 펀드·운용사·기관 표기 행을 더함), 기관 묶음 머리에 약정·수수료 합계.
@@ -442,6 +546,8 @@ def curate(d):
     _org_fees(d)
     _mark_krw(d)
     _money_decimals(d)
+    _commit_whole(d)
+    _quarters(d)
     _compact_demo(d)
     ordered, used = [], set()
     for grp, items in LAYOUT:
