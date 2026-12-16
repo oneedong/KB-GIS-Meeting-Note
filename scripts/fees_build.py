@@ -136,7 +136,11 @@ EURK = 1990 / 1810      # 약정내역 시트 수수료 칸의 EUR → USD 환�
 
 def dash_commit(path):
     """복호화한 dash.json → {'cm|운용사|약칭|기관': [행 c, ...]} (cm = 약정내역(2022~현재), hi = 약정내역(2010~2021))"""
+    global EURK
     d = json.load(open(path, encoding="utf-8"))
+    fx = d.get("fx") or {}
+    if isnum(fx.get("eur")) and isnum(fx.get("usd")) and fx["usd"]:
+        EURK = fx["eur"] / fx["usd"]   # 약정내역 L11(EUR/USD) = 대시보드_설정 EUR ÷ USD 매매기준율 — 고정값(1990/1810)이면 Annual Fee 행이 어긋남(2026-12-16)
     out = {}
 
     def walk(bs):
