@@ -275,11 +275,12 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   const pickSheet = (name) => vp.width < 760 ? page.selectOption('#dzNav .dz-pick select', name) : page.locator(`.dz-item[data-s="${name}"]`).click();
   if (vp.width < 760) ok('휴대폰 시트 선택 상자(묶음별)', (await page.locator('#dzNav .dz-pick optgroup').count()) >= 1 && !(await page.locator('.dz-item').first().isVisible()));
   ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 3);
-  // 월말 대시보드: 기준 달 단추(지난 월말 → 최신, 2026-12-16 드롭다운에서 바꿈) → 노랑 줄·그 달 기준일 → 최신으로 (최신과 같은 달은 뺀다)
-  const monB = page.locator('#dzMain .dz-mon button'), pressed = async (i) => (await page.locator('#dzMain .dz-mon button').nth(i).getAttribute('aria-pressed')) === 'true';
-  ok('기준 달 단추(지난 월말 → 최신)', (await monB.count()) === 2 && (await monB.nth(0).textContent()).startsWith('2025년 12월 말') && await pressed(1));
+  // 월말 대시보드: 기준 달 드롭다운('2026-09' 꼴, 맨 위 = 최신) → 노랑 줄·그 달 기준일 → 최신으로 (최신과 같은 달은 뺀다)
+  const opt = page.locator('#dzAsof option'), pressed = async (i) => (await page.inputValue('#dzAsof')) === (i ? '' : '2025-12');
+  ok('기준 달 드롭다운(YYYY-MM, 최신 + 지난 월말)', (await opt.count()) === 2 && (await opt.nth(0).textContent()).startsWith('2026-01 (최신') && (await opt.nth(1).textContent()) === '2025-12' && await pressed(1));
+  ok('환율에 기준일(오른쪽 끝)', /기준일\s*2026-01-01/.test(await page.textContent('#dzMain .dz-top .dz-meta')));
   ok('차트 막대 움직임 키(data-k·data-f)', (await page.locator('#dzBody svg.ch[data-ck] path[data-k][data-f]').count()) > 0);
-  await monB.nth(0).click();
+  await page.selectOption('#dzAsof', '2025-12');
   await page.locator('#dzMain .dz-past').waitFor();
   ok('지난 월말 보기: 노랑 줄·그 달 기준일', (await page.textContent('#dzMain .eyebrow')).includes('2025-12-31') && (await page.textContent('#dzMain .dz-past')).includes('2025년 12월말')
     && (await page.locator('#dzMain .kc').count()) === 2 && await pressed(0));

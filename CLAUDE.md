@@ -48,7 +48,7 @@
 4. 약정내역(2022~현재·2010~2021) 시트가 바뀌었으면 수수료 원장 쪽의 약정 연결도 갱신(2026-11-18, 사용자 요청 — 엑셀을 꾸준히 고침):
    `node scripts/vault.mjs decrypt fees.enc.json <SP>/fees_prev.json` → `python3 scripts/fees_build.py --from <SP>/fees_prev.json <SP>/fees.json --dash <SP>/dash.json`
    ('대시보드에서 못 찾은 행' 이 나오면 docs/FEES.md) → `vault.mjs encrypt … fees.enc.json --salt-from data.enc.json` → 같이 커밋. 평문 fees*.json 삭제.
-- **월말 대시보드(사용자 요청 2026-11-23: '월말일 기준으로 각각 대시보드 볼 수 있게')**: 대시보드 머리의 '기준' = 지난 월말 → 최신 단추 줄(`.dz-mon`, `dash-hist/index.json`, 최신과 같은 달은 뺌 — 2026-12-16 드롭다운에서 바꿈, 사용자 요청 '동적으로').
+- **월말 대시보드(사용자 요청 2026-11-23: '월말일 기준으로 각각 대시보드 볼 수 있게')**: 대시보드 머리의 '기준' = 'YYYY-MM' 드롭다운(`#dzAsof` — 맨 위 이번 달 '(최신 M/D)', 아래로 지난 월말, `dash-hist/index.json`, 최신과 같은 달은 뺌. 2026-12-16 사용자 요청 '드롭박스 형태로 2026-09 이렇게'). 머리 위 줄(`.dz-top`) = 업데이트 시각(왼쪽) · 기준일·USDKRW·EURKRW(오른쪽 끝 — 환율은 그 기준일 매매기준율, 휴대폰도 한 줄).
   지난 달을 고르면 `dash-hist/YYYY-MM.enc.json` 을 열어 위에 노랑 왼쪽 줄 안내(수수료 원장 쪽은 최신에만, 기관 상세·통합 검색은 늘 최신 — dash.js `LIVE`/`cur`/`setAsof`/`loadSnap`).
   **전월 말 대비·움직임(사용자 요청 2026-12-16: '동적 차트 — 바뀔 때마다 차트가 맞춰서 움직이게')**: 지표 카드(정리 화면 `kc-d`·한눈에 지표 값 오른쪽 `a3dl`) = 바로 앞 월말 보관본의 같은 시트·같은 블록 id·같은 이름 지표와의 차이(`kpiCtx`·`kDelta`, 이름이 여럿인 탭 안 지표·비율은 뺌).
   기준 달을 바꾸면 `motionSnap`(바꾸기 전) → `motionPlay`(바뀐 뒤): 차트 막대는 0 선을 축으로 이전 높이에서 새 높이로(`colChart` 막대의 `data-k`=계열|항목·`data-f`=높이 비율, svg `data-ck`=블록 id), 순위·달성 막대는 폭, 지표 숫자는 굴러가고(`tween`), 한눈에의 바뀐 칸은 잠깐 옅은 노랑(`.chg`). 순위 막대의 연도 단추도 같은 움직임. 움직임 줄이기 설정이면 없음.

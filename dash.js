@@ -322,20 +322,21 @@ const Dash = (() => {
     if (m === "a" && !canA3) m = "v";
     gridView = null; a3View = null;
     const title = isSum ? "대시보드 요약" : s.short;
-    const eyebrow = isSum ? `기준일 ${h(D.asof)} · ${h(D.generatedAt)} 업데이트` : `${h(s.group)} · ${s.asofl ? h(s.asofl) : `기준일 ${h(D.asof)}`}`;
-    const meta = isSum ? `<div class="dz-meta"><span>USDKRW <b>${num(fx.usd, 2)}</b></span><span>EURKRW <b>${num(fx.eur, 2)}</b></span>
+    // 요약 머리(사용자 요청 2026-12-16): 환율은 기준일을 붙여 오른쪽 끝 — 위 줄 왼쪽 = 업데이트 시각, 오른쪽 = 기준일 · USDKRW · EURKRW(기준일 매매기준율)
+    const eyebrow = isSum ? `${h(D.generatedAt)} 업데이트` : `${h(s.group)} · ${s.asofl ? h(s.asofl) : `기준일 ${h(D.asof)}`}`;
+    const meta = isSum ? `<div class="dz-meta" title="기준일 매매기준율"><span class="fxd">기준일 <b>${h(D.asof)}</b></span><span>USDKRW <b>${num(fx.usd, 2)}</b></span><span>EURKRW <b>${num(fx.eur, 2)}</b></span>
         ${ck.ok !== ck.n ? `<button type="button" class="ck ng" data-s="검증" title="${h((ck.fails || []).join(" / "))}">검증 ${ck.ok}/${ck.n} 확인 필요</button>` : ""}</div>` : "";   // 엑셀 정합성 검증은 어긋날 때만 보인다
     const seg = canView && canGrid ? `<div class="seg dz-seg" role="group" aria-label="보기 방식">${canA3 ? `<button type="button" data-m="a" aria-pressed="${m === "a"}">한눈에</button>` : ""}<button type="button" data-m="v" aria-pressed="${m === "v"}">정리 화면</button><button type="button" data-m="g" aria-pressed="${m === "g"}">엑셀 원본</button></div>` : "";
     const gs = isSum && m === "v" ? `<div class="gfind"><input type="search" id="gq" placeholder="대시보드 전체에서 찾기 (운용사·펀드·기관…)" aria-label="대시보드 전체에서 찾기" autocomplete="off"></div>` : "";
     const hx = HIST.find((x) => x.m === cur);
-    // 기준 달(사용자 요청 2026-12-16: '동적으로 — 11월 말·10월 말도'): 지난 월말 → 최신 순서의 단추 줄(예전 드롭다운은 잘 안 보였음)
-    const asof = HIST.length ? `<div class="dz-mon" role="group" aria-label="대시보드 기준 — 월말"><span class="dz-mon-l">기준</span>${HIST.slice().reverse().map((x) => `<button type="button" data-m="${h(x.m)}" aria-pressed="${cur === x.m}" title="${h(mLabel(x))} 대시보드">${h(monTag(x))}</button>`).join("")}<button type="button" data-m="" aria-pressed="${!cur}" title="최신 대시보드 · 기준일 ${h(LIVE.asof)}">최신 <small>${h(md(LIVE.asof))}</small></button></div>` : "";
+    // 기준 달(사용자 요청 2026-12-16: 드롭다운으로 '2026-09' 꼴 — 맨 위 = 이번 달 최신, 아래로 지난 월말)
+    const asof = HIST.length ? `<label class="dz-asof${cur ? " past" : ""}"><span>기준</span><select id="dzAsof" aria-label="대시보드 기준 달 (지난 달은 월말)"><option value="">${h(String(LIVE.asof || "").slice(0, 7))} (최신 ${h(md(LIVE.asof))})</option>${HIST.map((x) => `<option value="${h(x.m)}"${cur === x.m ? " selected" : ""}>${h(x.m)}</option>`).join("")}</select></label>` : "";
     const past = hx ? `<div class="dz-past" role="status"><span><b>${h(mLabel(hx))}</b> 대시보드를 보는 중 · 기준일 ${h(D.asof)} <small>(수수료 원장 쪽은 최신에만)</small></span><button type="button" class="dz-link" id="dzLive">최신으로 →</button></div>`
       : hErr ? `<div class="dz-past err" role="alert"><span>${h(hErr)}</span></div>` : "";
     $("#dzMain").innerHTML = `${past}
-      <div class="dz-head"><div class="t"><div class="eyebrow">${eyebrow}</div><h2>${h(title)}</h2>${!isSum && s.short !== s.name ? `<div class="sub2">${h(s.name)}</div>` : ""}</div>${asof}${meta}${seg}</div>
+      <div class="dz-head"><div class="dz-top"><div class="eyebrow">${eyebrow}</div>${meta}</div><div class="t"><h2>${h(title)}</h2>${!isSum && s.short !== s.name ? `<div class="sub2">${h(s.name)}</div>` : ""}</div>${asof}${seg}</div>
       ${gs}<div id="dzBody" class="dz-body"></div>`;
-    $$("#dzMain .dz-mon button").forEach((b) => b.onclick = () => { if (b.dataset.m !== cur) setAsof(b.dataset.m); });
+    const asel = $("#dzAsof"); if (asel) asel.onchange = () => setAsof(asel.value);
     const lv = $("#dzLive"); if (lv) lv.onclick = () => setAsof("");
     $$("#dzMain .dz-seg button").forEach((b) => b.onclick = () => { mode[sel] = b.dataset.m; paintPage(); });
     const ckb = $("#dzMain .ck[data-s]"); if (ckb && sheetBy("검증")) ckb.onclick = () => go("검증");

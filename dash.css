@@ -463,21 +463,25 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
 .a3 .a3c{transition:none}
 .a3wrap:fullscreen{border:0;border-radius:0;box-shadow:none;padding:0;background:var(--panel)}
 .a3wrap:fullscreen .a3{margin:0 auto}
-/* 월말 대시보드(2026-11-23) → 기준 달 단추 줄(2026-12-16, 사용자 요청: '동적으로 — 11월 말·10월 말도'): 지난 월말 → 최신, 고른 달 = KB 노랑.
+/* 월말 대시보드(2026-11-23): 기준 달 드롭다운('2026-09' 꼴, 2026-12-16 사용자 요청) — 제목 바로 옆, 회색 바탕·테두리 없음, 지난 달이면 옅은 노랑.
    지난 달을 볼 때는 위에 노랑 왼쪽 줄 안내(상자 없이) */
-.dz-mon{display:inline-flex;align-items:center;gap:2px;flex:none;max-width:100%;overflow-x:auto;scrollbar-width:none}
-.dz-mon::-webkit-scrollbar{display:none}
-.dz-mon-l{font-size:12px;color:var(--muted);margin-right:6px;white-space:nowrap}
-.dz-mon button{appearance:none;border:0;background:none;font:600 13px/1.2 var(--f-body);color:var(--muted);padding:6px 11px;border-radius:4px;cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s}
-.dz-mon button small{font-size:11.5px;font-weight:500}
-.dz-mon button:hover{color:var(--fg);background:var(--soft)}
-.dz-mon button[aria-pressed="true"]{background:var(--kb-yellow);color:#2A2621;font-weight:700}
-.dz-mon button:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
+.dz-asof{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);flex:none;margin:0 0 1px 4px}
+.dz-asof>span{white-space:nowrap}
+.dz-asof select{font:600 13.5px var(--f-body);font-variant-numeric:tabular-nums;color:var(--fg);background-color:var(--soft);border:0;border-radius:4px;padding:6px 8px 6px 10px;min-height:32px;cursor:pointer}
+.dz-asof select:hover{background-color:color-mix(in srgb, var(--fg) 8%, var(--soft))}
+.dz-asof select:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
+.dz-asof.past select{background-color:var(--sel);box-shadow:inset 0 0 0 1px var(--kb-yellow);font-weight:700}
 .dz-past{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 4px;padding:3px 0 3px 12px;border-left:3px solid var(--kb-yellow);font-size:13px;color:var(--fg)}
 .dz-past small{color:var(--muted);font-size:12px}
 .dz-past.err{border-left-color:var(--s-watch)}
 .dz-link{appearance:none;border:0;background:none;padding:4px 0;font:600 13px var(--f-body);color:var(--fg);cursor:pointer;text-decoration:underline;text-decoration-color:var(--kb-gold);text-underline-offset:3px}
-@media (max-width:760px),(pointer:coarse){.dz-mon button{min-height:36px;padding:6px 12px}}
+@media (max-width:760px),(pointer:coarse){.dz-asof select{min-height:38px}}
+/* 머리 위 줄 = 업데이트 시각(왼쪽) · 기준일·환율(오른쪽 끝), 아래 줄 = 제목·기준 달 ……… 보기 전환(오른쪽) */
+.dz-head{justify-content:flex-start}
+.dz-top{flex:1 0 100%;display:flex;align-items:baseline;justify-content:space-between;gap:2px 16px;flex-wrap:wrap;min-width:0}
+.dz-top .dz-meta{margin-left:auto}
+.dz-meta .fxd b{font-weight:600}
+.dz-head .dz-seg{margin-left:auto}
 /* 근거 보기(2026-12-11): 한눈에 칸을 누르면 오른쪽 서랍(휴대폰은 전체 화면) — 엑셀 칸 vs 근거 합계·근거 설명·보기(일자·주·월·분기)·기간·누적·막대 차트(누르면 그 기간만)·원본 행 표 */
 .a3 .dd-c{cursor:pointer}
 .a3 .a3c.dd-c:hover{outline:2px solid color-mix(in srgb,var(--kb-yellow) 75%,transparent);outline-offset:-2px;z-index:2}
@@ -621,3 +625,5 @@ body.dd-on-body{overflow:hidden}
 .kc-d b{color:var(--fg);font-weight:700;margin-right:2px}
 .kc-d.dn b{color:var(--neg)}
 @media (prefers-reduced-motion: reduce){.a3 .a3c.chg{animation:none}}
+/* 휴대폰: 환율 줄은 한 줄 전체·오른쪽 끝(줄바꿈 때 앞에 구분선이 남지 않게 좁힘) */
+@media (max-width:560px){.dz-top .dz-meta{flex-basis:100%;justify-content:flex-end;font-size:11.5px;letter-spacing:-.01em}.dz-meta>span+span::before{margin:0 6px}}
