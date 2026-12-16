@@ -7,7 +7,7 @@
  *   펀드 고르기 = PC(1180px~) 왼쪽 목록 #rpNav(대시보드 시트 목록과 같은 틀) · 그보다 좁으면 머리의 선택 상자 #rpFsel.
  *   전체 개요 → 밑줄 탭: 요약(지표 줄·주의 사항·펀드 현황 표·주요 이슈자산) · 이슈자산(표 — 줄을 누르면 그 아래로 핵심 수치·경과·GP 대응·LP 확인 질문,
  *     펀드별 묶음 | 수준순, 수준·추이·펀드 거르기) · 비교표(A~J 나란히) · 공시·확인(펀드 단위 이슈·공시 누락·수치 확인)
- *   펀드 하나 → 한 장(머리·바로가기 밑줄 줄(스크롤 따라 표시)·부실 줄·핵심 지표 8칸·이슈자산 표·펀드 이슈·편입자산·GP 공시 원장·A~J 정의표·공시 누락/확인/산출 근거)
+ *   펀드 하나 → 한 장(머리·바로가기 밑줄 줄(스크롤 따라 표시)·부실 줄·핵심 지표 8칸·이슈자산 표·펀드 이슈·편입자산·GP 공시 목록·A~J 정의표·공시 누락/확인/산출 근거)
  *   색은 수준(높음 빨강·중간 주황 — 작은 네모 + 글자)과 추이(악화 빨강·개선 초록 글자)에만. 나머지는 잉크·가는 선, 선택 표시는 KB 노랑.
  *   휴대폰은 같은 표를 카드처럼 쌓는다(reports.css 의 @container rpb). 펀드 한 장은 openDetail 기록 → 뒤로가기로 들어온 보기.
  */
@@ -403,7 +403,7 @@ const Reports = (() => {
               <span class="rp-ig-d${isOld(f) ? " old" : ""}">${h(f.period)} · ${h(ymd(f.asOf))}</span><span class="rp-ig-c">${cards.length}건${c.high ? ` · <em class="high">높음 ${c.high}</em>` : ""}${c.mid ? ` · <em class="mid">중간 ${c.mid}</em>` : ""}</span></div>
               ${cards.length ? cards.map((x) => issueRow(x, false)).join("") : `<p class="rp-ig-0">보고서상 이슈자산 없음 · 부실: ${val((f.E || {}).na)}</p>`}</section>`; }).join("")}</div>`
         : issueTable(list, true)}
-      ${gp.length ? `<section class="rp-blk"><div class="rp-bh"><h3>GP 공시 원장 <small>Non-accrual · Watchlist ${gp.length}건</small></h3><span class="rp-bh-s">GP가 공시한 그대로 · 등급 없이 Watchlist로만 공시한 차주는 W</span></div>${gpHtml(gp, true)}</section>` : ""}
+      ${gp.length ? `<section class="rp-blk"><div class="rp-bh"><h3>GP 공시 목록 <small>Non-accrual · Watchlist ${gp.length}건</small></h3><span class="rp-bh-s">GP가 공시한 그대로 · 등급 없이 Watchlist로만 공시한 차주는 W</span></div>${gpHtml(gp, true)}</section>` : ""}
       ${foot()}`;
     $$("[data-f]", el).forEach((b) => b.onclick = () => { F[b.dataset.f] = b.dataset.fv; paint(); });
     $("#rpIf", el).onchange = (e) => { F.fund = e.target.value; paint(); };

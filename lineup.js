@@ -253,7 +253,7 @@ const Lineup = (() => {
   function lkLabel(no) {
     if (!LK) return lkErr ? "연동 정보" : "연동 정보 <i>…</i>";
     const m = model(no);
-    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["원장 입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["미팅", m.mt.length + m.mg.length, "건"]]
+    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["미팅", m.mt.length + m.mg.length, "건"]]
       .filter((x) => x[1]).map(([l, n, u]) => `<span>${l} <b>${n}</b>${u}</span>`);
     return ps.length ? `연동 ${ps.join("")}` : "연동 정보";
   }
@@ -308,7 +308,7 @@ const Lineup = (() => {
     if (m.chips.length) K.push({ l: "약정 기관", v: m.chips.length, f: "n0", u: "곳", s: [amtTxt(inst), nonU.length && sum(inst, "us") ? `USD ${NUM(sum(inst, "us") / 1e6, 2).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "")}M 환산` : ""].filter(Boolean).join(" · ") });
     if (sum(m.com, "ft")) { const fcT = byCy(m.com, "fc");
       K.push({ l: "약정내역 수수료 (USD, 2022~)", v: sum(m.com, "ft"), f: "usd2", cu: 1, s: fcT ? `${fcT}${one ? "" : " (약정 통화분)"} · 기관별 합계` : "기관별 수수료 합계" }); }
-    if (m.led.length) K.push({ l: "수수료 원장 입금", v: sum(m.led, "k"), f: "wk", u: "억", s: `${m.led.length}건${ledLast ? " · 최근 " + ledLast : ""}` });
+    if (m.led.length) K.push({ l: "수수료 입금", v: sum(m.led, "k"), f: "wk", u: "억", s: `${m.led.length}건${ledLast ? " · 최근 입금결의일 " + ledLast : ""}` });
     if (m.rev.length) K.push({ l: "수익 인식 (2018~)", v: sum(m.rev, "k"), f: "wk", u: "억", s: `${m.rev.length}건` });
     if (m.mt.length + m.mg.length) K.push({ l: "관련 미팅", v: m.mt.length + m.mg.length, f: "n0", u: "건", s: `펀드 언급 ${m.mt.length} · 운용사 ${m.mg.length}` });
     const S = [];   // [{ id, l, n, blocks | html }]
@@ -316,9 +316,9 @@ const Lineup = (() => {
     if (m.com.length) {
       const chips = m.chips.map((c) => c.org ? `<button type="button" class="lu-oc" data-oid="${h(c.org.id)}" title="기관 상세로">${h(c.l)}</button>` : `<span class="lu-oc">${h(c.l)}</span>`).join("");
       S.push({ id: "lc", l: "약정 기관", n: m.chips.length, html: m.chips.length ? `<div class="lu-orgs"><span class="lu-l">약정 기관 ${m.chips.length}곳</span>${chips}</div>` : "",
-        blocks: [tbl("lc", "약정 기관·수수료", `대시보드 약정내역(2022~현재·2010~2021) · 행을 누르면 연도별 수수료·원장 입금${nonU.length ? ` · ${one || "약정 통화"} 수수료 = USD 수수료 × 총약정금액 ÷ USD 환산` : ""}`, [
+        blocks: [tbl("lc", "약정 기관·수수료", `대시보드 약정내역(2022~현재·2010~2021) · 행을 누르면 연도별 수수료·입금 건${nonU.length ? ` · ${one || "약정 통화"} 수수료 = USD 수수료 × 총약정금액 ÷ USD 환산` : ""}`, [
           T_("lp", "기관"), T_("ym", "약정", "text", { nw: 1 }), T_("am", "총약정금액", "amt"), T_("us", "USD 환산", "usd", { cu: 1 }),
-          T_("ft", "수수료 합계(USD, 2022~)", "usd2", { cu: 1 }), ...(nonU.length ? [T_("fc", `수수료 합계(${one || "약정 통화"}, 2022~)`, "amt2")] : []), T_("rt", "수수료율", "pct2"), T_("st", "수수료 상태", "tag"), T_("rc", "원장 입금(건·최근)", "text", { nw: 1 }),
+          T_("ft", "수수료 합계(USD, 2022~)", "usd2", { cu: 1 }), ...(nonU.length ? [T_("fc", `수수료 합계(${one || "약정 통화"}, 2022~)`, "amt2")] : []), T_("rt", "수수료율", "pct2"), T_("st", "수수료 상태", "tag"), T_("rc", "입금결의일", "text", { nw: 1 }),
           T_("nm", "기관(기관별 약정 표기)", "text", { d: 1 }), T_("ab", "펀드(약칭)", "text", { d: 1 }), T_("fn", "펀드명(전체)", "text", { d: 1 }), T_("fe2", "보수 조건", "text", { d: 1 }),
           T_("fr", "잔여 보수·보고 리소스", "text", { d: 1 }), T_("ps", "펀드 상태", "text", { d: 1 }), T_("vi", "국내재간접 운용사", "text", { d: 1 }), T_("sh", "약정 시트", "text", { d: 1 })],
           m.com.map((x) => ({ c: x.c, x: x.x })), { sort: { k: "ym", d: -1 }, card: { title: "lp", sub: ["ym"], amt: "am", meta: ["us", "ft"].concat(nonU.length ? ["fc"] : [], ["rt", "rc"]), chips: ["st"] } })] });
@@ -328,10 +328,10 @@ const Lineup = (() => {
     if (m.cons.length) S.push({ id: "lt", l: "계약", n: m.cons.length, blocks: [tbl("lt", "계약", "2026년 계약서·PA 계약 이력(2023~)", [
       T_("dt", "계약일", "date"), T_("cp", "계약 상대방"), T_("ty", "계약 종류"), T_("st", "체결현황·구분", "tag"), T_("fe", "Fee"), T_("fd", "관련 펀드 표기"),
       T_("mm", "메모", "text", { d: 1 }), T_("sh", "시트", "text", { d: 1 })], m.cons, { sort: { k: "dt", d: -1 }, card: { title: "cp", sub: ["dt", "ty"], meta: ["fe"], chips: ["st"] } })] });
-    if (m.led.length) S.push({ id: "ll", l: "원장 입금", n: m.led.length, blocks: [tbl("ll", "수수료 원장 입금", "외화 수수료 원장 · 행을 누르면 인보이스·산정근거", [
-      T_("d", "입금일", "date"), T_("ty", "보수 유형", "tag"), T_("fx", "외화", "amt2"), T_("k", "원화(결의금액)", "won"), T_("lp", "관련 LP"), T_("fd", "펀드·내용"),
+    if (m.led.length) S.push({ id: "ll", l: "입금", n: m.led.length, blocks: [tbl("ll", "수수료 입금", "외화 수수료 입금 내역 · 행을 누르면 인보이스·산정근거", [
+      T_("d", "입금결의일", "date"), T_("ty", "보수 유형", "tag"), T_("fx", "외화", "amt2"), T_("k", "원화(결의금액)", "won"), T_("lp", "관련 LP"), T_("fd", "펀드·내용"),
       T_("pr", "신고기간", "text", { d: 1 }), T_("inv", "인보이스", "text", { d: 1 }), T_("bs", "산정근거·LP", "text", { d: 1 }), T_("cam", "약정금액", "text", { d: 1 }),
-      T_("crt", "수수료율", "text", { d: 1 }), T_("cfd", "약정 펀드(약칭)", "text", { d: 1 }), T_("cfe", "약정내역 수수료", "text", { d: 1 }), T_("nt", "비고", "text", { d: 1 }), T_("no", "원장 NO", "int", { d: 1, nosum: 1 })],
+      T_("crt", "수수료율", "text", { d: 1 }), T_("cfd", "약정 펀드(약칭)", "text", { d: 1 }), T_("cfe", "약정내역 수수료", "text", { d: 1 }), T_("nt", "비고", "text", { d: 1 }), T_("no", "NO", "int", { d: 1, nosum: 1 })],
       m.led, { sort: { k: "d", d: -1 }, card: { title: "d", sub: ["lp"], amt: "k", meta: ["fx"], chips: ["ty"] } })] });
     if (m.rev.length) S.push({ id: "lr", l: "수익 인식", n: m.rev.length, blocks: [tbl("lr", "수익 인식", "2026 현금기준 수익·수익 이력(2018~2025)", [
       T_("d", "일자", "date"), T_("ty", "보수 유형", "tag"), T_("st", "구분", "tag"), T_("k", "금액(원)", "won"), T_("i", "기관"), T_("fd", "펀드 표기"),
@@ -368,15 +368,15 @@ const Lineup = (() => {
     // 대시보드에서 원본 시트 열기(찾기 칸에 이 펀드 표기)
     const q1 = (rows, k) => (rows.find((x) => x.c[k]) || { c: {} }).c[k] || "";
     const GO = [["cm", "약정내역", q1(m.com, "ab")], ["og", "기관별 약정", q1(m.com, "ab")], ["ct", "계약서", (m.cons.find((x) => x.c.sh.startsWith("2026")) || { c: {} }).c.fd],
-      ["led", "수수료 원장", q1(m.led, "cfd") || ""], ["mk", "마케팅 리스트", q1(m.mk, "fd")], ["rf", "RFP·RFI", m.rf.length ? q1(m.rf, "p") : ""]]
+      ["led", "수수료 입금 내역", q1(m.led, "cfd") || ""], ["mk", "마케팅 리스트", q1(m.mk, "fd")], ["rf", "RFP·RFI", m.rf.length ? q1(m.rf, "p") : ""]]
       .filter(([id, , q]) => T[id] && q).map(([id, l, q]) => `<button type="button" class="lu-oc" data-sh="${h(T[id].s)}" data-q="${h(String(q).split("\n")[0])}">${h(l)}</button>`);
     const nav = S.filter((s) => s.l && s.n);
     const fx = dz && dz.fx && dz.fx.usd;
-    B.innerHTML = `${K.length ? `<div id="luDdK"></div>` : `<div class="dd-none">이 펀드와 이름이 맞는 대시보드·원장·미팅 자료가 없습니다.</div>`}
+    B.innerHTML = `${K.length ? `<div id="luDdK"></div>` : `<div class="dd-none">이 펀드와 이름이 맞는 대시보드·입금·미팅 자료가 없습니다.</div>`}
       ${nav.length > 2 ? `<nav class="lu-dj" aria-label="바로가기">${nav.map((s) => `<button type="button" data-j="${s.id}">${h(s.l)} <small>${s.n}</small></button>`).join("")}</nav>` : ""}
       ${S.map((s) => `<div class="lu-dsec" id="luS-${s.id}">${s.html || ""}${s.blocks ? `<div class="lu-db"></div>` : ""}</div>`).join("")}
       ${GO.length ? `<div class="lu-orgs lu-go"><span class="lu-l">대시보드에서 보기</span>${GO.join("")}</div>` : ""}
-      <p class="dd-note">연동 = 라인업의 펀드 이름·약칭·운용사로 대시보드(약정내역·기관별 약정·계약·마케팅 리스트·월별 발생·수익·RFP·시딩·로드쇼)·수수료 원장·미팅노트를 맞춘 결과입니다.
+      <p class="dd-note">연동 = 라인업의 펀드 이름·약칭·운용사로 대시보드(약정내역·기관별 약정·계약·마케팅 리스트·월별 발생·수익·RFP·시딩·로드쇼)·수수료 입금 내역·미팅노트를 맞춘 결과입니다.
         표기가 많이 다르면 빠질 수 있고, 같은 운용사의 다른 빈티지는 번호(로마 숫자·N호)로 가릅니다. 금액·글자는 원본 그대로${fx ? ` · 억원 = 달러 × 기준일(${h(dz.asof)}) USDKRW ${NUM(fx, 2)}` : ""}.
         ${nonU.length ? `${h(one || "약정 통화")} 금액은 USD 환산을 약정 통화로 되돌린 값(대시보드가 쓴 연도별 USD 환산 ÷ 총약정금액 비율, 없으면 기준일 환율)입니다.` : ""}
         ${dz ? "" : "대시보드를 열지 못해 미팅만 보여 줍니다."}</p>`;

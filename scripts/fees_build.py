@@ -29,7 +29,7 @@
 import csv, datetime, json, re, sys
 from collections import Counter, defaultdict
 
-GROUP = "수수료 원장"
+GROUP = "수수료 입금 내역"   # 2026-12-16 예전 이름 '수수료 원장'(사용자 요청: 화면에서 '원장'이라는 말을 빼고 날짜는 '입금결의일')
 COLS = ["NO", "연도", "기간", "입금(결의)일", "부서(당시)", "구분", "펀드·내용", "거래처(송금인)", "통화", "외화금액(결의·신고)",
         "원화금액(결의금액)", "적용환율", "실입금 외화(차이 시)", "인보이스 No.", "산정근거·LP", "출처", "자료", "비고",
         "회계부 신고 원화(차이 시)", "정기수수료 그룹"]
@@ -745,10 +745,29 @@ def build(rows, source, notes=None, DX=None, dsrc=None):
         sheets.append({"name": "수수료 원장 크로스체크", "short": "크로스체크", "view": v7})
 
     for s in sheets:
-        s.update(group=GROUP, asofl=f"원장 {first} ~ {last}", cols=[], rows=[], rh=[], hs=0, hdr=0)
+        s.update(group=GROUP, asofl=f"입금결의일 {first} ~ {last}", cols=[], rows=[], rh=[], hs=0, hdr=0)
+    sheets = deword(sheets)
     return {"kind": "fees", "v": 1, "generatedAt": gen, "source": source, "asof": last, "range": [first, last],
             "n": len(R), "krw": tot, "dash": dsrc, "sheets": sheets,
             "src": {"rows": rows, "notes": N, "name": source}}, R
+
+
+# 화면 글자에서 '원장'을 뺀다(사용자 요청 2026-12-16: '원장 이런 단어는 다 빼주고 입금결의일을 써줘').
+# 쪽 이름·제목·칸 이름·설명·메모·비고까지 화면에 나가는 글자 전부(src 원본 행은 그대로). 앞에서부터 차례로 바꾼다. 두 번 돌려도 같음
+WORDS = [("외화 수수료 입금 원장", "외화 수수료 입금 내역"), ("수수료 원장 입금", "수수료 입금"), ("수수료 원장", "수수료 입금 내역"),
+         ("입금 원장", "입금 내역"), ("원장 마지막 입금일", "마지막 입금결의일"), ("원장 입금일", "입금결의일"), ("원장 입금", "입금"),
+         ("원장 NO", "NO"), ("원장(입금)에", "입금 내역에"), ("원장", "입금 내역")]
+WHOLE = {"입금일": "입금결의일", "첫 입금": "첫 입금결의일", "마지막 입금": "최근 입금결의일"}   # 칸 이름(글자 전체가 같을 때만)
+
+
+def deword(o):
+    if isinstance(o, str):
+        if o in WHOLE: return WHOLE[o]
+        for a, b in WORDS: o = o.replace(a, b)
+        return o
+    if isinstance(o, list): return [deword(v) for v in o]
+    if isinstance(o, dict): return {deword(k) if "원장" in k else k: deword(v) for k, v in o.items()}
+    return o
 
 
 def check(rows):

@@ -724,36 +724,38 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzMain .kc').first().waitFor();
   const pick = (name) => vp.width < 760 ? page.selectOption('#dzNav .dz-pick select', name) : page.locator(`.dz-item[data-s="${name}"]`).click();
   const groups = await page.evaluate(() => [...document.querySelectorAll('#dzNav optgroup')].map((g) => g.label));
-  ok(`수수료 원장 묶음(${vp.name})`, groups.includes('수수료 원장') && (await page.locator('#dzNav option', { hasText: '입금 원장' }).count()) === 1);
-  // 기관별 약정·약정내역 행에 원장 입금(약정 연결 키로 찾음): 건수·최근 입금일, 원장 기간에 약정했는데 입금이 없으면 '없음', 펼치면 입금 건
+  ok(`수수료 입금 내역 묶음(${vp.name})`, groups.includes('수수료 입금 내역') && (await page.locator('#dzNav option[value="외화 수수료 입금 내역 (2025~)"]').count()) === 1);
+  // 기관별 약정·약정내역 행에 입금결의일(약정 연결 키로 찾음): 최근 입금결의일(여럿이면 ' 외 n건'), 기간 안에 약정했는데 입금이 없으면 '없음', 펼치면 입금 건
+  // 화면에 '원장'·'공동' 글자 없음(사용자 요청 2026-12-16)
   await pick('가상 기관별 약정');
   await page.locator('#dzBody .tb-q').first().waitFor();
   const ogTxt = await page.locator('#dzBody .blk >> nth=0').innerText();
-  ok(`기관별 약정에 원장 입금(${vp.name})`, ogTxt.includes('원장 입금') && ogTxt.includes('3건 · 2026-03-02') && ogTxt.includes('없음') && ogTxt.includes('수취완료'));
+  ok(`기관별 약정에 입금결의일(${vp.name})`, ogTxt.includes('입금결의일') && ogTxt.includes('2026-03-02 외 2건') && ogTxt.includes('없음') && ogTxt.includes('수취완료')
+    && !ogTxt.includes('원장') && !ogTxt.includes('공동'));
   await page.locator('#dzBody .blk >> nth=0').locator('tr.r.ex, article.cd.ex', { hasText: '2026-03-02' }).first().click();
-  ok(`원장 입금 펼치면 입금 건(${vp.name})`, (await page.locator('#dzBody .xd h4', { hasText: '수수료 원장 입금 3건' }).count()) === 1);
-  await pick('수수료 원장 요약');
-  await page.locator('#dzMain h2', { hasText: '원장 요약' }).waitFor();
-  ok('원장 요약: 지표 카드(약정 연결 포함)·연도별 차트', (await page.locator('#dzBody .kc').count()) === 7 && (await page.textContent('#dzBody .kc')).includes('0.62')
+  ok(`입금결의일 펼치면 입금 건(${vp.name})`, (await page.locator('#dzBody .xd h4', { hasText: '수수료 입금 3건' }).count()) === 1);
+  await pick('수수료 입금 내역 요약');
+  await page.locator('#dzMain h2', { hasText: '입금 내역 요약' }).waitFor();
+  ok('입금 내역 요약: 지표 카드(약정 연결 포함)·연도별 차트', (await page.locator('#dzBody .kc').count()) === 7 && (await page.textContent('#dzBody .kc')).includes('0.62')
     && (await page.textContent('#dzBody')).includes('약정 연결')
-    && (await page.locator('#dzBody svg.ch').count()) === 1 && (await page.textContent('#dzMain .eyebrow')).includes('원장 2025-02-10 ~ 2026-07-01'));
-  await pick('외화 수수료 입금 원장 (2025~)');
+    && (await page.locator('#dzBody svg.ch').count()) === 1 && (await page.textContent('#dzMain .eyebrow')).includes('입금결의일 2025-02-10 ~ 2026-07-01') && !(await page.textContent('#dzMain')).includes('원장'));
+  await pick('외화 수수료 입금 내역 (2025~)');
   await page.locator('#dzBody .tb-n').waitFor();
-  ok('입금 원장: 7건·통화별 외화 합계·원화 합계', (await page.textContent('#dzBody .tb-n')).startsWith('7건')
+  ok('입금 내역: 7건·통화별 외화 합계·원화 합계', (await page.textContent('#dzBody .tb-n')).startsWith('7건')
     && (await page.textContent('#dzBody')).includes('USD 41,300.00 · EUR 2,000.00') && (await page.textContent('#dzBody')).includes('62,335,000'));
-  ok('입금 원장: 관련 LP·약정금액·수수료율(대시보드 약정내역)', (await page.textContent('#dzBody')).includes('가상공제회') && (await page.textContent('#dzBody')).includes('USD 10M')
+  ok('입금 내역: 관련 LP·약정금액·수수료율(대시보드 약정내역)', (await page.textContent('#dzBody')).includes('가상공제회') && (await page.textContent('#dzBody')).includes('USD 10M')
     && (await page.textContent('#dzBody')).includes('0.1%'));
   await page.fill('#dzBody .tb-q', 'Beta'); await page.waitForTimeout(300);
-  ok('입금 원장 찾기', (await page.textContent('#dzBody .tb-n')).startsWith('2건'));
+  ok('입금 내역 찾기', (await page.textContent('#dzBody .tb-n')).startsWith('2건'));
   await page.fill('#dzBody .tb-q', '가상공제회'); await page.waitForTimeout(300);
   await page.locator('#dzBody .ex').first().click();
   await page.locator('#dzBody', { hasText: '약정내역 연결' }).waitFor({ timeout: 4000 }).catch(() => {});
-  ok('입금 원장: 눌러서 약정내역 연결 행', (await page.textContent('#dzBody')).includes('약정내역 연결') && (await page.textContent('#dzBody')).includes('2025 USD 10,000'));
+  ok('입금 내역: 눌러서 약정내역 연결 행', (await page.textContent('#dzBody')).includes('약정내역 연결') && (await page.textContent('#dzBody')).includes('2025 USD 10,000'));
   await page.fill('#dzBody .tb-q', ''); await page.waitForTimeout(250);
   await pick('펀드별 약정·입금');
   await page.locator('#dzBody .kc').first().waitFor();
   const fnd = await page.textContent('#dzBody');
-  ok('펀드별 약정·입금: 펀드·판정·약정·원장 입금', fnd.includes('가상 Alpha I') && fnd.includes('가상 Beta II') && fnd.includes('일부 입금') && fnd.includes('USD 30M'));
+  ok('펀드별 약정·입금: 펀드·판정·약정·입금', fnd.includes('가상 Alpha I') && fnd.includes('가상 Beta II') && fnd.includes('일부 입금') && fnd.includes('USD 30M'));
   await pick('정기수수료 연도별');
   await page.locator('#dzBody .kc').first().waitFor();
   const rec = await page.textContent('#dzBody');
@@ -762,15 +764,15 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzBody .kc').first().waitFor();
   ok('신고기간별 대사: 건 없는 기간·메모·대사 상태', (await page.textContent('#dzBody')).includes('2025-2기 확정') && (await page.textContent('#dzBody')).includes('가상 기간 설명')
     && (await page.textContent('#dzBody')).includes('대사 완료') && (await page.textContent('#dzBody')).includes('신고 대사'));
-  await pick('수수료 원장 확인 필요');
+  await pick('수수료 입금 내역 확인 필요');
   await page.locator('#dzBody .kc').first().waitFor();
   const ck = await page.textContent('#dzBody');
   ok('확인 필요: 추정·회계부 차이 묶음', ck.includes('추정 값') && ck.includes('회계부 신고액과 다른 건') && ck.includes('-10,000') && ck.includes('가상 확인 메모'));
-  await pick('수수료 원장 크로스체크');   // 앱메모 xcheck 가 있을 때만 생기는 7번째 쪽
+  await pick('수수료 입금 내역 크로스체크');   // 앱메모 xcheck 가 있을 때만 생기는 7번째 쪽
   await page.locator('#dzMain h2', { hasText: '크로스체크' }).waitFor();
   const xc = await page.textContent('#dzBody');
-  ok('크로스체크: 분할 일정·약정내역 대조·수익 이력 대조·인보이스 번호·메모', xc.includes('분할 일정') && xc.includes('가상 Alpha Fund I') && xc.includes('약정내역 ↔ 원장')
-    && xc.includes('가상 약정 대조 메모') && xc.includes('수익 이력') && xc.includes('가상 원장에 없음')
+  ok('크로스체크: 분할 일정·약정내역 대조·수익 이력 대조·인보이스 번호·메모', xc.includes('분할 일정') && xc.includes('가상 Alpha Fund I') && xc.includes('약정내역 ↔ 입금 내역')
+    && xc.includes('가상 약정 대조 메모') && xc.includes('수익 이력') && xc.includes('가상 입금 내역에 없음') && !xc.includes('원장')
     && xc.includes('인보이스 번호') && xc.includes('가상 연내 계획 메모') && (await page.locator('#dzBody .kc').count()) === 4);
   // 계약 → 약정 → 청구 → 입금 흐름(사용자 요청 2026-12-16): ① 묶음 맨 앞 '계약 → 입금 흐름' 쪽 + 계약 표 행을 누르면 서랍(계약 조건·LP 약정·청구·입금)
   ok(`흐름 쪽이 ① 묶음 맨 앞(${vp.name})`, await page.evaluate(() => { const o = [...document.querySelectorAll('#dzNav [data-s], #dzNav option')].map((x) => x.dataset.s || x.value); return o.indexOf('계약 → 입금 흐름') >= 0 && o.indexOf('계약 → 입금 흐름') < o.indexOf('가상 계약서'); }));
@@ -791,13 +793,13 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.keyboard.press('Escape');
   ok(`계약 서랍: Esc 로 닫힘(${vp.name})`, await page.locator('#flDd').isHidden());
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-fees.png`), fullPage: vp.width < 760 });
-  if (vp.width >= 760) {   // 통합 검색이 원장 표도 찾는다
+  if (vp.width >= 760) {   // 통합 검색이 입금 내역 표도 찾는다
     await page.click('#gsq'); await page.fill('#gsq', 'Epsilon');
-    await page.locator('#gsBody', { hasText: '입금 원장' }).waitFor({ timeout: 5000 }).catch(() => {});
-    ok('통합 검색: 수수료 원장 행도', (await page.textContent('#gsBody')).includes('입금 원장'));
+    await page.locator('#gsBody', { hasText: '입금 내역' }).waitFor({ timeout: 5000 }).catch(() => {});
+    ok('통합 검색: 수수료 입금 내역 행도', (await page.textContent('#gsBody')).includes('입금 내역'));
     await page.keyboard.press('Escape');
   }
-  ok(`수수료 원장(${vp.name}) 오류 없음` + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  ok(`수수료 입금 내역(${vp.name}) 오류 없음` + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
   await ctx.close();
 }
 serveFees = false;
