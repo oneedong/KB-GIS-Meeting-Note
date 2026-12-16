@@ -1168,6 +1168,29 @@ def ranking(rows, ys, f, title, sub, tid, n=10):
     return {"t": "bars", "id": tid, "title": title, "sub": sub, "f": f, "sets": sets, "def": "전체", "rank": True}
 
 
+# 국내 LP별 순위: 기타·Reporting fee·Annual Fee 는 빼고(검증용 행), KPOST 보험과·예금과·공동은 한 줄로 (사용자 요청 2026-12-16 — 엑셀 Top10 과 같음)
+LP_RANK_EXCL = {"기타", "Reporting fee", "Annual Fee"}
+
+
+def lp_rank_rows(rows, ys):
+    out, kp = [], None
+    for r in rows:
+        n = r["c"]["nm"]
+        if n in LP_RANK_EXCL:
+            continue
+        if n.upper().startswith("KPOST"):
+            if kp is None:
+                kp = {"c": {"nm": "KPOST (보험과·예금과 합산)"}}
+                out.append(kp)
+            for y in ys:
+                v = r["c"].get(f"y{y}")
+                if v:
+                    kp["c"][f"y{y}"] = (kp["c"].get(f"y{y}") or 0) + v
+            continue
+        out.append(r)
+    return out
+
+
 def v_lp(s, ctx):
     h = s.find(lambda x: x.strip() == "기관명", 1, 15, 1, 4)
     if not h: raise ValueError("머리글 '기관명' 없음")
@@ -1182,7 +1205,7 @@ def v_lp(s, ctx):
     yl = [y for y, _ in ys]
     blocks = [{"t": "kpis", "id": "k", "items": [kpi(f"{y} 발생 수수료", (foot[0]["c"].get(f"y{y}") or 0) / 1e3 if foot else 0, "n0", "USD천",
                                                    f"기관 {len([r for r in rows if r['c'].get(f'y{y}')])}곳") for y in yl[-3:]]},
-              ranking(rows, yl, "usdk", "연도별 수익 기여 Top 10", "USD천 · 발생기준", "rk")]
+              ranking(lp_rank_rows(rows, yl), yl, "usdk", "연도별 수익 기여 Top 10", "USD천 · 발생기준 · 기타·Reporting fee·Annual Fee 제외, KPOST 합산", "rk")]
     cols = [col("nm", "기관명")] + [col(f"y{y}", f"{y}년", "usd", sum=1) for y in yl] + [col("nt", "비고")]
     blocks.append(drop_empty_cols({"t": "table", "id": "lp", "title": "기관별 수익 기여", "sub": "USD · 발생기준", "cols": cols, "rows": rows, "foot": foot,
                                    "sort": {"k": f"y{yl[-1]}", "d": -1}, "card": {"title": "nm", "amt": f"y{yl[-1]}", "meta": [f"y{yl[-2]}"] if len(yl) > 1 else []}}))
