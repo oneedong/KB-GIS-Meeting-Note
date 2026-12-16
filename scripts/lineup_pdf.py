@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """해외대체 펀드 라인업 엑셀 → LP 제공용 PDF (A4 세로, KB GIS 앱과 같은 톤).
 
-    python3 scripts/lineup_pdf.py <KB_Securities_Offshore_Fund_Line-Up_YYMM.xlsx> <out.pdf> [--font-dir <Pretendard otf 폴더>]
+    python3 scripts/lineup_pdf.py <KB_Securities_Offshore_Fund_Line-Up_YYMM.xlsx> <out.pdf> [--font-dir <Pretendard otf 폴더>] [--ac 'Private Equity,Private Credit']
 
 - 내용은 엑셀 'A4 인쇄' 시트와 같은 칸만: 전략·투자대상·지역·구조·목표규모·목표수익률·개요·실적 + 모집 상태·일정
   (비고·최종 수정일 같은 내부용 칸은 넣지 않는다). 셀 글자는 그대로, 빈 칸('-')은 줄째 뺀다.
@@ -21,6 +21,9 @@ args = sys.argv[1:]
 font_dir = None
 if '--font-dir' in args:
     i = args.index('--font-dir'); font_dir = args[i + 1]; del args[i:i + 2]
+ONLY = None  # --ac 'Private Equity,Private Credit' → 그 자산군만(사용자 요청 2026-12-16)
+if '--ac' in args:
+    i = args.index('--ac'); ONLY = [x.strip() for x in args[i + 1].split(',') if x.strip()]; del args[i:i + 2]
 SRC, OUT = args[0], args[1]
 
 if font_dir:
@@ -59,6 +62,10 @@ for r in range(1, ws.max_row + 1):
     funds.append(d)
 nos = [f['no'] for f in funds]
 if nos != list(range(1, len(funds) + 1)): sys.exit(f'번호가 연속이 아님: {nos}')
+if ONLY:
+    bad = [a for a in ONLY if a not in ACS]
+    if bad: sys.exit(f'모르는 자산군: {bad} (가능: {ACS})')
+    funds = [f for f in funds if f['ac'] in ONLY]
 
 # 요약 시트(By Asset Class): 자산군별 주요 전략
 strat = {}
@@ -267,7 +274,7 @@ tr {{ break-inside:avoid; page-break-inside:avoid; }}
 .notes {{ margin-top:4mm; color:var(--muted); font-size:6.8pt; break-inside:avoid; }}
 </style></head><body>
 <div class="top">
-  <div><h1>해외대체 펀드 라인업</h1><div class="en">KB Securities Offshore Alternative Fund Line-up · 글로벌상품영업부</div></div>
+  <div><h1>해외대체 펀드 라인업{(' — ' + ' · '.join(ONLY)) if ONLY else ''}</h1><div class="en">KB Securities Offshore Alternative Fund Line-up · 글로벌상품영업부</div></div>
 </div>
 <h2>자산군별 현황</h2>
 {SUMMARY}
