@@ -5,17 +5,18 @@
 
 body.dashmode .page{max-width:var(--page-max)}   /* 2026-11-17 PC 넓게: 공통 최대 폭 */
 .dz{display:grid;grid-template-columns:212px minmax(0,1fr);gap:18px;align-items:start}
-.dz-nav{position:sticky;top:118px;display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+.dz-nav{position:sticky;top:118px;display:flex;flex-direction:column;gap:1px;background:none;border:0;padding:2px 4px 8px 0;max-height:calc(100vh - 140px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--faint) transparent}
 /* 목록이 화면보다 길면 항목을 줄이지 말고 목록 안에서 스크롤(줄이면 글자 아래가 잘려 겹쳐 보였음) */
 .dz-nav>*{flex:none}
-/* 묶음 머리(사용자 요청 2026-12-14: 하위 시트와 구분이 잘 안 됨) — 회색 띠 + 굵은 진한 글자 + 시트 수, 그 아래 시트는 들여 씀 */
-.dz-grp{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 3px;padding:7px 10px;background:var(--head);border-bottom:1px solid var(--rule);border-radius:2px 2px 0 0;font:700 12.5px/1.3 var(--f-body);letter-spacing:.02em;color:var(--fg)}
-.dz-grp i{font:600 11px/1 var(--f-body);font-style:normal;color:var(--muted)}
-.dz-grp~.dz-item{padding-left:20px}
-.dz-item{appearance:none;border:0;background:none;color:var(--fg);font:500 13px/1.35 var(--f-body);text-align:left;padding:7px 10px;border-radius:2px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}  /* 긴 시트 이름은 두 줄로(잘라서 … 하지 않음) */
-.dz-item:hover{background:var(--soft)}
-.dz-item[aria-current="true"]{background:var(--sel);box-shadow:inset 3px 0 0 var(--kb-yellow);font-weight:700}
-.dz-item.sum{font-weight:700}
+/* 묶음 머리(사용자 요청 2026-12-14: 하위 시트와 구분이 잘 안 됨) — 굵은 진한 글자 + 시트 수, 그 아래 시트는 들여 씀.
+   2026-12-16 회색 띠·상자는 뺌(사용자: '연회색 모서리·사각형이 밤티') — 묶음 사이는 가는 선 하나 */
+.dz-grp{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 2px;padding:12px 10px 3px;background:none;border-top:1px solid var(--line);border-radius:0;font:700 12.5px/1.3 var(--f-body);letter-spacing:.02em;color:var(--fg)}
+.dz-grp i{font:600 11px/1 var(--f-body);font-style:normal;color:var(--faint)}
+.dz-grp~.dz-item{padding-left:18px}
+.dz-item{appearance:none;border:0;background:none;color:var(--muted);font:500 13px/1.35 var(--f-body);text-align:left;padding:6px 10px;border-radius:2px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}  /* 긴 시트 이름은 두 줄로(잘라서 … 하지 않음) */
+.dz-item:hover{color:var(--fg)}
+.dz-item[aria-current="true"]{background:var(--sel);box-shadow:inset 3px 0 0 var(--kb-yellow);font-weight:700;color:var(--fg)}
+.dz-item.sum{font-weight:700;color:var(--fg)}
 .dz-pick{display:none}   /* 휴대폰에서만: 묶음별 시트 선택 상자 */
 /* 달러 금액 옆 억원 환산(기준일 환율) — 값 아래 작게 */
 .krw{display:block;font-size:11px;font-weight:500;color:var(--muted);line-height:1.25;white-space:nowrap}
@@ -396,9 +397,9 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
 /* 한눈에(A3) — 대시보드(Demo) 시트 인쇄 영역을 엑셀 배치 그대로(2026-11-23) */
 .a3tools{justify-content:space-between;margin-bottom:8px}
 .a3cap{font-size:12px;color:var(--muted)}
-.a3wrap{overflow:auto;touch-action:pan-x pan-y;background:var(--panel);border:1px solid var(--line);border-radius:2px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.a3wrap{overflow:auto;touch-action:pan-x pan-y;background:var(--panel);border:0;border-radius:2px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .a3{position:relative;margin:0;background:var(--panel);color:var(--fg);font-family:var(--f-body);line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.01em;
-  --a3-ln:color-mix(in srgb, var(--fg) 9%, transparent);--a3-ln2:color-mix(in srgb, var(--kb-gray) 50%, transparent);
+  --a3-ln:color-mix(in srgb, var(--fg) 7%, transparent);--a3-hl:color-mix(in srgb, var(--fg) 28%, transparent);--a3-ln2:color-mix(in srgb, var(--kb-gray) 50%, transparent);
   --a3-head:var(--head);--a3-sum:color-mix(in srgb, var(--kb-yellow) 9%, var(--panel));--a3-sum2:color-mix(in srgb, var(--kb-yellow) 20%, var(--panel));
   --a3-rs2:color-mix(in srgb, #B5AA97 32%, var(--panel));--a3-rs3:color-mix(in srgb, #8FB0E8 34%, var(--panel))}
 .a3 .a3c{position:absolute;box-sizing:border-box;display:flex;padding:0 3px;overflow:hidden;white-space:nowrap}
@@ -462,16 +463,21 @@ dl.kv dd.n{font-variant-numeric:tabular-nums}
 .a3 .a3c{transition:none}
 .a3wrap:fullscreen{border:0;border-radius:0;box-shadow:none;padding:0;background:var(--panel)}
 .a3wrap:fullscreen .a3{margin:0 auto}
-/* 월말 대시보드(2026-11-23): 기준 달 고르기 + 지난 달을 볼 때 노랑 띠 */
-.dz-asof{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);flex:none}
-.dz-asof>span{white-space:nowrap}
+/* 월말 대시보드(2026-11-23) → 기준 달 단추 줄(2026-12-16, 사용자 요청: '동적으로 — 11월 말·10월 말도'): 지난 월말 → 최신, 고른 달 = KB 노랑.
+   지난 달을 볼 때는 위에 노랑 왼쪽 줄 안내(상자 없이) */
+.dz-mon{display:inline-flex;align-items:center;gap:2px;flex:none;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.dz-mon::-webkit-scrollbar{display:none}
+.dz-mon-l{font-size:12px;color:var(--muted);margin-right:6px;white-space:nowrap}
+.dz-mon button{appearance:none;border:0;background:none;font:600 13px/1.2 var(--f-body);color:var(--muted);padding:6px 11px;border-radius:4px;cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s}
+.dz-mon button small{font-size:11.5px;font-weight:500}
+.dz-mon button:hover{color:var(--fg);background:var(--soft)}
+.dz-mon button[aria-pressed="true"]{background:var(--kb-yellow);color:#2A2621;font-weight:700}
+.dz-mon button:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
+.dz-past{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 4px;padding:3px 0 3px 12px;border-left:3px solid var(--kb-yellow);font-size:13px;color:var(--fg)}
 .dz-past small{color:var(--muted);font-size:12px}
-.dz-asof select{font:inherit;font-size:13px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:5px 26px 5px 9px;min-height:32px}
-.dz-asof.past select{border-color:var(--kb-yellow);background:var(--sel);font-weight:700}
-.dz-past{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:8px 12px;border-radius:2px;
-  background:var(--sel);border:1px solid color-mix(in srgb, var(--kb-yellow) 60%, transparent);font-size:13px;color:var(--fg)}
-.dz-past.err{background:color-mix(in srgb, var(--s-watch) 12%, var(--panel));border-color:color-mix(in srgb, var(--s-watch) 40%, transparent)}
-@media (max-width:760px),(pointer:coarse){.dz-asof select{min-height:38px}}
+.dz-past.err{border-left-color:var(--s-watch)}
+.dz-link{appearance:none;border:0;background:none;padding:4px 0;font:600 13px var(--f-body);color:var(--fg);cursor:pointer;text-decoration:underline;text-decoration-color:var(--kb-gold);text-underline-offset:3px}
+@media (max-width:760px),(pointer:coarse){.dz-mon button{min-height:36px;padding:6px 12px}}
 /* 근거 보기(2026-12-11): 한눈에 칸을 누르면 오른쪽 서랍(휴대폰은 전체 화면) — 엑셀 칸 vs 근거 합계·근거 설명·보기(일자·주·월·분기)·기간·누적·막대 차트(누르면 그 기간만)·원본 행 표 */
 .a3 .dd-c{cursor:pointer}
 .a3 .a3c.dd-c:hover{outline:2px solid color-mix(in srgb,var(--kb-yellow) 75%,transparent);outline-offset:-2px;z-index:2}
@@ -590,3 +596,28 @@ body.dd-on-body{overflow:hidden}
 .kc-bar{height:6px;border-radius:0;background:color-mix(in srgb,var(--fg) 8%,var(--panel));margin:5px 0 3px}
 .kc-s{color:var(--fg)}
 @media (min-width:761px){.kc-v{font-size:23px}.kcards.big .kc-v{font-size:26px}.kc-bar{height:6px;margin:4px 0 2px}}
+
+/* ── 2026-12-16 깔끔하게(사용자: '연회색 모서리·사각형이 밤티 — 깔끔한 디자인으로') ──────────────
+   보기 전환 = 머리 노랑 줄 위에 얹힌 밑줄 탭, 확대 단추 = 테두리 없는 글자 단추, 정리 화면 패널·지표 줄 = 테두리 없이 흰 바탕 */
+.dz-head .dz-seg{background:none;border:0;padding:0;gap:20px;margin-bottom:-11px}
+.dz-head .dz-seg button{padding:7px 1px 9px;border-radius:0;color:var(--muted);font-weight:600;border-bottom:2px solid transparent;box-shadow:none}
+.dz-head .dz-seg button:hover{color:var(--fg)}
+.dz-head .dz-seg button[aria-pressed="true"]{background:none;box-shadow:none;color:var(--fg);border-bottom-color:var(--fg)}
+.a3tools .sh-zoom{gap:2px}
+.a3tools .sh-zoom .btn{border:0;background:none;color:var(--muted);font-weight:600;padding:5px 9px;border-radius:4px}
+.a3tools .sh-zoom .btn:hover{background:var(--soft);color:var(--fg)}
+.a3tools #zLab{min-width:42px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dz .pnl,.dz .kcards{border-color:transparent}
+/* 한눈에: 지표 카드 구역은 테두리 없이, 지표 값 오른쪽에 전월 말 대비, 바뀐 칸은 잠깐 노랗게 */
+.a3 .a3c.cz{border:0!important}
+.a3 .a3dl{position:absolute;box-sizing:border-box;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 6px 4px;pointer-events:none;color:var(--muted);white-space:nowrap;line-height:1.15;text-align:right}
+.a3 .a3dl span{display:flex;flex-direction:column;align-items:flex-end}
+.a3 .a3dl b{font-weight:700;color:var(--fg)}
+.a3 .a3dl small{font-size:.86em;font-weight:500}
+.a3 .a3dl.dn b{color:var(--neg)}
+.a3 .a3c.chg{animation:a3chg 1.5s ease-out}
+@keyframes a3chg{0%,30%{box-shadow:inset 0 0 0 999px color-mix(in srgb, var(--kb-yellow) 24%, transparent)}100%{box-shadow:inset 0 0 0 999px transparent}}
+.kc-d{font-size:12px;color:var(--muted);line-height:1.3;font-variant-numeric:tabular-nums}
+.kc-d b{color:var(--fg);font-weight:700;margin-right:2px}
+.kc-d.dn b{color:var(--neg)}
+@media (prefers-reduced-motion: reduce){.a3 .a3c.chg{animation:none}}

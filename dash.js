@@ -178,17 +178,140 @@ const Dash = (() => {
     return `${y}년 ${m}월${end ? "말" : ""} · ${m}/${d}${end ? "" : " 기준"}`;
   }
   function toLive() { if (!cur) return; cur = ""; D = LIVE; buildStyles(); }
+  const snapP = {};
+  function loadSnap(m) {   // 지난 달 보관본 열기(한 번만) → 데이터 또는 null
+    if (SNAP[m]) return Promise.resolve(SNAP[m]);
+    if (!snapP[m]) snapP[m] = Vault.openExtra(`dash-hist/${m}.enc.json`).then((r) => {
+      delete snapP[m]; if (r.data) { index(r.data); SNAP[m] = r.data; return r.data; } prevBad[m] = r.error || "x"; return null;
+    }).catch(() => { delete snapP[m]; prevBad[m] = "network"; return null; });
+    return snapP[m];
+  }
   async function setAsof(m) {
     hErr = "";
-    if (!m) { toLive(); paint(); return; }
-    if (!SNAP[m]) {
-      const b = $("#dzBody"); if (b) b.innerHTML = `<div class="empty">${h(mLabel(HIST.find((x) => x.m === m) || { m, asof: m + "-01" }))} 대시보드를 여는 중…</div>`;
-      const r = await Vault.openExtra(`dash-hist/${m}.enc.json`);
-      if (!r.data) { hErr = r.error === "network" ? "그 달 대시보드를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요." : "그 달 대시보드를 열지 못했습니다."; toLive(); paint(); return; }
-      index(r.data); SNAP[m] = r.data;
+    const body0 = $("#dzBody"), mo = motionSnap(body0);   // 바꾸기 전 화면(차트 막대·숫자) → 바뀐 뒤 그 자리에서 새 값으로 움직임
+    const pv = HIST.find((x) => x.m < (m || String(LIVE.asof || "").slice(0, 7)));
+    if (m && !SNAP[m]) {
+      if (body0) body0.innerHTML = `<div class="empty">${h(mLabel(HIST.find((x) => x.m === m) || { m, asof: m + "-01" }))} 대시보드를 여는 중…</div>`;
+      const d = await loadSnap(m);
+      if (!d) { hErr = prevBad[m] === "network" ? "그 달 대시보드를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요." : "그 달 대시보드를 열지 못했습니다."; delete prevBad[m]; toLive(); paint(); return; }
     }
-    cur = m; D = SNAP[m]; buildStyles(); paint();
+    if (pv && !SNAP[pv.m] && !prevBad[pv.m]) await loadSnap(pv.m);   // 전월 말 대비도 한 번에(나중에 다시 그리며 움직임이 끊기지 않게)
+    if (!m) toLive(); else { cur = m; D = SNAP[m]; buildStyles(); }
+    paint(); motionPlay($("#dzBody"), mo);
   }
+  // '11월 말'·'11/20'(그 달 기준일 뒤로 영업일이 남았으면) — 최신과 다른 해면 앞에 연도
+  function monTag(x) {
+    const [y, m] = x.m.split("-").map(Number), end = mLabel(x).includes("말 ·");
+    return (String(y) !== String(LIVE.asof || "").slice(0, 4) ? `${y}년 ` : "") + (end ? `${m}월 말` : md(x.asof));
+  }
+  // 전월 말 대비(사용자 요청 2026-12-16: '대시보드 동적으로 — 11월 말·10월 말도') — 지금 보는 것(최신·지난 달)의 바로 앞 월말 보관본.
+  // 아직 안 열었으면 열고 나서 다시 그린다(못 열면 대비 없이).
+  const prevOf = () => { const lm = cur || String(LIVE.asof || "").slice(0, 7); return HIST.find((x) => x.m < lm) || null; };
+  const prevBad = {};
+  function prevData() {
+    const p = prevOf(); if (!p) return null;
+    if (SNAP[p.m]) return { x: p, d: SNAP[p.m] };
+    if (!snapP[p.m] && !prevBad[p.m]) loadSnap(p.m).then((d) => { if (d) paint(); });
+    return null;
+  }
+
+  // ── 움직임(사용자 요청 2026-12-16: '동적 차트 — 바뀔 때마다 차트가 맞춰서 움직이게') ──────────
+  // 바꾸기 전 화면을 재 두고(motionSnap) 새로 그린 뒤(motionPlay) 그 자리에서 새 값으로: 막대는 0 선을 축으로 늘고 줄고,
+  // 순위 막대·달성 막대는 폭이, 지표 숫자는 이전 값에서 굴러가고, 한눈에의 바뀐 칸은 잠깐 노랗게. 움직임 줄이기 설정이면 없음.
+  const RM = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const EASE = "cubic-bezier(.2,.75,.25,1)", DUR = 650;
+  function motionSnap(root) {
+    if (!root || RM()) return null;
+    const S = { ch: new Map(), hb: [], kc: new Map(), a3: new Map(), ab: [] };
+    $$("svg.ch[data-ck]", root).forEach((sv) => {
+      const k = sv.dataset.ck; if (!k || S.ch.has(k)) return;
+      const o = new Map(); $$("[data-k]", sv).forEach((p) => o.set(p.dataset.k, +p.dataset.f || 0)); S.ch.set(k, o);
+    });
+    $$(".hb", root).forEach((hb) => { const o = new Map(); $$(".hb-r", hb).forEach((r) => { const y = $(".hb-y", r), i = $(".hb-t i", r); if (y && i) o.set(y.title || y.textContent, parseFloat(i.style.width) || 0); }); S.hb.push(o); });
+    $$(".kc", root).forEach((c) => {
+      const l = $(".kc-l", c), v = $(".kc-v", c), b = $(".kc-bar i", c);
+      if (l && v) S.kc.set(l.textContent, { t: v.firstChild && v.firstChild.nodeType === 3 ? v.firstChild.nodeValue : "", w: b ? parseFloat(b.style.width) : null });
+    });
+    $$(".a3 .a3c[data-r]", root).forEach((d) => { const sp = d.querySelector(":scope > span"); S.a3.set(d.dataset.r + ":" + d.dataset.c, sp ? sp.textContent : ""); });
+    $$(".a3 .a3bar i", root).forEach((i) => S.ab.push(parseFloat(i.style.width) || 0));
+    return S;
+  }
+  const NPART = /^(\D*?)(-?[\d,]*\.?\d+)(\D*)$/;
+  function tween(node, from, to) {   // 글자 노드의 숫자를 from → to 로(소수 자리·쉼표는 새 글자 그대로)
+    const a = NPART.exec(from.trim()), b = NPART.exec(to.trim());
+    if (!a || !b || a[1] !== b[1] || a[3] !== b[3]) return false;
+    const x0 = parseFloat(a[2].replace(/,/g, "")), x1 = parseFloat(b[2].replace(/,/g, "")); if (!isFinite(x0) || !isFinite(x1) || x0 === x1) return false;
+    const dg = (b[2].split(".")[1] || "").length, cm = b[2].includes(","), t0 = performance.now(), keep = node.nodeValue;
+    const out = (v) => b[1] + (cm ? num(v, dg) : v.toFixed(dg)) + b[3];
+    const lead = keep.match(/^\s*/)[0], tail = keep.match(/\s*$/)[0];
+    const step = (t) => {
+      if (!node.isConnected) return;
+      const k = Math.min(1, (t - t0) / DUR), e = 1 - Math.pow(1 - k, 3);
+      node.nodeValue = k >= 1 ? keep : lead + out(x0 + (x1 - x0) * e) + tail;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    node.nodeValue = lead + out(x0) + tail; requestAnimationFrame(step); return true;
+  }
+  function motionPlay(root, S) {
+    if (!S || !root || RM()) return;
+    const go = [];   // [요소, 속성, 최종 값]
+    $$("svg.ch[data-ck]", root).forEach((sv) => {
+      const o = S.ch.get(sv.dataset.ck); if (!o) return;
+      let moved = false;
+      $$("[data-k]", sv).forEach((p) => {
+        const f = +p.dataset.f || 0; if (f <= 0) return;
+        const s0 = Math.max(0, Math.min(4, (o.get(p.dataset.k) || 0) / f)); if (Math.abs(s0 - 1) < 0.004) return;
+        p.style.transition = "none"; p.style.transform = `scaleY(${s0.toFixed(4)})`; go.push([p, "transform", ""]); moved = true;
+      });
+      if (moved) $$("text.vl", sv).forEach((t) => { t.style.transition = "none"; t.style.opacity = "0"; go.push([t, "opacity", ""]); });
+    });
+    $$(".hb", root).forEach((hb, n) => {
+      const o = S.hb[n]; if (!o) return;
+      $$(".hb-r", hb).forEach((r) => {
+        const y = $(".hb-y", r), i = $(".hb-t i", r); if (!y || !i) return;
+        const w = i.style.width, w0 = o.get(y.title || y.textContent) || 0; if (Math.abs(w0 - parseFloat(w)) < 0.05) return;
+        i.style.transition = "none"; i.style.width = w0 + "%"; go.push([i, "width", w]);
+      });
+    });
+    $$(".kc", root).forEach((c) => {
+      const l = $(".kc-l", c), v = $(".kc-v", c), b = $(".kc-bar i", c), o = l && S.kc.get(l.textContent); if (!o) return;
+      if (v && v.firstChild && v.firstChild.nodeType === 3 && o.t) tween(v.firstChild, o.t, v.firstChild.nodeValue);
+      if (b && o.w != null && Math.abs(o.w - parseFloat(b.style.width)) >= 0.05) { const w = b.style.width; b.style.transition = "none"; b.style.width = o.w + "%"; go.push([b, "width", w]); }
+    });
+    if (S.a3.size) {
+      $$(".a3 .a3c[data-r]", root).forEach((d) => {
+        const k = d.dataset.r + ":" + d.dataset.c; if (!S.a3.has(k)) return;
+        const sp = d.querySelector(":scope > span"), t = sp ? sp.textContent : "", t0 = S.a3.get(k);
+        if (!t || !t0 || t === t0) return;
+        if (!d.classList.contains("band")) d.classList.add("chg"); setTimeout(() => d.classList.remove("chg"), 1500);
+        if (d.classList.contains("kv") && sp.firstChild && sp.firstChild.nodeType === 3) tween(sp.firstChild, t0, sp.firstChild.nodeValue);
+      });
+      $$(".a3 .a3bar i", root).forEach((i, n) => { const w0 = S.ab[n]; if (w0 == null) return; const w = i.style.width; if (Math.abs(w0 - parseFloat(w)) < 0.05) return; i.style.transition = "none"; i.style.width = w0 + "%"; go.push([i, "width", w]); });
+    }
+    if (!go.length) return;
+    void root.offsetHeight;   // 시작 모양을 먼저 그리게
+    requestAnimationFrame(() => go.forEach(([el, p, v]) => {
+      el.style.transition = p === "opacity" ? `opacity .35s ease ${DUR * 0.55}ms` : `${p} ${DUR}ms ${EASE}`;
+      el.style[p] = v;
+    }));
+  }
+  // 같은 시트·같은 블록 id 의 지표 카드를 이름으로 맞춘다(한 번만 나오는 이름만 — 연도별 탭처럼 같은 이름이 여럿이면 비교하지 않음)
+  function kpiCtx(sheetName) {
+    const P = prevData(); if (!P) return null;
+    const cache = {}, one = (d, id) => {
+      const s = d.sheets.find((x) => x.name === sheetName), m = new Map(), dup = new Set();
+      if (s) walk(s.view || [], (b) => { if (b.t !== "kpis" || (b.id || "") !== id) return; b.items.forEach((k) => { if (m.has(k.l)) dup.add(k.l); m.set(k.l, k); }); });
+      dup.forEach((l) => m.delete(l)); return m;
+    };
+    return { tag: monTag(P.x), get(id, l) { id = id || ""; if (!cache[id]) cache[id] = [one(P.d, id), one(D, id)]; return cache[id][1].has(l) ? cache[id][0].get(l) : null; } };
+  }
+  function kDelta(k, p) {   // → { t: '+0.20억원', s: 1 | -1 | 0 } — 단위·형식이 같은 숫자만, 비율은 빼고
+    if (!p || typeof k.v !== "number" || typeof p.v !== "number" || (k.u || "") !== (p.u || "") || (k.f || "n0") !== (p.f || "n0") || /^(pct|bar|pct0|pct2|bool|int)$/.test(k.f || "")) return null;
+    const dv = k.v - p.v, a = fmt(Math.abs(dv), k.f || "n0");
+    if (a === "-" || !/[1-9]/.test(a)) return { t: "변동 없음", s: 0 };
+    return { t: `${dv > 0 ? "+" : "−"}${a}${k.u || ""}`, s: dv > 0 ? 1 : -1 };
+  }
+  let KCTX = null;
 
   // ── 쪽(요약 / 시트) ─────────────────────────────────────
   function paintPage() {
@@ -205,13 +328,14 @@ const Dash = (() => {
     const seg = canView && canGrid ? `<div class="seg dz-seg" role="group" aria-label="보기 방식">${canA3 ? `<button type="button" data-m="a" aria-pressed="${m === "a"}">한눈에</button>` : ""}<button type="button" data-m="v" aria-pressed="${m === "v"}">정리 화면</button><button type="button" data-m="g" aria-pressed="${m === "g"}">엑셀 원본</button></div>` : "";
     const gs = isSum && m === "v" ? `<div class="gfind"><input type="search" id="gq" placeholder="대시보드 전체에서 찾기 (운용사·펀드·기관…)" aria-label="대시보드 전체에서 찾기" autocomplete="off"></div>` : "";
     const hx = HIST.find((x) => x.m === cur);
-    const asof = HIST.length ? `<label class="dz-asof${cur ? " past" : ""}"><span>기준</span><select id="dzAsof" aria-label="대시보드 기준 달 고르기 (월말)"><option value="">최신 · ${h(md(LIVE.asof))}</option>${HIST.map((x) => `<option value="${h(x.m)}"${cur === x.m ? " selected" : ""}>${h(mLabel(x))}</option>`).join("")}</select></label>` : "";
-    const past = hx ? `<div class="dz-past" role="status"><span><b>${h(mLabel(hx))}</b> 대시보드를 보는 중 · 기준일 ${h(D.asof)} <small>(수수료 원장 쪽은 최신에만)</small></span><button type="button" class="btn sm" id="dzLive">최신으로</button></div>`
+    // 기준 달(사용자 요청 2026-12-16: '동적으로 — 11월 말·10월 말도'): 지난 월말 → 최신 순서의 단추 줄(예전 드롭다운은 잘 안 보였음)
+    const asof = HIST.length ? `<div class="dz-mon" role="group" aria-label="대시보드 기준 — 월말"><span class="dz-mon-l">기준</span>${HIST.slice().reverse().map((x) => `<button type="button" data-m="${h(x.m)}" aria-pressed="${cur === x.m}" title="${h(mLabel(x))} 대시보드">${h(monTag(x))}</button>`).join("")}<button type="button" data-m="" aria-pressed="${!cur}" title="최신 대시보드 · 기준일 ${h(LIVE.asof)}">최신 <small>${h(md(LIVE.asof))}</small></button></div>` : "";
+    const past = hx ? `<div class="dz-past" role="status"><span><b>${h(mLabel(hx))}</b> 대시보드를 보는 중 · 기준일 ${h(D.asof)} <small>(수수료 원장 쪽은 최신에만)</small></span><button type="button" class="dz-link" id="dzLive">최신으로 →</button></div>`
       : hErr ? `<div class="dz-past err" role="alert"><span>${h(hErr)}</span></div>` : "";
     $("#dzMain").innerHTML = `${past}
       <div class="dz-head"><div class="t"><div class="eyebrow">${eyebrow}</div><h2>${h(title)}</h2>${!isSum && s.short !== s.name ? `<div class="sub2">${h(s.name)}</div>` : ""}</div>${asof}${meta}${seg}</div>
       ${gs}<div id="dzBody" class="dz-body"></div>`;
-    const asel = $("#dzAsof"); if (asel) asel.onchange = () => setAsof(asel.value);
+    $$("#dzMain .dz-mon button").forEach((b) => b.onclick = () => { if (b.dataset.m !== cur) setAsof(b.dataset.m); });
     const lv = $("#dzLive"); if (lv) lv.onclick = () => setAsof("");
     $$("#dzMain .dz-seg button").forEach((b) => b.onclick = () => { mode[sel] = b.dataset.m; paintPage(); });
     const ckb = $("#dzMain .ck[data-s]"); if (ckb && sheetBy("검증")) ckb.onclick = () => go("검증");
@@ -220,7 +344,8 @@ const Dash = (() => {
     if (m === "a") { paintA3(s, body); return; }
     const blocks = s.view.slice();
     if (isSum) blocks.push({ t: "links" }, { t: "basis" });
-    renderBlocks(blocks, body, sel);
+    KCTX = kpiCtx(isSum ? DEMO : s.name);
+    try { renderBlocks(blocks, body, sel); } finally { KCTX = null; }
     if (pendingQ) {   // 전체 찾기·통합 검색·기관 상세에서 넘어왔으면 찾은 것이 있는 첫 표로(머리줄에 가리지 않게)
       pendingQ = "";
       const n = $$("#dzBody .tb-n").find((x) => !/^0건/.test(x.textContent.trim())), blk = n && n.closest(".blk");
@@ -425,8 +550,10 @@ const Dash = (() => {
     return `<div class="blk kcards${b.big ? " big" : ""}" style="--per:${b.items.length}">${b.items.map((k) => {
       const p = k.pct == null ? null : Math.max(0, Math.min(1, k.pct));
       const v = typeof k.v === "number" ? fmt(k.v, k.f || "n0") : h(k.v ?? "-");
+      const dl = KCTX ? kDelta(k, KCTX.get(b.id, k.l)) : null;
       return `<div class="kc${k.tone ? " t-" + k.tone : ""}"><div class="kc-l">${h(k.l)}</div>
         <div class="kc-v">${v}${k.u ? `<span>${h(k.u)}</span>` : ""}</div>${k.cu && typeof k.v === "number" ? `<div class="kc-k">≈ ${krw(k.v, k.cu)}원</div>` : ""}
+        ${dl ? `<div class="kc-d${dl.s > 0 ? " up" : dl.s < 0 ? " dn" : ""}"><b>${h(dl.t)}</b> ${h(KCTX.tag)} 대비</div>` : ""}
         ${k.s ? `<div class="kc-s">${h(k.s)}</div>` : ""}
         ${p == null ? "" : `<div class="kc-bar" role="img" aria-label="${h(k.s || "")}"><i style="width:${(p * 100).toFixed(1)}%"></i></div>`}
         ${k.note ? `<div class="kc-n">${h(k.note)}</div>` : ""}</div>`;
@@ -567,7 +694,9 @@ const Dash = (() => {
         else { x = x0 + sw * j; a = 0; e = v; }
         const last = stack ? S.slice(j + 1).every((t) => !(t.v[i]) || Math.sign(t.v[i]) !== Math.sign(v)) : true;
         const p = last ? barPath(x + 0.5, sw - 1, y(a), y(e), 3) : `M${x + 0.5},${y(a)}V${y(e)}H${x + sw - 0.5}V${y(a)}Z`;
-        segs += `<path d="${p}" style="fill:${col[j]}" class="${stack ? "sg" : ""}"/>`;
+        // 움직임(사용자 요청 2026-12-16: 기준 달을 바꾸면 막대가 새 값으로 움직이게) — 막대 키·높이 비율, 0 선을 축으로 늘이고 줄인다
+        const mk = `data-k="${j}|${h(b.cats[i])}" data-f="${(Math.abs(y(e) - z) / (H - T - B)).toFixed(4)}"`;
+        segs += `<path d="${p}" style="fill:${col[j]};transform-origin:0 ${z.toFixed(1)}px" class="${stack ? "sg" : ""}" ${mk}/>`;
         if (!thin && !stack && S.length === 1) segs += `<text class="vl" x="${(x + sw / 2).toFixed(1)}" y="${(v < 0 ? y(e) + 12 : y(e) - 5).toFixed(1)}">${num(v, d2 ? 2 : Math.abs(v) >= 10 ? 1 : (d ? 2 : 0))}</text>`;
       });
       if (stack && (b.tot || S.length > 1)) {
@@ -577,7 +706,7 @@ const Dash = (() => {
       g += `<g class="cg" data-i="${i}">${segs}<rect class="hit" x="${L + bw * i}" y="${T}" width="${bw}" height="${H - T - B}"/>${!thin || i % 2 === 0 ? `<text class="xl" x="${(L + bw * i + bw / 2).toFixed(1)}" y="${H - 8}">${h(b.cats[i])}</text>` : ""}</g>`;
     }
     const lg = S.length > 1 && !noLg ? `<div class="lg">${S.map((s, j) => `<span><i style="background:${col[j]}"></i>${h(s.n)}</span>`).join("")}</div>` : "";
-    return `${lg}<div class="chw"><svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(b.title || "")}">${g}</svg><div class="tip" hidden></div></div>`;
+    return `${lg}<div class="chw"><svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(b.title || "")}" data-ck="${h(b.id || b.title || "")}">${g}</svg><div class="tip" hidden></div></div>`;
   }
   let charts = [];
   function mountChart(id, b, hf, fill) {
@@ -624,7 +753,7 @@ const Dash = (() => {
       const rk = items.map((x) => 1 + items.filter((y) => Math.round((y.v || 0) * 100) > Math.round((x.v || 0) * 100)).length);
       el.innerHTML = `${head(b, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${rk[i]}</span>` : ""}<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span><span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span></div>`).join("")
         + (tsum != null ? `<div class="hb-r hb-f"><span class="hb-n"></span><span class="hb-y">${tl}</span><span class="hb-v">${fmt(tsum, b.f)}${b.cu ? `<small class="krw">${krw(tsum, b.cu)}</small>` : ""}</span></div>` : "") : `<div class="empty">값 없음</div>`}</div>`;
-      $$("[data-p]", el).forEach((x) => x.onclick = () => { st.pick = x.dataset.p; draw(); const r = el.closest(".prow"); if (r) requestAnimationFrame(() => fillRow(r)); });
+      $$("[data-p]", el).forEach((x) => x.onclick = () => { const mo = motionSnap(el); st.pick = x.dataset.p; draw(); motionPlay(el, mo); const r = el.closest(".prow"); if (r) requestAnimationFrame(() => fillRow(r)); });
     };
     draw();
   }
@@ -1319,6 +1448,19 @@ const Dash = (() => {
       if (!BAND) BAND = { r0: r, c0: c, r1: r + rs - 1, c1: c + cs - 1 };
       else { BAND.r0 = Math.min(BAND.r0, r); BAND.c0 = Math.min(BAND.c0, c); BAND.r1 = Math.max(BAND.r1, r + rs - 1); BAND.c1 = Math.max(BAND.c1, c + cs - 1); } });
     if (BAND && BAND.r0 > 1) BAND = null;
+    // 깔끔하게(사용자 요청 2026-12-16: '연회색 모서리·사각형이 밤티'): 세로 테두리 대신 구역(묶음 제목 아래 칸들) 사이를 띄우고,
+    // 지표 카드 구역은 테두리 없이. 지표 값 칸(kv)은 기준 달을 바꾸면 숫자가 굴러가고, 오른쪽에 전월 말 대비.
+    const GB = ZQ.Z.filter((z) => z.c > 0).map((z) => ({ c: z.c, r0: z.r, r1: z.r1 }));
+    const gut = (r0, r1, c0, c1) => { let a = 0, b = 0; GB.forEach((q) => { if (r0 < q.r1 && r1 > q.r0) { if (c0 === q.c) a = 1; if (c1 === q.c) b = 1; } }); return [a, b]; };
+    const KV = new Map(), KC = kpiCtx(DEMO);
+    let kb = null; walk(s.view || [], (b) => { if (!kb && b.t === "kpis") kb = b; });
+    ZQ.Z.forEach((z) => {
+      if (!z.rc.card) return;
+      const cell = A.cells.find((x) => x[0] === z.r + 1 && x[1] >= z.c && x[1] < z.c1 && String(x[2] || "").trim()); if (!cell || !NUMRE.test(String(cell[2]).trim())) return;
+      const k = kb && kb.items.find((it) => it.l === ZQ.txt(z.r, z.c)), dl = k && KC ? kDelta(k, KC.get(kb.id, k.l)) : null;
+      KV.set(cell[0] + ":" + cell[1], { cell, dl });
+    });
+    const inCard = (r, c) => { const z = ZQ.at(r, c); return !!(z && z.rc.card); };
     host.innerHTML = `
       <div class="sh-tools a3tools"><span class="a3cap">엑셀 「대시보드」 시트(A3 인쇄 영역) 배치 그대로 · 화면에 꽉 차게 · 차트는 정리 화면과 같은 데이터</span>
         <div class="sh-zoom" role="group" aria-label="확대"><button type="button" class="btn sm" id="zOut" aria-label="축소">−</button><span id="zLab">100%</span><button type="button" class="btn sm" id="zIn" aria-label="확대">+</button><button type="button" class="btn sm" id="zFit">화면 맞춤</button>${document.fullscreenEnabled ? `<button type="button" class="btn sm" id="zFull" aria-label="전체 화면">전체 화면</button>` : ""}</div></div>
@@ -1336,6 +1478,9 @@ const Dash = (() => {
     const draw = () => {
       const X = X0.map((v) => v * sx), Y = Y0.map((v) => v * sy), fz = Math.min(sx, sy * 1.1);
       const box = (r0, c0, r1, c1) => `left:${X[c0].toFixed(1)}px;top:${Y[r0].toFixed(1)}px;width:${(X[c1] - X[c0]).toFixed(1)}px;height:${(Y[r1] - Y[r0]).toFixed(1)}px`;
+      const G = Math.max(2.5, 6 * sx);   // 구역 사이 반쪽 여백(px)
+      const cbox = (r0, c0, r1, c1) => { const [a, b] = gut(r0, r1, c0, c1), l = X[c0] + a * G, w = X[c1] - b * G - l;
+        return `left:${l.toFixed(1)}px;top:${Y[r0].toFixed(1)}px;width:${Math.max(0, w).toFixed(1)}px;height:${(Y[r1] - Y[r0]).toFixed(1)}px`; };
       let out = "";
       // 맨 위 제목 띠(엑셀 노랑 채우기) = 흰 바탕 + KB증권 로고 + 노랑 밑줄(사용자 요청 2026-12-14: '대시보드 디자인 너무 투박해')
       if (BAND) out += `<div class="a3hd" style="${box(BAND.r0, BAND.c0, BAND.r1 + 1, BAND.c1 + 1)}"></div>`;
@@ -1352,22 +1497,29 @@ const Dash = (() => {
         }
         const sp = spill > 2 ? ` style="max-width:${(X[c + cs] - X[c] + spill - 6).toFixed(1)}px"` : "";
         const logo = band && t && /^KB\s*증권$/.test(t.trim());
-        const cls = `a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && ZQ.at(r, c) ? " dd-c" : ""}${band ? " band" + (ja === "flex-end" ? " meta" : "") : ""}${neg ? " neg" : ""}${logo ? " logo" : ""}`;
+        const cls = `a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && ZQ.at(r, c) ? " dd-c" : ""}${band ? " band" + (ja === "flex-end" ? " meta" : "") : ""}${neg ? " neg" : ""}${logo ? " logo" : ""}${inCard(r, c) ? " cz" : ""}${KV.has(r + ":" + c) ? " kv" : ""}`;
         // 띠 오른쪽 '기준일 … | 환율 …' 은 두 줄로(기준일 / 환율)
         const meta = band && ja === "flex-end" && t && t.includes("|");
         const inner = !t ? "" : logo ? `<svg class="a3logo" viewBox="0 0 2040 490" role="img" aria-label="KB증권"><use href="#kblogo"/></svg>`
           : meta ? `<span>${h(t.slice(0, t.indexOf("|")).trim())}<br>${h(t.slice(t.indexOf("|") + 1).trim())}</span>` : `<span${sp}>${h(t).replace(/\n/g, "<br>")}</span>`;
-        out += `<div class="${cls}" data-r="${r}" data-c="${c}" style="${box(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${inner}</div>`;
+        out += `<div class="${cls}" data-r="${r}" data-c="${c}" style="${cbox(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${inner}</div>`;
       });
+      // 지표 값 오른쪽 = 전월 말 대비(전월 보관본이 있을 때)
+      const dfs = Math.round(9.5 * 4 / 3 * fz * 10) / 10;   // 다른 칸처럼 화면 배율 그대로(휴대폰에서 겹치지 않게)
+      KV.forEach(({ cell, dl }) => { if (!dl) return; const [r, c, , , cs, rs] = cell;
+        out += `<div class="a3dl${dl.s < 0 ? " dn" : dl.s > 0 ? " up" : ""}" style="${cbox(r, c, r + rs, c + cs)};font-size:${dfs}px" title="${h(KC.tag)} 대비"><span><b>${h(dl.t)}</b><small>${h(KC.tag)} 대비</small></span></div>`; });
       (A.bars || []).forEach((b) => {
         const p = Math.max(0, Math.min(1, b.p || 0));
-        out += `<div class="a3bar" style="${box(b.r, b.c0, b.r + 1, b.c1 + 1)}"><i style="width:${(p * 100).toFixed(1)}%"></i></div>`;
+        out += `<div class="a3bar" style="${cbox(b.r, b.c0, b.r + 1, b.c1 + 1)}"><i style="width:${(p * 100).toFixed(1)}%"></i></div>`;
       });
       const mounts = [];
       (A.charts || []).forEach((c, i) => {
         const b = byId[c.ref]; if (!b) return;
         const [ro, co, ro2, co2] = c.o || [0, 0, 0, 0];
-        const l = X[c.c0] + co * sx, t = Y[c.r0] + ro * sy, w = X[c.c1] + co2 * sx - l, hh = Y[c.r1] + ro2 * sy - t;
+        let l = X[c.c0] + co * sx, w = X[c.c1] + co2 * sx - l;
+        const t = Y[c.r0] + ro * sy, hh = Y[c.r1] + ro2 * sy - t;
+        GB.forEach((q) => { if (!(c.r0 < q.r1 && c.r1 >= q.r0)) return; const bx = X[q.c];   // 구역 사이 여백만큼 비켜서
+          if (Math.abs(l - bx) < G) { w -= bx + G - l; l = bx + G; } else if (bx > l + 10 && bx - G < l + w) w = bx - G - l; });
         const id = "a3ch" + i;
         out += `<div class="a3ch dd-c" id="${id}" data-r="${c.r0}" data-c="${c.c0}" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${w.toFixed(1)}px;height:${hh.toFixed(1)}px"><div class="chslot"></div></div>`;
         mounts.push(() => {
@@ -1475,8 +1627,8 @@ const Dash = (() => {
   }
   // 한눈에(A3) 서식(사용자 요청 2026-11-23: 검정 실선이 투박 → 앱 톤으로): 테두리는 옅은 선(굵은 선은 회색 강조), 채우기는 앱 색으로 바꿔 다크 모드에서도
   // 2026-12-14 다시 다듬음(사용자: '대시보드 디자인 너무 투박해'): 노랑 제목 띠 → 흰 바탕(+로고·밑줄), 합계 노랑은 옅게 + 위 회색 줄, 머리글 글자는 흐리게
-  const A3BG = { "#FFBB00": "transparent", "#FFBC00": "transparent", "#FFC000": "transparent", "#F1F3F6": "var(--a3-head)", "#F2F2F2": "var(--a3-head)", "#D9D9D9": "var(--a3-head)",
-    "#FFFBE6": "var(--a3-sum)", "#FFF2CC": "var(--a3-sum)", "#FFE8A3": "var(--a3-sum2)", "#DCD7CE": "var(--a3-rs2)", "#CFDDF7": "var(--a3-rs3)", "#EDEDED": "var(--cell)", "#FFFEF8": "transparent", "#FFFFFF": "transparent" };
+  const A3BG = { "#FFBB00": "transparent", "#FFBC00": "transparent", "#FFC000": "transparent", "#F1F3F6": "transparent", "#F2F2F2": "transparent", "#D9D9D9": "transparent",
+    "#FFFBE6": "var(--a3-sum)", "#FFF2CC": "var(--a3-sum)", "#FFE8A3": "var(--a3-sum2)", "#DCD7CE": "var(--a3-rs2)", "#CFDDF7": "var(--a3-rs3)", "#EDEDED": "transparent", "#FFFEF8": "transparent", "#FFFFFF": "transparent" };
   const BANDBG = /^#(FFBB00|FFBC00|FFC000)$/, HEADBG = /^#(F1F3F6|F2F2F2|D9D9D9)$/, MINPT = 8.5;
   const isBand = (k) => { const st = D.styles[k]; return !!st && BANDBG.test(String(st[0] || "").toUpperCase()); };
   const A3FG = /^#(2E3440|1A1A1A|3F4654|000000|222222|262626|333333)$/, A3MU = /^#(6E7480|8C8C8C|7F7F7F|808080|595959|A6A6A6|767171)$/;
@@ -1489,8 +1641,11 @@ const Dash = (() => {
     else if (B === "#EDEDED") r.push("color:var(--muted)");
     else if (/^#[0-9A-F]{6}$/.test(F)) r.push(`color:${A3FG.test(F) ? "var(--fg)" : A3MU.test(F) ? "var(--muted)" : F === "#B8860B" ? "var(--rank)" : F === "#C00000" ? "var(--neg)" : `color-mix(in srgb, ${F} 80%, var(--fg))`}`);
     if (b) r.push(head ? "font-weight:600" : "font-weight:700"); if (i) r.push("font-style:italic");
-    const sides = ["top", "bottom", "left", "right"];
-    String(bd || "0000").split("").forEach((w, j) => { if (+w) r.push(`border-${sides[j]}:${+w >= 2 ? "1px solid var(--rule)" : "1px solid var(--a3-ln)"}`); });
+    // 2026-12-16 깔끔하게(사용자: '연회색 모서리·사각형이 밤티'): 세로 줄은 모두 빼고(구역 사이는 여백), 머리글은 바탕 없이 아래 한 줄,
+    // 묶음 제목 위 줄도 뺀다. 가로 줄은 아주 옅게, 굵은 줄(합계 위)만 회색
+    const ttl = !!b && al === "left" && String(bd || "")[0] > "0" && (!B || B === "#FFFFFF") && !A3MU.test(F);
+    if (head) { r.push("border-bottom:1px solid var(--a3-hl)"); return r.join(";"); }
+    String(bd || "0000").split("").forEach((w, j) => { if (+w && j < 2 && !(ttl && j === 0)) r.push(`border-${j ? "bottom" : "top"}:${+w >= 2 ? "1px solid var(--rule)" : "1px solid var(--a3-ln)"}`); });
     return r.join(";");
   }
   // 묶음 제목 칸(굵게·왼쪽·위 테두리·채우기 없음·진한 글자) → 앞에 노랑 막대
