@@ -39,7 +39,8 @@ const Tap = (() => {
     const vis = c.items.filter(ok);
     const sig = (o) => (c.subs || []).filter((k) => (o.signals || {})[k]).map((k) => { const v = o.signals[k];
       const lb = (typeof SHORT !== "undefined" && SHORT[k]) || k;   // 전략 수요판과 같은 짧은 이름(PD·DL, Credit Sec. …)
-      return `<span class="tp-sg" title="${h(k)} ${h(v.s)}${v.note ? " · " + h(v.note) : ""}"><span class="sg s-${h(v.s)}">${h(lb)} ${h(v.s)}</span>${v.date ? `<small>${h(md(v.date))}</small>` : ""}</span>`; }).join("");
+      const old = typeof sigOld === "function" && sigOld(v);   // 6개월 넘은 신호는 흐리게(app.js)
+      return `<span class="tp-sg${old ? " old" : ""}" title="${h(k)} ${h(v.s)}${v.note ? " · " + h(v.note) : ""}${old ? " · 6개월 넘은 신호" : ""}"><span class="sg s-${h(v.s)}">${h(lb)} ${h(v.s)}</span>${v.date ? `<small>${h(md(v.date))}</small>` : ""}</span>`; }).join("");
     const srcs = (i) => (i.src || []).map((id) => { const m = mById.get(id); return m ? `<button type="button" class="link tp-src" data-gm="${h(id)}" title="${h(m.org)} 미팅">${h(md(m.date))}</button>` : ""; }).join("");
     const row = (i) => { const o = byId.get(i.orgId) || {};
       return `<tr>

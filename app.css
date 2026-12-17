@@ -137,6 +137,21 @@ div.kv>div>span{display:block;font-size:11.5px;font-weight:600;color:var(--muted
 .sigrow{display:grid;grid-template-columns:150px 64px minmax(0,1fr) 84px;gap:10px;align-items:center;font-size:12.5px}
 @media (max-width:560px){.sigrow{grid-template-columns:110px 56px minmax(0,1fr)}.sigrow .d{display:none}}
 .sigrow .d{font:500 11px var(--f-body);color:var(--muted);text-align:right}
+.sigrow .d small{display:block;font-size:10.5px}
+/* 6개월 넘은 신호(app.js sigOld) = 흐리게 — 전략 수요판·기관 목록·상세·태핑 플랜 공통 */
+.sg.old,.sigrow.old,.lane .card.old,.tp-sg.old{opacity:.48}
+.mx td.old{opacity:.42}
+.sigrow.old:hover,.lane .card.old:hover,.mx td.old:hover{opacity:.85}
+/* 신호 확인: 신호 날짜 뒤 미팅에 다시 나온 전략 */
+.sigup{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.sigup-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px;font-size:12.5px}
+.sigup-h b{border-left:3px solid var(--kb-yellow);padding-left:7px}
+.sigup-h span{color:var(--muted);font-size:11.5px}
+.sigup-r{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);font-size:12.5px}
+.sigup-r:last-child{border-bottom:0}
+.sigup-r:hover{background:var(--soft)}
+.sigup-r:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:-2px}
+.sigup-r .d{color:var(--kb-gold);font-size:11.5px;white-space:nowrap}
 .timeline{display:grid;gap:0}
 .tl{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line);text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit;cursor:pointer;width:100%}
 .tl:hover{background:var(--soft)}

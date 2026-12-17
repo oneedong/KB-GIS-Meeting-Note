@@ -30,7 +30,7 @@ function nowIso(){return new Date().toISOString()}
 function today(){return new Date(Date.now()+9*3600e3).toISOString().slice(0,10)}
 function opt(sel,vals){const el=$(sel);vals.forEach(v=>el.insertAdjacentHTML("beforeend",`<option>${esc(v)}</option>`))}
 opt("#mType",TYPES);opt("#oType",TYPES);opt("#dType",TYPES);opt("#mAsset",STRATS);opt("#dStrat",STRATS);
-$("#legend").innerHTML=STATES.map(s=>`<span class="sg s-${s}" title="${esc(STATE_DESC[s])}">${s}</span>`).join("")+`<span>· ${STATES.map(s=>s+"="+STATE_DESC[s]).join(" / ")}</span>`;
+$("#legend").innerHTML=STATES.map(s=>`<span class="sg s-${s}" title="${esc(STATE_DESC[s])}">${s}</span>`).join("")+`<span class="sg s-관심 old" title="신호 날짜가 6개월 넘음 — 최근 미팅으로 확인 필요">6개월 지남</span><span>· ${STATES.map(s=>s+"="+STATE_DESC[s]).join(" / ")} · 흐림=6개월 넘은 신호</span>`;
 
 // ── 기관 매칭 ──
 function orgOf(name){if(!name)return null;return O.find(o=>o.name===name||(o.aliases||[]).includes(name))||null}
@@ -258,6 +258,16 @@ $("#mNew").onclick=$("#fab").onclick=()=>{if(!canWrite)return toast("이 링크�
 
 // ═════ 기관 ═════
 function lastMeet(o){const ms=meetingsOf(o);return ms.length?ms.reduce((a,b)=>a.date>b.date?a:b).date:""}
+// 전략 신호 나이(사용자 요청 2026-12-18): 6개월(SIG_OLD일) 넘은 신호는 흐리게. 신호 날짜 뒤 미팅(최근 SIG_OLD일, 시장정보 제외)에 나온 전략 = '신호 확인' 후보
+const SIG_OLD=180;function sdate(d){const x=md(d);return d?x.m+"/"+x.d:""}
+function sigAgo(d){return ago(d)||"1년 넘음"}
+function sigOld(v){return !!(v&&v.date&&(Date.parse(today())-Date.parse(v.date))/864e5>SIG_OLD)}
+function sigTip(k,v){return `${k}: ${v.s}${v.note?" — "+v.note:""}${v.date?` (${v.date}${sigOld(v)?" · "+sigAgo(v.date)+" — 오래된 신호":""})`:""}`}
+function sigUpd(o){if(o.type==="GP"||o.type==="내부")return [];const out={},t0=Date.parse(today());
+  meetingsOf(o).forEach(m=>{if(m.category==="시장정보"||(t0-Date.parse(m.date))/864e5>SIG_OLD)return;(m.assets||[]).forEach(k=>{if(!STRATS.includes(k))return;const v=(o.signals||{})[k];if(v&&v.date&&m.date<=v.date)return;
+    if(!out[k]||m.date>out[k].m.date)out[k]={k,v,m}})});
+  return Object.values(out).sort((a,b)=>b.m.date.localeCompare(a.m.date)||STRATS.indexOf(a.k)-STRATS.indexOf(b.k))}
+function sigUpdHtml(o){const L=sigUpd(o);return L.length?`<div class="sigup"><div class="sigup-h"><b>신호 확인</b><span>신호 날짜 뒤 미팅에 다시 나온 전략 — 미팅을 보고 갱신할지 확인</span></div>${L.map(({k,v,m})=>`<button type="button" class="sigup-r" data-mid="${esc(m.id)}"><b>${esc(SHORT[k]||k)}</b><span>${v?`<span class="sg s-${esc(v.s)}">${esc(v.s)}</span> ${esc(sdate(v.date))} 기준`:`<span class="ro">신호 없음</span>`}</span><span class="d">${esc(sdate(m.date))} 미팅 →</span></button>`).join("")}</div>`:""}
 function oGroups(){const el=$("#oGroup");if(!el)return;const cur=el.value,c={};O.forEach(o=>{const g=o.own&&o.own.group;if(g&&!OWN_PUB.test(g))c[g]=(c[g]||0)+1});
   const gs=Object.entries(c).filter(([,n])=>n>1).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"ko"));el.hidden=!gs.length;
   el.innerHTML=`<option value="">그룹 전체</option>`+gs.map(([g,n])=>`<option value="${esc(g)}"${g===cur?" selected":""}>${esc(g)} (${n})</option>`).join("")}
@@ -270,7 +280,7 @@ function renderOList(){const f=oFiltered(),L=$("#oList");$("#oCnt").textContent=
   L.innerHTML=f.map(({o,last,n})=>{const sg=Object.entries(o.signals||{}).filter(([k,v])=>v.s==="진행"||v.s==="관심");
     return `<button type="button" class="item noDate${o.id===oSel?" on":""}" data-id="${esc(o.id)}"><div style="min-width:0">
       <div class="ttl">${STAR.o.has(o.id)?`<span class="smark" title="관심">★</span>`:""}${esc(o.name)}${rgRecent(o).length?`<span class="rgflag" title="${esc(rgRecent(o)[0].t)}">조직·인사 ${esc(rgDay(rgRecent(o)[0].d).slice(5))}</span>`:""}</div><div class="sub2">${esc(o.type)}${o.own&&o.own.group&&!OWN_PUB.test(o.own.group)?` · ${esc(o.own.group)}${(o.own.pending||[]).some(p=>p.grp)?" → "+esc(o.own.pending.find(p=>p.grp).grp):""}`:""} · 미팅 ${n}건${last?` · 최근 ${esc(last.slice(5).replace("-","/"))}`:""}</div>
-      <div class="chips">${sg.slice(0,4).map(([k,v])=>`<span class="sg s-${esc(v.s)}" title="${esc(v.s)}">${esc(SHORT[k]||k)}</span>`).join("")}</div></div></button>`}).join("")}
+      <div class="chips">${sg.slice(0,4).map(([k,v])=>`<span class="sg s-${esc(v.s)}${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}">${esc(SHORT[k]||k)}</span>`).join("")}</div></div></button>`}).join("")}
 function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm();
   const o=O.find(x=>x.id===oSel);if(!o){const f=!isMob()&&$("#oList .item");if(f&&f.dataset.id!==oSel){oSel=f.dataset.id;renderOList();return renderOMain()}
     W.innerHTML=`<div class="empty">왼쪽에서 기관을 선택하세요.</div>`;return}
@@ -281,7 +291,7 @@ function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm(
   <div class="body obody"><div class="ocol">
     ${o.summary?`<div class="sec o-st"><h3>최신 스탠스</h3><p>${esc(o.summary)}</p></div>`:""}
     <div class="kv o-kv">${[["선호·제약",o.prefs],["티켓",o.ticket],["심사·의사결정",o.process],["조직·인사",o.hr]].filter(x=>x[1]).map(([k,v])=>`<div><span>${k}</span>${esc(v)}</div>`).join("")}</div>
-    ${sig.length?`<div class="sec o-sig"><h3>전략 시그널</h3><div class="sigrows">${sig.map(([k,v])=>`<div class="sigrow"><b>${esc(k)}</b><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note)}</span><span class="d">${esc(v.date||"")}</span></div>`).join("")}</div></div>`:""}
+    ${sig.length||sigUpd(o).length?`<div class="sec o-sig"><h3>전략 시그널</h3>${sig.length?`<div class="sigrows">${sig.map(([k,v])=>`<div class="sigrow${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}"><b>${esc(k)}</b><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note)}</span><span class="d">${esc(v.date||"")}${sigOld(v)?`<small>${esc(sigAgo(v.date))}</small>`:""}</span></div>`).join("")}</div>`:""}${sigUpdHtml(o)}</div>`:""}
     ${tapOrgHtml(o)}
     <div class="sec o-tl"><h3>미팅 이력</h3>${ms.length?`<div class="timeline">${ms.map(m=>{const {secs,take}=parseBody(m.body);const first=(take.length?take.map(t=>"→ "+t):secs.flatMap(s=>s.b)).slice(0,2).join(" / ");
       return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">✂ 잘림</span>`:""}<span class="s">${esc(first)}</span>${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
@@ -340,19 +350,19 @@ function renderDemand(){const s=$("#dStrat").value,t=$("#dType").value,q=$("#dq"
     $("#dMx").onclick=()=>{showMatrix=true;renderDemand()};return}
   if(s){const lanes=STATES.map(st=>({st,items:rows.filter(o=>(o.signals[s]||{}).s===st).sort((a,b)=>((b.signals[s].date||"").localeCompare(a.signals[s].date||"")))}));
     B.innerHTML=`<div class="lanes">${lanes.map(l=>`<div class="lane"><h3><span class="sg s-${l.st}">${l.st}</span><span class="ro">${l.items.length}곳 · ${esc(STATE_DESC[l.st])}</span></h3>${l.items.length?l.items.map(o=>{const v=o.signals[s];
-      return `<button type="button" class="card" data-org="${esc(o.id)}"><b>${esc(o.name)}</b> <span class="ro">${esc(o.type)}</span><div class="n">${esc(v.note||"")}</div><div class="d">${esc(v.date||"")}${lastMeet(o)?` · 최근 미팅 ${esc(lastMeet(o))}`:""}</div></button>`}).join(""):`<div class="empty" style="padding:14px">없음</div>`}</div>`).join("")}</div>`;
+      return `<button type="button" class="card${sigOld(v)?" old":""}" data-org="${esc(o.id)}" title="${esc(sigTip(s,v))}"><b>${esc(o.name)}</b> <span class="ro">${esc(o.type)}</span><div class="n">${esc(v.note||"")}</div><div class="d">${esc(v.date||"")}${sigOld(v)?` (${esc(sigAgo(v.date))})`:""}${lastMeet(o)?` · 최근 미팅 ${esc(lastMeet(o))}`:""}</div></button>`}).join(""):`<div class="empty" style="padding:14px">없음</div>`}</div>`).join("")}</div>`;
     if(isMob())B.insertAdjacentHTML("afterbegin",`<p style="margin:0 0 10px"><button class="btn sm" type="button" id="dAll">← 전략 목록</button></p>`);
     const da=$("#dAll");if(da)da.onclick=()=>{$("#dStrat").value="";showMatrix=false;renderDemand()};
     B.querySelectorAll("[data-org]").forEach(b=>b.onclick=()=>{oSel=b.dataset.org;oMode="view";setTab("orgs");openDetail()});return}
   const ord=rows.sort((a,b)=>TYPES.indexOf(a.type)-TYPES.indexOf(b.type)||a.name.localeCompare(b.name));
   B.innerHTML=`<div class="mx-wrap"><table class="mx"><thead><tr><th class="org">기관</th>${STRATS.map(k=>`<th><button type="button" data-strat="${esc(k)}" title="${esc(k)}만 보기">${esc(SHORT[k]||k)}</button></th>`).join("")}</tr></thead>
     <tbody>${ord.map(o=>`<tr><td class="org"><button class="link" type="button" data-org="${esc(o.id)}">${esc(o.name)}</button><small>${esc(o.type)}</small></td>${STRATS.map(k=>{const v=(o.signals||{})[k];
-      return v?`<td class="s-${esc(v.s)}"><button type="button" data-cell="${esc(o.id)}|${esc(k)}" title="${esc(k)}: ${esc(v.s)} — ${esc(v.note||"")} (${esc(v.date||"")})">${esc(v.s)}</button></td>`:`<td></td>`}).join("")}</tr>`).join("")}</tbody></table></div><div id="cellInfo"></div>`;
+      return v?`<td class="s-${esc(v.s)}${sigOld(v)?" old":""}"><button type="button" data-cell="${esc(o.id)}|${esc(k)}" title="${esc(sigTip(k,v))}">${esc(v.s)}</button></td>`:`<td></td>`}).join("")}</tr>`).join("")}</tbody></table></div><div id="cellInfo"></div>`;
   B.querySelectorAll("[data-strat]").forEach(b=>b.onclick=()=>{$("#dStrat").value=b.dataset.strat;renderDemand()});
   B.querySelectorAll("[data-org]").forEach(b=>b.onclick=()=>{oSel=b.dataset.org;oMode="view";setTab("orgs");openDetail()});
   if(isMob()){B.insertAdjacentHTML("afterbegin",`<p style="margin:0 0 10px"><button class="btn sm" type="button" id="dAll">← 전략 목록</button></p>`);$("#dAll").onclick=()=>{showMatrix=false;renderDemand()}}
   B.querySelectorAll("[data-cell]").forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.cell.split("|");const o=O.find(x=>x.id===id),v=o.signals[k];
-    $("#cellInfo").innerHTML=`<div class="cellinfo"><b>${esc(o.name)}</b><span>${esc(k)}</span><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note||"")}</span><span class="ro">${esc(v.date||"")}</span><span class="grow"></span><button class="btn sm" type="button" id="ciGo">기관 보기</button></div>`;
+    $("#cellInfo").innerHTML=`<div class="cellinfo"><b>${esc(o.name)}</b><span>${esc(k)}</span><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note||"")}</span><span class="ro">${esc(v.date||"")}${sigOld(v)?` · ${esc(sigAgo(v.date))} — 오래된 신호`:""}</span><span class="grow"></span><button class="btn sm" type="button" id="ciGo">기관 보기</button></div>`;
     $("#ciGo").onclick=()=>{oSel=id;oMode="view";setTab("orgs");openDetail()}})}
 ["dStrat","dType","dq"].forEach(i=>$("#"+i).addEventListener("input",renderDemand));
 

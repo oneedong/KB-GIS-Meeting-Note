@@ -31,6 +31,7 @@
    이미 DB에 있는 미팅(같은 날·같은 기관)인지 먼저 확인 — 카톡 내보내기는 이전 내용과 겹치는 경우가 많다.
 4. `node scripts/upsert.mjs <SP>/data.json <SP>/patch.json --dry-run` → 오류·경고 확인 → `--dry-run` 빼고 실행
    ("요약정리에 원문에 없는 숫자" 오류는 숫자를 원문대로 고쳐서 해결. `--allow-edits`는 사용자가 직접 고쳐 달라고 한 때만)
+   → `node scripts/signals.mjs <SP>/data.json --patch <SP>/patch.json` 로 전략 신호 갱신 후보 확인(CONVERT.md '기관 시그널' — 분명하면 갱신, 애매하면 제안만)
 5. `node scripts/vault.mjs encrypt <SP>/data.json data.enc.json` (같은 비밀번호면 salt 유지 → 휴대폰 재입력 없음)
 6. `git add data.enc.json` → 커밋(`data: 미팅노트 N건 추가 (MM/DD 기관…)`, 내용 요약에 민감정보 쓰지 말 것) → push
 7. 사용자에게 추가·수정 목록과 flags(이름 확인·날짜 확인·원문 잘림)를 알려준다. 평문 파일 삭제.

@@ -108,6 +108,18 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
     ok('인물 메모: 부서·직급만 되풀이한 조각은 저장하지 않음', ps.find((p) => p.name === '김가상').note === '' && ps.find((p) => p.name === '홍길동').note === '가상 인물 / 하반기 PD 검토'); }
 }
 
+// 전략 신호 갱신 후보(scripts/signals.mjs): 신호보다 새 미팅에 나온 전략 = 갱신 후보, 신호 없는 전략 = 새 신호 후보, GP 는 빼고
+{
+  const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
+  const d = JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8'));
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  d.meetings.push({ id: 'sig-new', date: day, org: '샘플공제회', category: 'LP', assets: ['PD/DL', '인프라 Debt'] }, { id: 'sig-gp', date: day, org: 'Sample Capital', category: 'GP', assets: ['PE Buyout'] });
+  const r = JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/signals.mjs'), tmp('signals-db', d), '--patch', tmp('signals-patch', { meetings: [{ id: 'sig-new' }, { id: 'sig-gp' }] }), '--json'], { encoding: 'utf8' }));
+  const it = (r.candidates[0] || { items: [] }).items;
+  ok('전략 신호: 신호보다 새 미팅 = 갱신 후보, 신호 없음 = 새 신호 후보, GP 제외', r.candidates.length === 1 && r.candidates[0].org === '샘플공제회'
+    && it.length === 2 && it[0].strat === 'PD/DL' && it[0].now.s === '진행' && it[1].strat === '인프라 Debt' && it[1].now === null && it[0].meeting.id === 'sig-new');
+}
+
 // 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로
 {
   const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
@@ -697,6 +709,12 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     && (await page.locator('#oMain .o-rg .rg-i.rep').count()) === 1 && (await page.locator('#oMain .o-rg .rg-ft .ar').count()) === 1);
   ok('기관 상세에 지분·그룹 관계(주무부처·인수 예정·이 기관)', (await page.textContent('#oMain .o-own .own-me')).includes('샘플공제회') && (await page.textContent('#oMain .own-n.reg')).includes('가상부')
     && (await page.locator('#oMain .own-n.pend', { hasText: '51%' }).count()) === 1 && (await page.textContent('#oMain .own-ev')).includes('가상 계약 체결'));
+  { // 전략 신호: 6개월 넘은 신호는 흐리게, 신호 날짜 뒤 미팅에 나온 전략 = '신호 확인'
+    const r = await page.evaluate(() => { const day = today(); M.push({ id: 'sig-tmp', date: day, org: '샘플공제회', category: 'LP', assets: ['PD/DL', '인프라 Debt'], body: '', attendees: '' });
+      renderOMain(); const o = { old: !!document.querySelector('#oMain .sigrow.old'), up: [...document.querySelectorAll('#oMain .sigup-r')].map((b) => b.textContent), mid: (document.querySelector('#oMain .sigup-r') || {}).dataset?.mid };
+      M.pop(); renderOMain(); o.after = document.querySelectorAll('#oMain .sigup-r').length; o.fresh = sigOld({ date: day }); return o; });
+    ok('전략 신호: 오래된 신호 흐리게 + 새 미팅에 나온 전략은 신호 확인', r.old && !r.fresh && r.up.length === 2 && r.up[0].includes('PD·DL') && r.up[0].includes('진행') && r.up[1].includes('신호 없음') && r.mid === 'sig-tmp' && r.after === 0);
+  }
   await page.locator('#oMain .actions [data-sk]').click();
   await page.locator('#oDzGo').click();
   await page.locator('#dzMain .tb-q').first().waitFor();
