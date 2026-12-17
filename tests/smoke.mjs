@@ -102,6 +102,10 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
   const run = (patch) => { try { execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), db, tmp('upsert-patch', patch), '--dry-run'], { stdio: 'pipe' }); return true; } catch { return false; } };
   ok('숫자가 원문에 있는 요약정리는 저장', run({ meetings: [{ ...base, body: '*최근 투자현황/계획\n- 올해 PD 2건 정도 검토\n--> 하반기 재접촉' }] }));
   ok('원문에 없는 숫자가 든 요약정리는 저장 거부', !run({ meetings: [{ ...base, body: '*최근 투자현황/계획\n- 올해 PD 3건, USD 50mn 투자 예정\n--> 하반기 재접촉' }] }));
+  { const f = tmp('upsert-db2', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
+    execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, tmp('upsert-patch', { people: [{ name: '김가상', org: '샘플공제회', dept: '인프라팀', title: '과장', note: '인프라팀 담당' }, { name: '홍길동', org: '샘플공제회', note: '대체투자팀장 / 하반기 PD 검토' }] })], { stdio: 'pipe' });
+    const ps = JSON.parse(readFileSync(f, 'utf8')).people;
+    ok('인물 메모: 부서·직급만 되풀이한 조각은 저장하지 않음', ps.find((p) => p.name === '김가상').note === '' && ps.find((p) => p.name === '홍길동').note === '가상 인물 / 하반기 PD 검토'); }
 }
 
 // 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로
@@ -123,6 +127,7 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
   const moved = { ...mail(), id: 'm2', date: '2026-12-20' };
   moved.body = moved.body.replace('인프라팀 / 과장', '기업금융팀 / 차장'); moved.sigs = [{ ...moved.sigs[0], raw: moved.sigs[0].raw.replace('인프라팀 / 과장', '기업금융팀 / 차장'), team: '기업금융팀', title: '차장' }];
   const out = run([moved], false), after = JSON.parse(readFileSync(db, 'utf8')), org = after.orgs.find((o) => o.name === '샘플공제회');
+  ok('메일 서명: 메모에 변경 기록을 남기지 않음', !/메일 서명/.test(after.people.find((p) => p.name === '김가상').note || ''));
   ok('메일 서명: 팀이 바뀌면 이동·승진 변동', /team 인프라팀 → 기업금융팀/.test(out) && (org.reorg || []).some((e) => e.k === '이동' && e.who === '김가상') && (org.reorg || []).some((e) => e.k === '승진' && e.to === '차장') && (org.domains || []).includes('sample.example'));
 }
 
@@ -732,6 +737,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.evaluate(() => gotoPerson('p-test1'));
   const links = await page.locator('#pMain a.contact').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   ok('전화·메일 링크', links.includes('tel:01000000000') && links.includes('mailto:hong@example.com'));
+  ok('인물 메모: 부서·직급 되풀이·메일 서명 기록은 빼고 보임', (await page.textContent('#pMain')).includes('가상 인물')
+    && (await page.evaluate(() => pNote({ dept: '인프라', team: '', title: '선임매니저', note: '인프라 담당 / 2026-10-27 메일 서명: title 선임 → 선임매니저 / PE/PD 재개 보고서 작성 중' }))) === 'PE/PD 재개 보고서 작성 중'
+    && (await page.evaluate(() => pNote({ dept: '대체투자팀', title: '팀장', note: '대체투자팀장' }))) === '');
 
   // 잠그기 → 다시 비밀번호 화면
   await page.click('#lockBtn');

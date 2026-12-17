@@ -121,6 +121,14 @@ for (const p of patch.meetings || []) {
 db.meetings.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
 // ── 인물 ──
+// note 에서 화면에 이미 보이는 것은 뺀다(사용자 요청 2026-12-18: '중복되는 것들은 다 없애줘') —
+// 부서·팀·직급만 되풀이한 조각('인프라 담당'·'기업1팀 팀장'·'부동산투자부장')과 메일 서명 변경 기록. app.js pNote 와 같은 규칙
+const cleanNote = (p) => {
+  const sq = (s) => String(s || '').replace(/\s+/g, '').toLowerCase(), cut = (x) => x.replace(/(팀|부|실)$/, '');
+  const d = sq(p.dept), t = sq(p.team), ti = sq(p.title);
+  const same = new Set([d, t, ti, d + ti, t + ti, d + t, cut(d) + ti, cut(t) + ti].filter(Boolean));
+  return String(p.note || '').split(/\s+\/\s+/).filter((s) => s.trim() && !/^\d{4}-\d{2}-\d{2} 메일 서명:/.test(s.trim()) && !same.has(sq(s).replace(/담당$/, ''))).join(' / ');
+};
 for (const p of patch.people || []) {
   if (!p.name || !p.org) { errors.push(`인물 name·org 필요: ${JSON.stringify(p).slice(0, 80)}`); continue; }
   const org = known.get(p.org)?.name || p.org;
@@ -141,6 +149,7 @@ for (const p of patch.people || []) {
   }
   if (p.title && (!q.title || (p.lastSeen || '') >= (q.lastSeen || ''))) q.title = p.title;
   if (p.note && !(q.note || '').includes(p.note)) q.note = ((q.note || '') + ' / ' + p.note).replace(/^ \/ /, '');
+  q.note = cleanNote(q);
   if ((p.lastSeen || '') > (q.lastSeen || '')) q.lastSeen = p.lastSeen;
   if (p.source && !(q.source || '').includes(p.source)) q.source = ((q.source || '') + '; ' + p.source).replace(/^; /, '');
   q.updatedAt = now;

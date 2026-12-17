@@ -143,7 +143,7 @@ for (const m of input.mails || []) {
     else if (diff.length) { log.push(`인물 수정 ${org.name} ${q.name}: ${diff.join(', ')}`); changed++; }
     else log.push(`${tag} ${org.name} ${q.name}: 바뀐 것 없음`);
     if (fresh || diff.length) {
-      if (!fresh) { const nt = `${m.date} 메일 서명: ${diff.join(', ')}`; q.note = ((q.note || '') + ' / ' + nt).replace(/^ \/ /, ''); }
+      // 바뀐 칸은 화면 위 칸(전화·이메일·직급)에 그대로 보이므로 note 에 변경 기록을 남기지 않는다(사용자 요청 2026-12-18: 중복 제거). 이동·승진은 아래 조직·인사 변동으로
       if (!(q.source || '').includes(src)) q.source = ((q.source || '') + '; ' + src).replace(/^; /, '');
       q.updatedAt = now;
     }

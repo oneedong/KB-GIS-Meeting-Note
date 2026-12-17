@@ -80,6 +80,7 @@ WAL=가중평균만기, PA=Placement Agent, AMC=국내 재간접 운용사
 - 미팅에 나온 외부 인물(KB 직원 제외)을 patch `people`에 넣는다: `name`, `org`(표준명), `dept`, `title`, `note`(원문 근거 한 줄),
   `lastSeen`(미팅일), `source`(`미팅노트 YYYY-MM-DD`)
 - 이미 있는 사람이면 upsert가 합친다(빈 연락처만 채움, note·source 덧붙임, 더 최근이면 직급 갱신)
+- note 에 부서·팀·직급만 되풀이하지 않는다('인프라 담당'·'기업1팀 팀장' 같은 조각 — 화면 위에 이미 보임, 사용자 요청 2026-12-18. upsert 가 빼고 앱도 안 보임). 담당 업무·경력처럼 칸에 없는 것만.
 - 인사 정보(이동·승진·휴직)는 note에. 기존 표기와 이름이 다르면 flags `이름 확인: …`
 
 ## 기관 시그널 (orgs.signals)
