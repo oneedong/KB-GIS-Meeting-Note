@@ -326,18 +326,20 @@ const Dash = (() => {
     const canView = hasView(s), canGrid = s && s.rows && s.rows.length, canA3 = isSum && !!(s && s.a3);
     let m = !canView ? "g" : (mode[sel] || (canA3 ? "a" : "v"));
     if (m === "a" && !canA3) m = "v";
+    if (m === "g" && !canGrid) m = canA3 ? "a" : "v";   // 엑셀 원본이 없는 달(그때 보고한 A3 PDF 에서 옮긴 요약만 — D.partial)
     gridView = null; a3View = null;
     const title = isSum ? "대시보드 요약" : s.short;
     // 요약 머리(사용자 요청 2026-12-16): 환율은 기준일을 붙여 오른쪽 끝 — 위 줄 왼쪽 = 업데이트 시각, 오른쪽 = 기준일 · USDKRW · EURKRW(기준일 매매기준율)
     const eyebrow = isSum ? `${h(D.generatedAt)} 업데이트` : `${h(s.group)} · ${s.asofl ? h(s.asofl) : `기준일 ${h(D.asof)}`}`;
     const meta = isSum ? `<div class="dz-meta" title="기준일 매매기준율"><span class="fxd">기준일 <b>${h(D.asof)}</b></span><span>USDKRW <b>${num(fx.usd, 2)}</b></span><span>EURKRW <b>${num(fx.eur, 2)}</b></span>
         ${ck.ok !== ck.n ? `<button type="button" class="ck ng" data-s="검증" title="${h((ck.fails || []).join(" / "))}">검증 ${ck.ok}/${ck.n} 확인 필요</button>` : ""}</div>` : "";   // 엑셀 정합성 검증은 어긋날 때만 보인다
-    const seg = canView && canGrid ? `<div class="seg dz-seg" role="group" aria-label="보기 방식">${canA3 ? `<button type="button" data-m="a" aria-pressed="${m === "a"}">한눈에</button>` : ""}<button type="button" data-m="v" aria-pressed="${m === "v"}">정리 화면</button><button type="button" data-m="g" aria-pressed="${m === "g"}">엑셀 원본</button></div>` : "";
+    const segs = [canA3 && ["a", "한눈에"], canView && ["v", "정리 화면"], canGrid && ["g", "엑셀 원본"]].filter(Boolean);
+    const seg = segs.length > 1 ? `<div class="seg dz-seg" role="group" aria-label="보기 방식">${segs.map(([k, l]) => `<button type="button" data-m="${k}" aria-pressed="${m === k}">${l}</button>`).join("")}</div>` : "";
     const gs = isSum && m === "v" ? `<div class="gfind"><input type="search" id="gq" placeholder="대시보드 전체에서 찾기 (운용사·펀드·기관…)" aria-label="대시보드 전체에서 찾기" autocomplete="off"></div>` : "";
     const hx = HIST.find((x) => x.m === cur);
     // 기준 달(사용자 요청 2026-12-16: 드롭다운으로 '2026-09' 꼴 — 맨 위 = 이번 달 최신, 아래로 지난 월말)
     const asof = HIST.length ? `<label class="dz-asof${cur ? " past" : ""}"><span>기준</span><select id="dzAsof" aria-label="대시보드 기준 달 (지난 달은 월말)"><option value="">${h(String(LIVE.asof || "").slice(0, 7))} (최신 ${h(md(LIVE.asof))})</option>${HIST.map((x) => `<option value="${h(x.m)}"${cur === x.m ? " selected" : ""}>${h(x.m)}</option>`).join("")}</select></label>` : "";
-    const past = hx ? `<div class="dz-past" role="status"><span><b>${h(mLabel(hx))}</b> 대시보드를 보는 중 · 기준일 ${h(D.asof)} <small>(수수료 입금 내역 쪽은 최신에만)</small></span><button type="button" class="dz-link" id="dzLive">최신으로 →</button></div>`
+    const past = hx ? `<div class="dz-past" role="status"><span><b>${h(mLabel(hx))}</b> 대시보드를 보는 중 · 기준일 ${h(D.asof)} <small>${D.partial ? h(D.partial) : "(수수료 입금 내역 쪽은 최신에만)"}</small></span><button type="button" class="dz-link" id="dzLive">최신으로 →</button></div>`
       : hErr ? `<div class="dz-past err" role="alert"><span>${h(hErr)}</span></div>` : "";
     $("#dzMain").innerHTML = `${past}
       <div class="dz-head"><div class="dz-top"><div class="eyebrow">${eyebrow}</div>${meta}</div><div class="t"><h2>${h(title)}</h2>${!isSum && s.short !== s.name ? `<div class="sub2">${h(s.name)}</div>` : ""}</div>${asof}${seg}</div>
@@ -1512,7 +1514,7 @@ const Dash = (() => {
         }
         const sp = spill > 2 ? ` style="max-width:${(X[c + cs] - X[c] + spill - 6).toFixed(1)}px"` : "";
         const logo = band && t && /^KB\s*증권$/.test(t.trim());
-        const cls = `a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && ZQ.at(r, c) ? " dd-c" : ""}${band ? " band" + (ja === "flex-end" ? " meta" : "") : ""}${neg ? " neg" : ""}${logo ? " logo" : ""}${inCard(r, c) ? " cz" : ""}${KV.has(r + ":" + c) ? " kv" : ""}`;
+        const cls = `a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && !D.partial && ZQ.at(r, c) ? " dd-c" : ""}${band ? " band" + (ja === "flex-end" ? " meta" : "") : ""}${neg ? " neg" : ""}${logo ? " logo" : ""}${inCard(r, c) ? " cz" : ""}${KV.has(r + ":" + c) ? " kv" : ""}`;
         // 띠 오른쪽 '기준일 … | 환율 …' 은 두 줄로(기준일 / 환율)
         const meta = band && ja === "flex-end" && t && t.includes("|");
         const inner = !t ? "" : logo ? `<svg class="a3logo" viewBox="0 0 2040 490" role="img" aria-label="KB증권"><use href="#kblogo"/></svg>`
@@ -1536,7 +1538,7 @@ const Dash = (() => {
         GB.forEach((q) => { if (!(c.r0 < q.r1 && c.r1 >= q.r0)) return; const bx = X[q.c];   // 구역 사이 여백만큼 비켜서
           if (Math.abs(l - bx) < G) { w -= bx + G - l; l = bx + G; } else if (bx > l + 10 && bx - G < l + w) w = bx - G - l; });
         const id = "a3ch" + i;
-        out += `<div class="a3ch dd-c" id="${id}" data-r="${c.r0}" data-c="${c.c0}" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${w.toFixed(1)}px;height:${hh.toFixed(1)}px"><div class="chslot"></div></div>`;
+        out += `<div class="a3ch${D.partial ? "" : " dd-c"}" id="${id}" data-r="${c.r0}" data-c="${c.c0}" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${w.toFixed(1)}px;height:${hh.toFixed(1)}px"><div class="chslot"></div></div>`;
         mounts.push(() => {
           const el = document.getElementById(id); if (!el) return;
           const one = Object.assign({}, b, { title: "" });

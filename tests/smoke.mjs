@@ -39,7 +39,7 @@ const FENC = join(ROOT, 'tests', '_fees.enc.json');
 execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join(ROOT, 'tests/fees-fixture.json'), FENC, '--salt-from', ENC],
   { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
 // 월말 대시보드 보관본(dash-hist/YYYY-MM.enc.json + index.json): 가상 대시보드의 기준일만 지난 달 말로 바꿔 같은 키로
-const HENC = join(ROOT, 'tests', '_hist.enc.json'), HIDX = join(ROOT, 'tests', '_hist-index.json');
+const HENC = join(ROOT, 'tests', '_hist.enc.json'), HPENC = join(ROOT, 'tests', '_hist-part.enc.json'), HIDX = join(ROOT, 'tests', '_hist-index.json');
 {
   const d = JSON.parse(readFileSync(join(ROOT, 'tests/dash-fixture.json'), 'utf8'));
   d.asof = '2025-12-31'; d.generatedAt = '2025-12-31 09:00';
@@ -48,7 +48,13 @@ const HENC = join(ROOT, 'tests', '_hist.enc.json'), HIDX = join(ROOT, 'tests', '
     { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
   const env = JSON.parse(readFileSync(HENC, 'utf8'));
   if (env.asof !== '2025-12-31') throw new Error('vault.mjs 가 대시보드 암호문 겉에 기준일(asof)을 적지 않았습니다');
-  writeFileSync(HIDX, JSON.stringify({ v: 1, months: [{ m: '2026-01', asof: '2026-01-01', gen: '' }, { m: '2025-12', asof: '2025-12-31', gen: '' }] }));
+  // 엑셀 없이 그때 보고한 A3(PDF)에서 옮긴 달(dash_pdf_month.py): 요약 시트 하나·격자 없음·partial 안내
+  d.asof = '2025-11-30'; d.generatedAt = '2025-12-05'; d.partial = '가상 11월 말은 요약만 있습니다';
+  d.sheets = d.sheets.filter((x) => x.name === '대시보드(Demo)').map((x) => Object.assign({}, x, { rows: [], cols: [], rh: [] }));
+  writeFileSync(tj, JSON.stringify(d));
+  execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', tj, HPENC, '--salt-from', ENC],
+    { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
+  writeFileSync(HIDX, JSON.stringify({ v: 1, months: [{ m: '2026-01', asof: '2026-01-01', gen: '' }, { m: '2025-12', asof: '2025-12-31', gen: '' }, { m: '2025-11', asof: '2025-11-30', gen: '' }] }));
 }
 let serveFees = false;
 // 한눈에(A3) 근거 보기: 가상 대시보드에 A3 배치(제목·값 칸) + 가상 입금 내역 표(id cash)를 붙인 판 — 맨 뒤 점검 때만 내보낸다
@@ -76,7 +82,7 @@ const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
   const file = p === '/data.enc.json' ? ENC : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC
-    : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC
+    : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
@@ -277,13 +283,18 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 4);   // 앱에서 만든 쪽(계약 → 입금 흐름)은 빼고 엑셀 시트만
   // 월말 대시보드: 기준 달 드롭다운('2026-09' 꼴, 맨 위 = 최신) → 노랑 줄·그 달 기준일 → 최신으로 (최신과 같은 달은 뺀다)
   const opt = page.locator('#dzAsof option'), pressed = async (i) => (await page.inputValue('#dzAsof')) === (i ? '' : '2025-12');
-  ok('기준 달 드롭다운(YYYY-MM, 최신 + 지난 월말)', (await opt.count()) === 2 && (await opt.nth(0).textContent()).startsWith('2026-01 (최신') && (await opt.nth(1).textContent()) === '2025-12' && await pressed(1));
+  ok('기준 달 드롭다운(YYYY-MM, 최신 + 지난 월말)', (await opt.count()) === 3 && (await opt.nth(0).textContent()).startsWith('2026-01 (최신') && (await opt.nth(1).textContent()) === '2025-12' && (await opt.nth(2).textContent()) === '2025-11' && await pressed(1));
   ok('환율에 기준일(오른쪽 끝)', /기준일\s*2026-01-01/.test(await page.textContent('#dzMain .dz-top .dz-meta')));
   ok('차트 막대 움직임 키(data-k·data-f)', (await page.locator('#dzBody svg.ch[data-ck] path[data-k][data-f]').count()) > 0);
   await page.selectOption('#dzAsof', '2025-12');
   await page.locator('#dzMain .dz-past').waitFor();
   ok('지난 월말 보기: 노랑 줄·그 달 기준일', (await page.textContent('#dzMain .eyebrow')).includes('2025-12-31') && (await page.textContent('#dzMain .dz-past')).includes('2025년 12월말')
     && (await page.locator('#dzMain .kc').count()) === 2 && await pressed(0));
+  // 요약만 있는 달(A3 PDF 에서 옮김): 안내 문구·엑셀 원본 보기 없음·시트 하나·근거 서랍 없음
+  await page.selectOption('#dzAsof', '2025-11');
+  await page.waitForFunction(() => (document.querySelector('#dzMain .dz-past') || {}).textContent?.includes('2025년 11월말'), null, { timeout: 5000 }).catch(() => {});
+  ok('요약만 있는 달: 안내·엑셀 원본 없음', (await page.textContent('#dzMain .dz-past')).includes('가상 11월 말은 요약만') && (await page.locator('#dzMain .dz-seg button[data-m="g"]').count()) === 0
+    && (await page.locator('#dzMain .kc').count()) >= 1 && (await page.locator('#dzBody .dd-c').count()) === 0 && (vp.width < 760 || (await page.locator('.dz-item').count()) === 1));
   await page.locator('#dzLive').click();
   await page.locator('#dzMain .kc-d').first().waitFor({ timeout: 5000 }).catch(() => {});
   ok('최신으로 돌아오기', (await page.locator('#dzMain .dz-past').count()) === 0 && (await page.textContent('#dzMain .eyebrow')).includes('2026-01-01') && await pressed(1));
