@@ -104,6 +104,24 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
   ok('원문에 없는 숫자가 든 요약정리는 저장 거부', !run({ meetings: [{ ...base, body: '*최근 투자현황/계획\n- 올해 PD 3건, USD 50mn 투자 예정\n--> 하반기 재접촉' }] }));
 }
 
+// 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로
+{
+  const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
+  const db = tmp('mailsig-db', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
+  const run = (mails, dry = true) => { try { return execFileSync(process.execPath, [join(ROOT, 'scripts/mailsig.mjs'), db, tmp('mailsig-in', { mails }), ...(dry ? ['--dry-run'] : [])], { encoding: 'utf8' }); } catch (e) { return 'ERR ' + (e.stderr || ''); } };
+  const raw = '김가상 Kim Gasang\n샘플공제회 대체투자부 / 인프라팀 / 과장\nTel 02-000-0000  E-mail gasang@sample.example';
+  const mail = (o = {}) => ({ id: 'm1', date: '2026-12-17', from: 'gasang@sample.example', body: '안녕하세요.\n\n' + raw + '\n', sigs: [{ raw, name: '김가상', orgText: '샘플공제회', dept: '대체투자부', team: '인프라팀', title: '과장', phone: '02-000-0000', email: 'gasang@sample.example', ...o }] });
+  ok('메일 서명: 앱 기관에 새 인물', /인물 추가 샘플공제회 김가상 \(대체투자부 · 인프라팀 · 과장\)/.test(run([mail()])));
+  ok('메일 서명: 서명에 없는 값은 거부', run([mail({ title: '부장' })]).startsWith('ERR') );
+  const lifeRaw = raw.replace('샘플공제회', '가상생명');
+  ok('메일 서명: 앱에 없는 기관은 넣지 않고 알림', /앱에 없는 기관\(국내 LP 같음[^\n]*\n  가상생명/.test(run([{ id: 'm0', date: '2026-12-17', from: 'gasang@life.example', body: lifeRaw, sigs: [{ raw: lifeRaw, name: '김가상', orgText: '가상생명', title: '과장', email: 'gasang@life.example' }] }])));
+  run([mail()], false);
+  const moved = { ...mail(), id: 'm2', date: '2026-12-20' };
+  moved.body = moved.body.replace('인프라팀 / 과장', '기업금융팀 / 차장'); moved.sigs = [{ ...moved.sigs[0], raw: moved.sigs[0].raw.replace('인프라팀 / 과장', '기업금융팀 / 차장'), team: '기업금융팀', title: '차장' }];
+  const out = run([moved], false), after = JSON.parse(readFileSync(db, 'utf8')), org = after.orgs.find((o) => o.name === '샘플공제회');
+  ok('메일 서명: 팀이 바뀌면 이동·승진 변동', /team 인프라팀 → 기업금융팀/.test(out) && (org.reorg || []).some((e) => e.k === '이동' && e.who === '김가상') && (org.reorg || []).some((e) => e.k === '승진' && e.to === '차장') && (org.domains || []).includes('sample.example'));
+}
+
 // 보안 정책(CSP): 인라인 스크립트 해시가 index.html 과 맞는지
 ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT, 'scripts/csp.mjs'), '--check'], { stdio: 'pipe' }); return true; } catch { return false; } })());
 
