@@ -197,6 +197,21 @@ def cinfo(src, c, fd=""):
     return out
 
 
+def fee_years(c): return sorted(int(k[1:]) for k, v in c.items() if re.match(r"^f\d{4}$", k) and isnum(v) and v)
+
+
+def pick_row(cs, d):
+    """같은 연결 키(운용사|약칭|기관)에 약정내역 행이 여럿이면 — 같은 기관이 같은 펀드 계열에 비히클·연도를 나눠 약정한 경우
+    (예: Unlevered 2023 / Non-US 2024, 사용자 요청 2026-12-17) — 입금일 연도 이하에서 가장 최근 수수료 연도의 행. 없으면 가장 이른 수수료 연도 행"""
+    if len(cs) < 2: return cs[0]
+    y = int(str(d)[:4]) if str(d or "")[:4].isdigit() else 9999
+    best = None
+    for c in cs:
+        ys = [v for v in fee_years(c) if v <= y]
+        if ys and (best is None or max(ys) > best[0]): best = (max(ys), c)
+    return best[1] if best else min(cs, key=lambda c: (fee_years(c) or [9999])[0])
+
+
 def link_rows(r, DX):
     """원장 행의 '약정 연결' → 약정내역 행 목록(대시보드 값 우선) · 못 찾은 연결 수"""
     keys = [k.strip() for k in (r.get("약정 연결") or "").split(" ; ") if k.strip()]
@@ -204,7 +219,7 @@ def link_rows(r, DX):
     for k in keys:
         src, gp, ab, lp = (k.split("|") + ["", "", "", ""])[:4]
         cs = DX.get(k) if DX else None
-        if cs: out.append(cinfo(src, cs[0], ab))
+        if cs: out.append(cinfo(src, pick_row(cs, r.get("입금(결의)일")), ab))
         else:
             miss += 1 if DX else 0
             out.append({"lp": lp, "fd": ab, "yr": "", "am": "", "rt": "", "fee": "", "st": "", "cy": "", "amv": None})

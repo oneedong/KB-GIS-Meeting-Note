@@ -7,7 +7,7 @@ dash_extract.py 가 마지막에 curate(data) 를 부른다. 이미 만든 dash.
   python3 scripts/dash_curate.py <SP>/dash.json
 규칙은 블록 제목·열 이름(정규식)으로 찾으므로, 엑셀 시트가 조금 바뀌어도 그대로 맞는다. 못 찾으면 그냥 지나간다.
 """
-import json, re, sys
+import collections, json, re, sys
 
 # 앱 왼쪽 시트 목록: (묶음, [(시트 이름 정규식, 짧은 이름)]) 순서대로. 여기에 없는 시트는 원래 묶음·이름으로 맨 뒤에.
 LAYOUT = [
@@ -466,19 +466,23 @@ def _org_fees(d):
         H1 = [(c, _keys(c.get("lp")), 0) for c in hrows]; H2 = [(c, _keys_lp(c.get("lp")), 0) for c in hrows]
         ckey = lambda t, c: "|".join([t, c.get("gp") or "", str(c.get("ab") or "").replace("\n", " "), c.get("lp") or ""])
         used, hused, tot = set(), set(), 0
+        dupk = collections.Counter(ckey("cm", x) for x, _, _ in rows)
         for sec in og.get("secs") or []:
             lk = _keys(re.sub(r"^\d+\.\s*", "", str(sec.get("h") or "")))
             st = 0
             att = {id(r): [] for r in sec["rows"]}
             for r in sec["rows"]:
-                r["c"]["fe"] = 0; r["c"].pop("fs", None); r["c"].pop("rt", None); r.pop("lk", None)
+                r["c"]["fe"] = 0; r["c"].pop("fs", None); r["c"].pop("rt", None); r.pop("lk", None); r.pop("lky", None)
+            # 펀드 정식 이름(fn)까지 같은 행을 먼저 — 같은 기관이 같은 약칭 펀드에 비히클을 나눠 약정하면(예: Unlevered·Non-US) 행끼리 짝이 맞게(2026-12-17)
             for t, pairs, us in (("cm", (rows, rows2), used), ("hi", (H1, H2), hused)):
                 for R in pairs:
-                    for r in sec["rows"]:
-                        c = r["c"]
-                        for i, (x, k, f) in enumerate(R):
-                            if i in us or _nk(x.get("ab")) != _nk(c.get("ab")) or _nk(x.get("gp")) != _nk(c.get("gp")) or not (k & lk): continue
-                            us.add(i); att[id(r)].append((t, x, f))
+                    for strict in (True, False):
+                        for r in sec["rows"]:
+                            c = r["c"]
+                            for i, (x, k, f) in enumerate(R):
+                                if i in us or _nk(x.get("ab")) != _nk(c.get("ab")) or _nk(x.get("gp")) != _nk(c.get("gp")) or not (k & lk): continue
+                                if strict and not (x.get("fn") and _nk(x.get("fn")) == _nk(c.get("fn"))): continue
+                                us.add(i); att[id(r)].append((t, x, f))
             for r in sec["rows"]:
                 c, a = r["c"], att[id(r)]
                 v = sum(f for t, x, f in a if t == "cm" and f)
@@ -488,6 +492,8 @@ def _org_fees(d):
                 fs = list(dict.fromkeys(str(x.get("st")) for t, x, f in a if t == "cm" and x.get("st")))
                 if fs: c["fs"] = " · ".join(fs)
                 if a: r["lk"] = [ckey(t, x) for t, x, f in a]
+                fy_ = sorted({int(k2[1:]) for t, x, f in a if t == "cm" for k2, v2 in x.items() if re.match(r"^f\d{4}$", k2) and isinstance(v2, (int, float)) and v2})
+                if a and fy_ and any(dupk[ckey(t, x)] > 1 for t, x, f in a if t == "cm"): r["lky"] = fy_   # 같은 키 행이 여럿 → 앱이 입금을 수수료 연도로 나눔
             tot += st
             sv = re.sub(r" · 수수료 USD [\d,.]+(?: \(≈ [\d,.]+억\))?", "", str(sec.get("s") or ""))
             sec["s"] = (sv + (f" · 수수료 USD {st:,.2f}" if st else "")).strip(" ·")

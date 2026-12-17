@@ -698,10 +698,10 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('대시보드에서 보기 → 그 기관으로 거른 시트', (await page.textContent('#dzMain h2')) === '가상 기관별 약정' && (await page.inputValue('#dzBody .tb-q >> nth=0')) === '샘공'
     && (await page.textContent('#dzBody .tb-n >> nth=0')).startsWith('2건'));
   await page.fill('#dzBody .tb-q >> nth=1', '');
-  await page.locator('#dzBody .tb-n >> nth=1', { hasText: '4건' }).waitFor({ timeout: 3000 });
-  const fs2 = await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').allInnerTexts();
-  ok('약정내역 펀드별 묶음 + 펀드 합계 줄(약정 통화별·수수료)', fs2.length === 1 && /Sample Fund I 합계/.test(fs2[0]) && fs2[0].includes('USD 7,000,000.00') && fs2[0].includes('4,500.00')
-    && (await page.locator('#dzBody tr.sec .sec-n, #dzBody .sec-h .sec-n').count()) === 3);
+  await page.locator('#dzBody .tb-n >> nth=1', { hasText: '6건' }).waitFor({ timeout: 3000 });
+  const fs2 = (await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').allInnerTexts()).filter((t) => /Sample Fund I 합계/.test(t));
+  ok('약정내역 펀드별 묶음 + 펀드 합계 줄(약정 통화별·수수료)', fs2.length === 1 && fs2[0].includes('USD 7,000,000.00') && fs2[0].includes('4,500.00')
+    && (await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').count()) === 2 && (await page.locator('#dzBody tr.sec .sec-n, #dzBody .sec-h .sec-n').count()) === 4);
   await page.locator(`${tabSel}[data-tab="meetings"]`).click();
   await page.locator('#mStarOnly').click();
   ok('관심 모아보기(관심 기관 + 관심 미팅)', (await page.locator('#mList .so').count()) === 1 && (await page.locator('#mList .item').count()) === 1);
@@ -765,6 +765,16 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   const ogTxt = await page.locator('#dzBody .blk >> nth=0').innerText();
   ok(`기관별 약정에 입금결의일(${vp.name})`, ogTxt.includes('입금결의일') && ogTxt.includes('2026-03-02 외 2건') && ogTxt.includes('없음') && ogTxt.includes('수취완료')
     && !ogTxt.includes('원장') && !ogTxt.includes('공동'));
+  // 같은 키(운용사|약칭|기관) 약정내역 행이 둘(비히클·연도를 나눠 약정, 2026-12-17) → 입금은 수수료 연도로 나눠 붙음(2025 입금 → 2025 행, 2026 입금 → 2026 행)
+  const spl = await page.evaluate(async () => {
+    const d = await Dash.data(), out = [];
+    const walk = (bs) => bs.forEach((b) => { if (b.t === 'row') walk(b.blocks); else if (b.t === 'tabs') b.items.forEach((x) => walk(x.blocks));
+      else if (b.t === 'table' && b.id === 'cm') (b.secs || [{ rows: b.rows || [] }]).forEach((sec) => sec.rows.forEach((r) => { if (r.c.lp === '가상분할') out.push([r.c.am, r.c.rc, (r.x || []).filter((v) => v.ledger).map((v) => v.rows.length).join()]); })); });
+    d.sheets.forEach((s) => walk(s.view || []));
+    return out;
+  });
+  ok(`같은 키 약정 행 둘 → 입금을 수수료 연도로 나눔(${vp.name})`, JSON.stringify(spl) === JSON.stringify([[6000000, '2025-06-01', '1'], [1000000, '2026-05-01', '1']]));
+  if (JSON.stringify(spl) !== JSON.stringify([[6000000, '2025-06-01', '1'], [1000000, '2026-05-01', '1']])) console.log('  got', JSON.stringify(spl));
   await page.locator('#dzBody .blk >> nth=0').locator('tr.r.ex, article.cd.ex', { hasText: '2026-03-02' }).first().click();
   ok(`입금결의일 펼치면 입금 건(${vp.name})`, (await page.locator('#dzBody .xd h4', { hasText: '수수료 입금 3건' }).count()) === 1);
   await pick('수수료 입금 내역 요약');

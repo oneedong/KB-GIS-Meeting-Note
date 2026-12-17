@@ -65,18 +65,36 @@ const Dash = (() => {
     const src = x.src && Array.isArray(x.src.rows) ? x.src.rows : null; if (!src) return;
     const nk = (v) => String(v ?? "").replace(/\s+/g, " ").trim().toLowerCase();
     const by = new Map();
+    const key = (t, c) => nk([t, c.gp || "", String(c.ab || "").replace(/\n/g, " "), c.lp || ""].join("|"));
+    // 같은 키(운용사|약칭|기관)의 약정내역(2022~) 행이 여럿이면(같은 기관이 비히클·연도를 나눠 약정, 2026-12-17) 입금은 수수료 연도로 나눈다:
+    // 입금일 연도 이하에서 가장 최근 수수료 연도의 행(없으면 가장 이른 연도). scripts/fees_build.py pick_row 와 같은 규칙
+    const fys = (c) => Object.keys(c).filter((k) => /^f\d{4}$/.test(k) && +c[k]).map((k) => +k.slice(1)).sort();
+    const multi = new Map();
+    D.sheets.forEach((s) => walk(s.view || [], (b) => {
+      if (b.t !== "table" || b.id !== "cm") return;
+      (b.secs || [{ rows: b.rows || [] }]).forEach((sec) => sec.rows.forEach((r) => { const k = key("cm", r.c); if (!multi.has(k)) multi.set(k, []); multi.get(k).push(fys(r.c)); }));
+    }));
+    const tyOf = (kk, d) => {
+      const ls = multi.get(kk); if (!ls || ls.length < 2) return 0;
+      const y = +String(d).slice(0, 4) || 9999, all = ls.flat();
+      const le = all.filter((v) => v <= y);
+      return le.length ? Math.max(...le) : (all.length ? Math.min(...all) : 0);
+    };
     src.forEach((r) => {
       const keys = String(r["약정 연결"] || "").split(" ; ").map((k) => k.trim()).filter(Boolean);
       const dep = { no: r["NO"], d: r["입금(결의)일"] || "", k: r["구분"] || "", cy: r["통화"] || "", a: +r["외화금액(결의·신고)"] || 0, w: +r["원화금액(결의금액)"] || 0, m: r["약정 연결 방식"] || "", n: keys.length };
-      keys.forEach((k) => { const kk = nk(k); if (!by.has(kk)) by.set(kk, []); by.get(kk).push(dep); });
+      keys.forEach((k) => { const kk = nk(k); if (!by.has(kk)) by.set(kk, []); const ty = tyOf(kk, dep.d); by.get(kk).push(ty ? { ...dep, ty } : dep); });
     });
     if (!by.size) return;
     const y0 = +String((x.range || [])[0] || "").slice(0, 4) || 0;
-    const key = (t, c) => nk([t, c.gp || "", String(c.ab || "").replace(/\n/g, " "), c.lp || ""].join("|"));
     const xcols = [{ k: "d", l: "입금결의일", f: "text" }, { k: "k", l: "구분", f: "text" }, { k: "fx", l: "외화", f: "text" }, { k: "w", l: "원화", f: "won" }, { k: "m", l: "연결", f: "text" }];
     const put = (b, r, keys, after) => {
       const seen = new Set(), deps = [];
-      keys.forEach((k) => (by.get(nk(k)) || []).forEach((dp) => { if (!seen.has(dp.no)) { seen.add(dp.no); deps.push(dp); } }));
+      const yrs = b.id === "cm" ? fys(r.c) : b.id === "og" ? r.lky || null : null;
+      keys.forEach((k) => (by.get(nk(k)) || []).forEach((dp) => {
+        if (dp.ty && yrs && yrs.length && !yrs.includes(dp.ty)) return;
+        if (!seen.has(dp.no)) { seen.add(dp.no); deps.push(dp); }
+      }));
       deps.sort((p, q) => q.d.localeCompare(p.d));
       const yr = +String(r.c.yr || r.c.ym || "").slice(0, 4) || 0;
       if (deps.length) {
