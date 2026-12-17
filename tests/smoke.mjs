@@ -733,6 +733,14 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
 
   await page.evaluate(() => { $('#pOrg').value = '샘플공제회'; $('#pOrg').dispatchEvent(new Event('input')); });
   ok('조직도(기관 → 부서 카드 → 팀 → 인물)', (await page.textContent('#pMain .oc-root')).includes('샘플공제회') && (await page.locator('#pMain .oc-d').count()) >= 1 && (await page.locator('#pMain .oc-m, #pMain .oc-head').count()) >= 1);
+  { const r = await page.evaluate(() => {   // 직급 위계: CEO·CIO 는 맨 위 경영진 줄, 부서장 = 실장·본부장급, 사람은 직급 순
+      const ord = ['CEO', 'CIO(실장)', '전무', '본부장', '실장', '팀장', '부장', '수석매니저', '선임매니저', '매니저', '대리', '주임', '사원', ''].map((t) => rankOf({ title: t }));
+      const mk = (id, title, dept = '', team = '') => ({ id, name: '가상' + id, org: '가상위계', title, dept, team, role: '', ext: '', phone: '', mobile: '', email: '', note: '' });
+      const add = [mk('a', '매니저', '인프라'), mk('b', '선임매니저', '인프라'), mk('c', '실장', '인프라'), mk('d', 'CIO'), mk('e', 'CEO'), mk('f', '대리', '부동산')];
+      P.push(...add); const el = document.createElement('div'); el.innerHTML = chartHtml('가상위계'); P.splice(P.length - add.length, add.length);
+      return { sorted: ord.every((v, i) => !i || v >= ord[i - 1]), x: [...el.querySelectorAll('.oc-x b')].map((b) => b.textContent), head: el.querySelector('.oc-d .oc-head b')?.textContent,
+        mem: [...el.querySelectorAll('.oc-d')][0].querySelectorAll('.oc-m b')[0]?.textContent, d0: el.querySelector('.oc-dt b').textContent }; });
+    ok('조직도 위계: CEO·CIO 맨 위, 실장 = 부서장, 선임매니저 > 매니저', r.sorted && r.x.join() === '가상e,가상d' && r.head === '가상c' && r.mem === '가상b' && r.d0 === '인프라'); }
   if (vp.width < 760) await page.goBack();
   await page.evaluate(() => gotoPerson('p-test1'));
   const links = await page.locator('#pMain a.contact').evaluateAll((as) => as.map((a) => a.getAttribute('href')));

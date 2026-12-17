@@ -370,20 +370,36 @@ function renderPList(){pOrg=$("#pOrg").value;const f=pFiltered(),L=$("#pList");$
     <div class="sub2">${hl(esc([p.dept,p.team].filter(Boolean).join(" · ")||pNote(p)),q)}</div></div></button>`}).join("")+(f.length>400?`<div class="empty">상위 400명만 표시 — 검색으로 좁혀 보세요.</div>`:"")}
 // 조직도(사용자 요청 2026-11-23: 앱과 어울리게) — 맨 위 기관, 그 아래 부서 카드(부서장·팀 수·인원), 카드 안 팀별 인물(팀장 먼저·내선 순).
 // 동그라미 = 이름 첫 글자(노랑 = 팀장·부서장), 작은 점 = 연락처(휴대폰·이메일) 있음. 휴대폰은 왼쪽 세로줄로 이어진 목록.
+// 직급 위계(사용자 요청 2026-12-18: 'CEO·CIO 는 조직도 맨 위, 실장·선임매니저·매니저 등 위계대로') — 숫자가 작을수록 위.
+// 괄호 밖 직급을 먼저('CIO(실장)' = CIO), 맞는 것이 없으면 괄호 안. 직급이 없거나 모르는 말이면 맨 아래(12). 역할 팀장·부서장은 그 자리까지 올림
+const RANKS=[[/^(회장|이사장|CEO|대표이사|사장|대표|한국대표|President|Chairman|Managing Partner)$/i,0],[/^(부회장|부이사장|부사장)$|^C[A-Z]O$|^Chief\b/i,1],[/^(전무|Managing Director|MD)$/i,2],
+  [/^(상무|본부장|부문장|임원|담당 임원|EVP|SVP|Executive Director)$/i,3],[/^이사$/,3.5],[/^(실장|단장|센터장|원장|Co-head|Head|Director)$|대표$|Head$/i,4],[/^(팀장|그룹장)$/,5],[/^파트장$/,5.5],
+  [/^(부장|수석|수석매니저|수석운용역|사무관)$/,6],[/^(차장|책임|선임매니저|VP|Vice President)$/i,7],[/^(과장|선임|매니저|프로|Associate)$/i,8],[/^(대리|주무관)$/,9],[/^주임$/,10],[/^(사원|Analyst)$/i,11]];
+function rankOf(p){const t=String(p.title||"").trim();let r=12;
+  for(const x of [t.replace(/\s*\(.*?\)\s*/g,"").trim(),...(t.match(/\((.*?)\)/g)||[]).map(y=>y.slice(1,-1).trim())]){const m=x&&RANKS.find(([re])=>re.test(x));if(m){r=m[1];break}}
+  return Math.min(r,p.role==="부서장"?4.5:p.role==="팀장"?5:12)}
 function chartHtml(org){const ps=P.filter(p=>p.org===org),og=orgOf(org),rg=rgRecent(og,120),rgW={},rgU={};rg.forEach(e=>{if(e.who&&!rgW[e.who])rgW[e.who]=e;if(e.unit&&RG_K[e.k]==="org"&&!rgU[e.unit])rgU[e.unit]=e});   /* 부서 표시는 조직 변동만(사람 인사는 이름 옆) */
   const rgTag=e=>e?`<span class="oc-rg k-${RG_K[e.k]||"org"}" title="${esc(e.t)}">${esc(rgDay(e.d).slice(5))} ${esc(e.k)}</span>`:"";
-  if(!ps.length)return"";const depts={};
-  ps.forEach(p=>{const d=p.dept||"부서 미상",t=p.team||"";(depts[d]=depts[d]||{head:[],teams:{}});if(p.role==="부서장"&&!t)depts[d].head.push(p);else (depts[d].teams[t||"—"]=depts[d].teams[t||"—"]||[]).push(p)});
-  const ttl=p=>p.title&&p.title!=="팀장"?p.title:(p.role==="팀장"?"팀장":"");
+  if(!ps.length)return"";const depts={},rk=new Map(ps.map(p=>[p,rankOf(p)])),byRk=(a,b)=>rk.get(a)-rk.get(b)||(a.ext||"").localeCompare(b.ext||"")||a.name.localeCompare(b.name,"ko");
+  // 맨 위 = 경영진(CEO·사장·부사장·CIO 등 C-레벨·전무)과 부서 없는 임원·실장급 — 예전엔 부서 없는 CIO 가 '부서 미상' 상자에 맨 아래로 갔음
+  const X=ps.filter(p=>rk.get(p)<=2||(!p.dept&&rk.get(p)<=4)).sort(byRk),rest=ps.filter(p=>!X.includes(p));
+  rest.forEach(p=>{const d=p.dept||"부서 미상",t=p.team||"";(depts[d]=depts[d]||{head:[],teams:{}});if(p.role==="부서장"&&!t)depts[d].head.push(p);else (depts[d].teams[t||"—"]=depts[d].teams[t||"—"]||[]).push(p)});
+  // 부서장이 따로 없으면 팀 없이 부서에 있는 실장·본부장급(4.5 이하) 중 가장 높은 사람
+  Object.values(depts).forEach(v=>{const nt=v.teams["—"];if(v.head.length||!nt)return;const top=Math.min(...nt.map(p=>rk.get(p)));if(top>4.5)return;v.head=nt.filter(p=>rk.get(p)===top);v.teams["—"]=nt.filter(p=>!v.head.includes(p));if(!v.teams["—"].length)delete v.teams["—"]});
+  const ttl=p=>p.title||(p.role==="팀장"?"팀장":"");   /* 예전엔 직급 칸이 '팀장'이면 안 보였음 */
+  const isLead=p=>p.role==="팀장"||rk.get(p)<=5;
   const av=(p,lead)=>`<span class="oc-av${lead?" lead":""}" aria-hidden="true">${esc(String(p.name||"?").slice(0,1))}</span>`;
-  const mem=p=>`<button type="button" class="oc-m${p.role==="팀장"?" lead":""}" data-pid="${esc(p.id)}">${av(p,p.role==="팀장")}<span class="oc-nm"><b>${esc(p.name)}</b>${ttl(p)?` <small>${esc(ttl(p))}</small>`:""}${rgTag(rgW[p.name])}</span>${p.mobile||p.email?`<i class="oc-has" title="연락처 있음"></i>`:""}${p.ext?`<span class="oc-ext">${esc(p.ext)}</span>`:""}</button>`;
-  const D=Object.entries(depts).sort((a,b)=>(a[0]==="부서 미상")-(b[0]==="부서 미상")||a[0].localeCompare(b[0],"ko"));
+  const mem=p=>`<button type="button" class="oc-m${isLead(p)?" lead":""}" data-pid="${esc(p.id)}">${av(p,isLead(p))}<span class="oc-nm"><b>${esc(p.name)}</b>${ttl(p)?` <small>${esc(ttl(p))}</small>`:""}${rgTag(rgW[p.name])}</span>${p.mobile||p.email?`<i class="oc-has" title="연락처 있음"></i>`:""}${p.ext?`<span class="oc-ext">${esc(p.ext)}</span>`:""}</button>`;
+  // 부서 순서 = 그 부서 가장 높은 직급 → 조직 단위(부문·본부·실·부·팀) → 이름. 팀·사람도 직급 순
+  const unit=d=>/부문$/.test(d)?0:/본부$/.test(d)?1:/(실|단|센터)$/.test(d)?2:/부$/.test(d)?3:/팀$/.test(d)?4:5,top=ms=>Math.min(...ms.map(p=>rk.get(p)));
+  const D=Object.entries(depts).map(([d,v])=>[d,v,top([...v.head,...Object.values(v.teams).flat()])]).sort((a,b)=>(a[0]==="부서 미상")-(b[0]==="부서 미상")||a[2]-b[2]||unit(a[0])-unit(b[0])||a[0].localeCompare(b[0],"ko"));
   const nT=D.reduce((a,[,v])=>a+Object.keys(v.teams).filter(t=>t!=="—").length,0);
-  return `<div class="oc"><div class="oc-root"><span class="oc-mark" aria-hidden="true">${esc(String(org).slice(0,1))}</span><div><b>${esc(org)}</b><span>부서 ${D.length} · 팀 ${nT} · ${ps.length}명</span></div></div>
-    <div class="oc-depts">${D.map(([d,v])=>{const T=Object.entries(v.teams).sort((a,b)=>(a[0]==="—")-(b[0]==="—")||a[0].localeCompare(b[0],"ko")),n=v.head.length+T.reduce((a,[,m])=>a+m.length,0);
+  const xh=X.length?`<div class="oc-exec${D.length?" more":""}">${X.map(p=>`<button type="button" class="oc-x" data-pid="${esc(p.id)}">${av(p,1)}<span><small>${esc(p.title||p.role||"")}${p.dept?` · ${esc(p.dept)}`:""}</small><b>${esc(p.name)}</b>${rgTag(rgW[p.name])}</span>${p.ext?`<span class="oc-ext">${esc(p.ext)}</span>`:""}</button>`).join("")}</div>`:"";
+  return `<div class="oc"><div class="oc-root"><span class="oc-mark" aria-hidden="true">${esc(String(org).slice(0,1))}</span><div><b>${esc(org)}</b><span>부서 ${D.length} · 팀 ${nT} · ${ps.length}명</span></div></div>${xh}
+    ${D.length?`<div class="oc-depts">${D.map(([d,v])=>{const T=Object.entries(v.teams).sort((a,b)=>top(a[1])-top(b[1])||(a[0]==="—")-(b[0]==="—")||a[0].localeCompare(b[0],"ko")),n=v.head.length+T.reduce((a,[,m])=>a+m.length,0);
       return `<section class="oc-d${d==="부서 미상"?" un":""}"><header class="oc-dh"><div class="oc-dt"><b>${esc(d)}</b>${rgTag(rgU[d])}<span>${T.filter(([t])=>t!=="—").length?`팀 ${T.filter(([t])=>t!=="—").length} · `:""}${n}명</span></div>
-        ${v.head.map(h=>`<button type="button" class="oc-head" data-pid="${esc(h.id)}">${av(h,1)}<span><small>부서장</small> <b>${esc(h.name)}</b>${rgTag(rgW[h.name])}${h.ext?` <span class="oc-ext">☎ ${esc(h.ext)}</span>`:""}</span></button>`).join("")}</header>
-        <div class="oc-teams">${T.map(([t,ms])=>`<div class="oc-t"><h4>${esc(t==="—"?"팀 미상":t)}<span>${ms.length}</span></h4>${ms.sort((a,b)=>(a.role==="팀장"?-1:0)-(b.role==="팀장"?-1:0)||(a.ext||"").localeCompare(b.ext||"")).map(mem).join("")}</div>`).join("")}</div></section>`}).join("")}</div></div>`}
+        ${v.head.sort(byRk).map(h=>`<button type="button" class="oc-head" data-pid="${esc(h.id)}">${av(h,1)}<span><small>${esc(h.title&&rankOf({title:h.title})<5?h.title:"부서장")}</small> <b>${esc(h.name)}</b>${rgTag(rgW[h.name])}${h.ext?` <span class="oc-ext">☎ ${esc(h.ext)}</span>`:""}</span></button>`).join("")}</header>
+        <div class="oc-teams">${T.map(([t,ms])=>`<div class="oc-t">${t==="—"&&T.length===1?"":`<h4>${esc(t==="—"?"부서 직속·팀 미상":t)}<span>${ms.length}</span></h4>`}${ms.sort((a,b)=>byRk(a,b)||(a.role==="팀장"?-1:0)-(b.role==="팀장"?-1:0)).map(mem).join("")}</div>`).join("")}</div></section>`}).join("")}</div>`:""}</div>`}
 // 메모 중 화면에 이미 보이는 것(부서·팀·직급만 되풀이한 조각, 메일 서명 변경 기록)은 뺀다 — 사용자 요청 2026-12-18 '중복되는 것들은 다 없애줘'. upsert.mjs cleanNote 와 같은 규칙
 function pNote(p){const sq=s=>String(s||"").replace(/\s+/g,"").toLowerCase(),cut=x=>x.replace(/(팀|부|실)$/,""),d=sq(p.dept),t=sq(p.team),ti=sq(p.title),same=new Set([d,t,ti,d+ti,t+ti,d+t,cut(d)+ti,cut(t)+ti].filter(Boolean));
   return String(p.note||"").split(/\s+\/\s+/).filter(s=>s.trim()&&!/^\d{4}-\d{2}-\d{2} 메일 서명:/.test(s.trim())&&!same.has(sq(s).replace(/담당$/,""))).join(" / ")}

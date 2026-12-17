@@ -572,6 +572,13 @@ body.gs-on .band{z-index:31}
 .oc-root span{font-size:12px;color:var(--muted)}
 .oc-mark{display:none}
 .oc-root::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:20px;background:var(--oc-ln)}
+.oc-exec{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;margin-top:20px}   /* 경영진 줄(CEO·CIO 등, 2026-12-18) */
+.oc-exec.more::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:20px;background:var(--oc-ln)}
+.oc-x{display:flex;align-items:center;gap:8px;min-width:150px;border:1px solid var(--line);background:var(--panel);border-radius:2px;padding:7px 12px;cursor:pointer;color:inherit;font:inherit;text-align:left}
+.oc-x>span:not(.oc-ext){display:flex;flex-direction:column;min-width:0}
+.oc-x small{font:600 11px/1.4 var(--f-body);color:var(--muted)}
+.oc-x b{font:800 13.5px/1.35 var(--f-display)}
+.oc-x:hover{border-color:var(--kb-gray)}
 .oc-depts{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start;margin-top:20px;padding-top:20px;border-top:2px solid var(--oc-ln)}
 .oc-d{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:2px;overflow:visible;display:flex;flex-direction:column;min-width:0}
 .oc-d::before{content:"";position:absolute;left:28px;top:-21px;width:2px;height:20px;background:var(--oc-ln)}
@@ -605,6 +612,10 @@ body.gs-on .band{z-index:31}
   .oc-root::after{left:28px;height:16px}
   .oc-depts{grid-template-columns:minmax(0,1fr);gap:12px;margin:16px 0 0 27px;padding:0 0 0 14px;border-top:0;border-left:2px solid var(--oc-ln)}
   .oc-d::before{left:-15px;top:22px;width:14px;height:2px}
+  .oc-exec{flex-direction:column;align-items:stretch;margin:16px 0 0 27px;padding:0 0 0 14px;border-left:2px solid var(--oc-ln)}
+  .oc-exec.more::after{display:none}
+  .oc-exec+.oc-depts{margin-top:0;padding-top:12px}
+  .oc-x{min-height:44px}
   .oc-m{min-height:38px;font-size:14px}
   .oc-head{min-height:36px}
 }
