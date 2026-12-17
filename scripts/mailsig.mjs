@@ -25,13 +25,14 @@ const input = JSON.parse(readFileSync(resolve(sigPath), 'utf8'));
 const now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 
 const FREE = new Set(['gmail.com', 'naver.com', 'daum.net', 'hanmail.net', 'nate.com', 'kakao.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'me.com']);
-const SHARED = new Set(['kbfg.com']);                                   // KB금융 계열사가 함께 쓰는 주소 — 도메인으로 기관을 정하지 않는다
+const SHARED = new Set(['kbfg.com', 'samsung.com', 'hanwha.com', 'shinhan.com', 'lotte.net']); // 그룹 계열사가 함께 쓰는 주소 — 도메인으로 기관을 정하지 않는다
 const SELF = /KB\s*증권|KB\s*Securities/i, SELF_DOM = /(^|\.)kbsec\.(com|co\.kr)$/i;
 const LPLIKE = /공제회|공제조합|연금|공단|보험|생명|화재|손해|은행|캐피탈|증권|자산운용|투자공사|중앙회|저축은행|재단|대학/;
 const RANK = ['사원', '주임', '대리', '과장', '차장', '부장', '이사', '상무', '전무', '부사장', '사장'];
 
 const sq = (s) => String(s || '').replace(/[\s*|_\u200b]/g, '');           // 띄어쓰기·굵게(*)·표(|) 무시
 const digits = (s) => String(s || '').replace(/\D/g, '');
+const telIn = (RD, D) => RD.includes(D) || (D[0] === '0' && RD.includes('82' + D.slice(1)));   // 서명의 '+82 10-…' = 010-…
 const base = (s) => String(s || '').replace(/\(.*?\)/g, '').replace(/[\s·・‧.,/\-]/g, '').toLowerCase();
 const dom = (e) => (String(e || '').toLowerCase().match(/@([a-z0-9.-]+)$/) || [])[1] || '';
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
@@ -84,7 +85,7 @@ for (const m of input.mails || []) {
     const R = sq(s.raw), RD = digits(s.raw);
     const hdr = (m.from || '').toLowerCase();                       // 메일 주소는 서명에 없어도 보낸 사람 주소(머리글)면 된다
     const bad = ['name', 'en', 'orgText', 'dept', 'team', 'title', 'role', 'email'].filter((f) => s[f] && !R.includes(sq(s[f])) && !(f === 'email' && s.email.trim().toLowerCase() === hdr))
-      .concat(['phone', 'ext', 'mobile'].filter((f) => s[f] && !RD.includes(digits(s[f]))));
+      .concat(['phone', 'ext', 'mobile'].filter((f) => s[f] && !telIn(RD, digits(s[f]))));
     if (bad.length) { errors.push(`${tag} 서명에 없는 값: ${bad.map((f) => `${f} "${s[f]}"`).join(', ')}`); continue; }
     const email = (s.email || '').trim(), d = dom(email);
     if (SELF_DOM.test(d) || (SELF.test(s.orgText || '') && (!d || SHARED.has(d)))) { log.push(`${tag} KB증권 — 건너뜀`); continue; }
@@ -113,13 +114,13 @@ for (const m of input.mails || []) {
     if (d && !FREE.has(d) && !SHARED.has(d) && !(org.domains || []).includes(d)) { org.domains = [...(org.domains || []), d]; domOrg.set(d, new Set([org.name])); log.push(`기관 ${org.name}: 메일 주소 ${d} 기억`); changed++; }
 
     // ── 사람 ──
-    const nm = s.name.replace(/\s+/g, '');
+    const nm = s.name.replace(/\s+/g, ''), shown = /[가-힣]/.test(s.name) ? nm : s.name.trim().replace(/\s+/g, ' ');   // 한글 이름은 붙여 쓰고(김 성 윤 → 김성윤), 영문 이름은 띄어쓰기 그대로
     let q = (email && db.people.find((x) => (x.email || '').toLowerCase() === email.toLowerCase())) || db.people.find((x) => x.org === org.name && x.name.replace(/\s+/g, '') === nm);
     if (q && q.org !== org.name) { ask.push(`${tag} 메일 주소가 ${q.org} ${q.name} 의 것인데 서명 기관은 ${org.name} — 이동인지 확인(반영 안 함)`); continue; }
     const elsewhere = db.people.filter((x) => x.org !== org.name && x.name.replace(/\s+/g, '') === nm);
     const fresh = !q;
     if (fresh) {
-      q = { id: 'p-' + createHash('sha1').update(`${org.name}|${nm}`).digest('hex').slice(0, 10), name: nm, org: org.name, dept: '', team: '', role: '', title: '', ext: '', phone: '', mobile: '', email: '', note: '', lastSeen: '', source: '', createdAt: now };
+      q = { id: 'p-' + createHash('sha1').update(`${org.name}|${nm}`).digest('hex').slice(0, 10), name: shown, org: org.name, dept: '', team: '', role: '', title: '', ext: '', phone: '', mobile: '', email: '', note: '', lastSeen: '', source: '', createdAt: now };
       if (elsewhere.length) ask.push(`${tag} 다른 기관에 같은 이름(${elsewhere.map((x) => x.org).join(', ')}) — 같은 사람(이동)이면 알려 줄 것. ${org.name} 에 새로 넣음`);
     }
     if (q.sigAt && q.sigAt > m.date) { log.push(`${tag} ${org.name} ${q.name}: 더 최근 메일 서명(${q.sigAt})으로 이미 고침 — 건너뜀`); continue; }

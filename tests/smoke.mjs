@@ -113,6 +113,10 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
   const mail = (o = {}) => ({ id: 'm1', date: '2026-12-17', from: 'gasang@sample.example', body: '안녕하세요.\n\n' + raw + '\n', sigs: [{ raw, name: '김가상', orgText: '샘플공제회', dept: '대체투자부', team: '인프라팀', title: '과장', phone: '02-000-0000', email: 'gasang@sample.example', ...o }] });
   ok('메일 서명: 앱 기관에 새 인물', /인물 추가 샘플공제회 김가상 \(대체투자부 · 인프라팀 · 과장\)/.test(run([mail()])));
   ok('메일 서명: 서명에 없는 값은 거부', run([mail({ title: '부장' })]).startsWith('ERR') );
+  { const r82 = raw.replace('Tel 02-000-0000', 'Tel +82 2-000-0000'), m82 = mail({ raw: r82 }); m82.body = r82;
+    ok('메일 서명: +82 번호 = 0 번호', /인물 추가 샘플공제회 김가상/.test(run([m82]))); }
+  { const er = 'Gasang Kim\nVice President\n샘플공제회', em = { id: 'm3', date: '2026-12-17', from: 'gk@sample.example', body: er, sigs: [{ raw: er, name: 'Gasang Kim', orgText: '샘플공제회', title: 'Vice President', email: 'gk@sample.example' }] };
+    ok('메일 서명: 영문 이름은 띄어쓰기 그대로', /인물 추가 샘플공제회 Gasang Kim /.test(run([em]))); }
   const lifeRaw = raw.replace('샘플공제회', '가상생명');
   ok('메일 서명: 앱에 없는 기관은 넣지 않고 알림', /앱에 없는 기관\(국내 LP 같음[^\n]*\n  가상생명/.test(run([{ id: 'm0', date: '2026-12-17', from: 'gasang@life.example', body: lifeRaw, sigs: [{ raw: lifeRaw, name: '김가상', orgText: '가상생명', title: '과장', email: 'gasang@life.example' }] }])));
   run([mail()], false);
