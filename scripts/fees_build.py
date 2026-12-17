@@ -371,12 +371,34 @@ def build(rows, source, notes=None, DX=None, dsrc=None):
     v1.append({"t": "table", "id": "ty", "title": "보수 유형별", "sub": "원장 '구분' 그대로 · 원화 많은 순 · 분류가 둘 이상이면 건수 함께 · 단위 원",
                "cols": [col("t", "보수 유형"), col("cl", "분류"), col("n", "건수", "n0"), col("k", "원화 합계", "won"),
                         col("p", "비중", "pct"), col("fd", "첫 입금", "date"), col("ld", "마지막 입금", "date")], "rows": trows})
-    drows = []
+    # 부서명 변천(사용자 지적 2026-12-17: 글로벌상품영업부는 예전에도 쓰던 이름이고 2025년에 다시 그 이름으로 바뀜) —
+    # 이름마다 한 줄로 묶으면 2019 → 2026 이 한 줄이 되어 순서가 틀리므로, 같은 이름도 1년 넘게 안 쓰다 다시 나오면 기간을 나눈다.
+    periods = []
     for dname in dict.fromkeys(x["dp"] for x in R):
-        rs = [x for x in R if x["dp"] == dname]
-        drows.append({"c": {"dp": dname, "fd": rs[0]["d"], "ld": rs[-1]["d"], "n": len(rs), "k": sum(x["k"] for x in rs)}})
-    v1.append({"t": "table", "id": "dp", "title": "부서명 변천 (원장 '부서(당시)')", "sub": "금융상품영업1·2부·금융상품영업부 → … → 글로벌상품영업부는 같은 부서 · 단위 원", "compact": True,
-               "cols": [col("dp", "부서(당시)"), col("fd", "첫 입금", "date"), col("ld", "마지막 입금", "date"), col("n", "건수", "n0"), col("k", "원화 합계", "won")],
+        rs = sorted((x for x in R if x["dp"] == dname), key=lambda x: (x["d"], x["no"]))
+        run = [rs[0]]
+        for a, b in zip(rs, rs[1:]):
+            if (datetime.date.fromisoformat(b["d"][:10]) - datetime.date.fromisoformat(a["d"][:10])).days > 365:
+                periods.append((dname, run)); run = []
+            run.append(b)
+        periods.append((dname, run))
+    periods.sort(key=lambda p: (p[1][0]["d"], p[1][0]["no"]))
+    drows, again = [], []
+    for dname, run in periods:
+        same = [p for p in periods if p[0] == dname]
+        c = {"dp": dname, "fd": run[0]["d"], "ld": run[-1]["d"], "n": len(run), "k": sum(x["k"] for x in run)}
+        if len(same) > 1:
+            i = next(j for j, p in enumerate(same) if p[1] is run)
+            if i == 0: c["nt"] = f"{same[1][1][0]['d'][:4]}년부터 다시 이 이름"
+            else:
+                f0 = same[0][1]
+                c["nt"] = f"예전 이름으로 다시 ({f0[0]['d'][:7]}~{f0[-1]['d'][:7]}에 쓰던 이름)"
+                again.append(f"{dname} {f0[0]['d'][:4]} → {run[0]['d'][:4]}~")
+        drows.append({"c": c})
+    v1.append({"t": "table", "id": "dp", "title": "부서명 변천 (원장 '부서(당시)')",
+               "sub": "같은 부서의 이름 · 쓰기 시작한 순 · " + (f"같은 이름이 다시 쓰이면 기간을 나눔({' · '.join(again)}) · " if again else "") + "단위 원", "compact": True,
+               "cols": [col("dp", "부서(당시)"), col("fd", "첫 입금", "date"), col("ld", "마지막 입금", "date"), col("n", "건수", "n0"), col("k", "원화 합계", "won"),
+                        col("nt", "비고")],
                "rows": drows})
     acc_rows = [x for x in R if x["acc"] is not None]
     v1.append({"t": "notes", "id": "nt", "items": [
