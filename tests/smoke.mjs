@@ -138,6 +138,21 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
   try { unlinkSync(seen); } catch {}
 }
 
+// 조직·인사 기사 주간 점검(scripts/reorg_watch.mjs --check): 앱 기관 약칭으로 맞추고, 같은 기사·같은 변동은 '이미 있음', 내정은 보도
+{
+  const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
+  const db = tmp('rw-db', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8'))), out = join(ROOT, 'tests', '_rw-patch.json');
+  const src = (u) => [{ t: '가상일보', url: u, date: '2026-12-01' }];
+  const r = execFileSync(process.execPath, [join(ROOT, 'scripts/reorg_watch.mjs'), db, '--check', tmp('rw-cand', [
+    { org: '샘플공제회', d: '2026-01-10', k: '거론', t: '가상 CIO 후임 거론', src: src('https://example.com/a') },
+    { org: '샘플공제회', d: '2026-12-01', k: '선임', t: '홍길동 CIO 선임', who: '홍길동', src: src('https://example.com/b') },
+    { org: '샘플공제회', d: '2026-12-02', k: '내정', t: '가상 본부장 내정', who: '김가상', src: src('https://example.com/c') },
+    { org: '가상생명', d: '2026-12-01', k: '선임', t: '가상 선임', src: src('https://example.com/d') }]), '--out', out], { encoding: 'utf8' });
+  const pt = JSON.parse(readFileSync(out, 'utf8'));
+  ok('조직·인사 기사: 이미 있는 기사 빼고, 인물 있음 표시, 내정은 보도, 앱에 없는 기관 알림', /이미 있음  샘플공제회/.test(r) && /새 제안  샘플공제회 2026-12-01 선임 홍길동 .*인물 있음/.test(r)
+    && /앱에 없는 기관  가상생명/.test(r) && pt.orgs.length === 1 && pt.orgs[0].reorg.length === 2 && pt.orgs[0].reorg[1].st === '보도');
+}
+
 // 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로
 {
   const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
