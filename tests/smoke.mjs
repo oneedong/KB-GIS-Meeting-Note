@@ -120,6 +120,24 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
     && it.length === 2 && it[0].strat === 'PD/DL' && it[0].now.s === '진행' && it[1].strat === '인프라 Debt' && it[1].now === null && it[0].meeting.id === 'sig-new');
 }
 
+// 태핑 플랜 밖 신호 주간 알림(scripts/tap_watch.mjs): 처음엔 플랜 작성일 뒤 신호만 새것, 그 뒤엔 seen 에 없는 것만
+{
+  const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
+  const d = JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8'));
+  d.orgs.push({ id: 'tw1', name: '가상연금', type: '연기금', aliases: [], signals: { 'PE Buyout': { s: '관심', note: '가상', date: '2026-02-01' } } },
+    { id: 'tw2', name: '가상GP', type: 'GP', aliases: [], signals: { 'PE Buyout': { s: '진행', note: '', date: '2026-02-01' } } },
+    { id: 'tw3', name: '가상보험', type: '보험', aliases: [], signals: { 'PE Buyout': { s: '불가', note: '', date: '2026-02-01' } } });
+  const db = tmp('tapw-db', d), seen = join(ROOT, 'tests', '_tapw-seen.txt');
+  try { unlinkSync(seen); } catch {}
+  const run = () => JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/tap_watch.mjs'), db, '--seen', seen, '--json'], { encoding: 'utf8' }));
+  const a = run(), b = run();
+  d.orgs[d.orgs.length - 3].signals['PE Buyout'] = { s: '진행', note: '가상', date: '2026-03-01' }; writeFileSync(db, JSON.stringify(d));
+  const c = run();
+  ok('태핑 플랜 밖 신호: 새것만(GP·불가 제외) → 두 번째는 0 → 신호가 바뀌면 다시', a.fresh.length === 1 && a.fresh[0].orgId === 'tw1' && a.fresh[0].cls === 'PE'
+    && b.fresh.length === 0 && b.total === 1 && c.fresh.length === 1 && c.fresh[0].items[0].s === '진행');
+  try { unlinkSync(seen); } catch {}
+}
+
 // 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로
 {
   const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
