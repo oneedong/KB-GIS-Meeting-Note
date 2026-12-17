@@ -218,7 +218,7 @@ KPI 제출 약정 목록은 부정확(사용자 확인) — 약정 기준은 대
   → `node scripts/vault.mjs encrypt <SP>/lineup.json lineup.enc.json --salt-from data.enc.json` → 커밋(`lineup: 라인업 MM/DD 기준`, 펀드명·수치 쓰지 말 것) → push.
 - 셀 글자는 엑셀 그대로 — 앱에서 문구를 다듬지 않는다. 화면은 `lineup.js`·`lineup.css`(지표 카드는 `Dash.blocks`). 통합 검색에 펀드(`Lineup.open(no)` → 그 펀드로 이동·표시).
 - 모든 칸을 누르지 않고 바로 보여준다(사용자 요청 2026-11-17: 펀드를 눌러 펼치지 않게). 넓은 PC(본문 1600px+)는 엑셀형 한 줄 표, 그 밖은 카드.
-- 매주 금요일 07:00 KST 갱신(사용자 요청 2026-12-15, 예전 매일) — 클로징 소식은 운용사·펀드명·약어·전략이 모두 같아야 같은 펀드(직전 호수·자매 펀드 섞지 않음) + LP용 PDF `scripts/lineup_xlpdf.py`(엑셀 'A4 인쇄' 시트 그대로 + KB Securities 로고 — 사용자 요청 2026-12-18 이전 디자인으로, 예전 Pretendard 판 `lineup_pdf.py` 는 쓰지 않음) — `docs/LINEUP.md`.
+- 매주 금요일 07:00 KST 갱신(사용자 요청 2026-12-15, 예전 매일) — 클로징 소식은 운용사·펀드명·약어·전략이 모두 같아야 같은 펀드(직전 호수·자매 펀드 섞지 않음) + LP용 PDF `scripts/lineup_xlpdf.py`(엑셀 'A4 인쇄' 시트 그대로 + KB Securities 로고 — 사용자 요청 2026-12-18 이전 디자인으로, 예전 Pretendard 판 `lineup_pdf.py` 는 쓰지 않음. 'A4 인쇄' 시트는 `lineup_a4.py` 가 메인 시트에서 다시 만듦 — 펀드마다 항목/내용 표 5줄·펀드명/운용사 열 따로, lineup_apply 가 자동으로) — `docs/LINEUP.md`.
 - **펀드 연동 정보(사용자 요청 2026-12-14: 펀드를 누르면 계약일·약정 기관·기관별 수수료 등 관련 정보를 모두 연동)**: 카드·줄 또는 '연동' 단추 → 서랍 `#luDd`
   = 약정 기관·수수료(약정내역 cm·hi + 기관별 약정 og, 펼치면 연도별 수수료·원장 입금)·계약(ct·cth)·원장 입금(led)·수익 인식(cash·hist)·마케팅(mk·mon·cf)·RFP(rf)·시딩(sd·si)·관련 미팅·로드쇼(rs).
   이름·약칭으로 맞춤(`lineup-link.js` — 번호가 같아야, 한 행은 가장 맞는 펀드에만). EUR 등 약정 통화 펀드는 수수료·약정을 약정 통화로도(USD 환산 함께, 2026-12-14 사용자 요청 — 환산 = USD 수수료 × 총약정금액 ÷ USD 환산). 대시보드 표 id·열 키를 바꾸면 여기도. 규칙·점검은 `docs/LINEUP.md`.

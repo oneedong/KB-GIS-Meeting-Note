@@ -21,11 +21,14 @@
   소식을 섞지 않는다. 셋 중 하나라도 확인이 안 되면 반영하지 않고 보고에 '매칭 불확실'로 적는다. (앱 연동 `lineup-link.js` 의 번호 일치 규칙과 같은 취지)
 - 확인된 변경 넣기: `python3 scripts/lineup_apply.py <in.xlsx> <changes.json> <out.xlsx>` — 칸 글자·R열 최종 수정일·모든 시트 B3 기준일·제목 달을 바꾸고
   LibreOffice 로 다시 계산한 뒤 글꼴을 맑은 고딕으로 맞춘다. 출력된 '전 → 후' 줄을 대화 보고와 변경 이력(Project 문서 claude/lineup_changelog.md)에 쓴다.
-  펀드를 빼는 일(사용자 요청)은 행 삭제라 LibreOffice UNO 로 메인·자산군별·A4 인쇄 시트의 해당 행을 함께 지우고 번호를 당긴다.
-- **LP 제공용 PDF(기본, 사용자 요청 2026-12-18: '이전 디자인 — 엑셀을 그대로 pdf 한 것처럼')**: `python3 scripts/lineup_xlpdf.py <라인업.xlsx> <out.pdf>`
-  = 엑셀 'A4 인쇄' 시트 그대로(A4 가로, 사본에서 수식 → 계산값, 다른 시트 빼고 LibreOffice). 제목의 '[KB Securities]' 는 로고 그림(`scripts/assets/kb_securities_logo.png`, 사용자가 준 로고)으로 — 로고 왼쪽 위, 제목·부제는 D열부터.
-  Private Credit·Real Estate·Infrastructure·Aviation 은 새 쪽에서(Multi-Asset 은 Aviation 에 이어서), 폭 맞춤·세로 쪽 수 제한 없음(fitToHeight=0), 머리글 줄은 쪽마다. 엑셀 파일 자체는 그대로.
-  자산군만: `--ac 'Private Equity,Private Credit'`, 상태 빼기: `--drop-status '모집 완료'`(묶음 줄 펀드 수·부제도 맞춤 — 12/16 PE·PC 판은 둘 다 씀). 확인: 쪽마다 '■' 묶음 줄이 쪽 끝에 홀로 남지 않는지.
+  펀드를 빼는 일(사용자 요청)은 행 삭제라 LibreOffice UNO 로 메인·자산군별 시트의 해당 행을 함께 지우고 번호를 당긴다(A4 인쇄 시트는 lineup_apply 가 다시 만듦).
+- **'A4 인쇄' 시트 = LP용 PDF 원본(사용자 요청 2026-12-18: '펀드 주요 내용 가독성 — 표 셀 안에 표', '펀드명과 운용사는 별도의 열, 열 간격 최적화')**: `scripts/lineup_a4.py` 가 메인 시트에서 다시 만든다
+  (`lineup_apply.py` 가 저장 전에 매번 부름 — 따로 돌리면 `python3 scripts/lineup_a4.py <in> <out>` 뒤 lineup_apply 로 다시 계산). 열 = No · 펀드명 · 운용사(짧은 이름 `GP_SHORT`) · 자산군/유형 · 주요 내용(항목|내용|항목|내용) · 모집 상태 · 모집 일정.
+  펀드 하나 = 5줄 묶음(전략|투자대상 / 지역|구조 / 목표규모|목표수익률 / 개요 / 주요 실적), 왼쪽·오른쪽 칸은 5줄 병합. 글자는 메인 시트 그대로, 줄만 나눔: 괄호 밖 ' / '·줄바꿈 → '· ' 한 줄씩(지역·구조·규모·수익률·실적·모집 일정), 개요 '[투자 포인트]' 뒤 ①②③ 한 줄씩(굵은 '[펀드]'·'[투자 포인트]').
+  값으로 씀(수식 아님 — 괄호 밖만 나누기는 수식으로 못 함). 행 높이 = Noto Sans CJK 글자 폭으로 잰 줄 수(열 너비 1 = 5.545pt, 8.5pt 한 줄 12.4pt). 인쇄 배율 86% 고정, 펀드 묶음이 쪽에서 갈리지 않게 손 쪽 나눔(`paginate`, 한 쪽 625pt), 큰 자산군은 새 쪽.
+  제목 '[KB Securities]' 는 로고(`scripts/assets/kb_securities_logo.png`), 제목·부제는 D열.
+- **LP 제공용 PDF(기본)**: `python3 scripts/lineup_xlpdf.py <라인업.xlsx> <out.pdf>` = 'A4 인쇄' 시트 그대로(사본에서 다른 시트 빼고 LibreOffice). 뽑은 쪽 수가 예상과 다르면 한 쪽 높이를 2%씩 줄여 다시(출력 끝 '한 쪽 높이 Npt' — 경고가 나오면 쪽 이미지 확인).
+  자산군만: `--ac 'Private Equity,Private Credit'`, 상태 빼기: `--drop-status '모집 완료'`(묶음 줄 펀드 수·부제도 맞춤). 2026-12-18 기준 전체 22쪽 · PE·PC(모집 완료 제외) 9쪽.
 - (예전 디자인, 지금은 쓰지 않음) `python3 scripts/lineup_pdf.py <라인업.xlsx> <out.pdf> [--font-dir <Pretendard otf>]` — A4 세로(사용자 요청 2026-12-14),
   ① 제목 + 자산군별 현황 표(펀드 수·모집 상태별 수·주요 전략) — 제목 오른쪽의 기준일·펀드 수·운용사 수 줄은 뺌(사용자 요청 2026-12-16), 기준일은 매 쪽 머리에 ② 펀드 목록 표(No·펀드명·운용사·투자유형·모집 상태, 자산군 묶음 줄)
   ③ 펀드별 상세(새 쪽부터) = 펀드마다 항목/내용 4열 표(쪽을 넘기지 않음): 번호·펀드명 | 모집 상태 → 운용사·투자유형 / 전략·투자대상 / 지역·구조 / 목표규모·목표수익률 → 모집 일정·개요·주요 실적(한 줄 전체). 빈 칸은 '-'.
