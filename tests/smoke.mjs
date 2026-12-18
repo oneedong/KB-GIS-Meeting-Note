@@ -534,7 +534,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator(`${tabSel}[data-tab="reports"]`).click();
   await page.locator('#rpBody .rp-stat').first().waitFor();
   ok('운용보고서: 요약 지표 줄·펀드 현황 표', (await page.locator('#rpBody .rp-stat').count()) === 6 && (await page.locator('#rpBody .rp-ovr').count()) === 2
-    && (await page.textContent('#rpTop .rp-head')).includes('펀드 2개') && (await page.locator('#rpTop .rp-tabs [data-v]').count()) === 4);
+    && (await page.textContent('#rpTop .rp-head')).includes('펀드 2개') && (await page.locator('#rpTop .rp-tabs [data-v]').count()) === 5);
+  ok('운용보고서: 요약의 분기 변동(방향별 펀드)', (await page.locator('#rpBody .rp-tb-d > div').count()) === 2 && (await page.textContent('#rpBody .rp-tb')).includes('가상 펀드 2개'));
   ok('운용보고서: 주의 사항(Non-accrual·높음·여러 펀드 공통 차주)·기준일 차이 안내', (await page.locator('#rpBody .rp-att-r').count()) === 3
     && (await page.textContent('#rpBody .rp-att')).includes('Shared Borrower') && (await page.locator('#rpBody .rp-asof').count()) === 1);
   ok('운용보고서: 펀드 고르기(PC 왼쪽 목록·좁으면 선택 상자)', (await page.locator('#rpNav .rp-ni').count()) === 3 && (await page.locator('#rpNav').isVisible()) === (vp.width >= 1180)
@@ -548,6 +549,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('운용보고서: 펀드 고르기에 그 펀드·보기 탭 숨김', (await rpPicked('fake-feeder-1q26')) && (await page.locator('#rpTop .rp-tabs').count()) === 0);
   ok('운용보고서: 펀드 쪽 이슈자산에 다른 펀드에도 있는 자산 표시', (await page.locator('#rpMain .rp-is .rp-sh').count()) === 1);
   ok('운용보고서: 펀드 쪽 맨 위 부실·Watchlist 줄', (await page.textContent('#rpMain .rp-npl')).includes('Non-accrual 1건') && (await page.locator('#rpMain .rp-npl--bad').count()) === 1);
+  ok('운용보고서: 펀드 쪽 변동 추이(지표 × 분기·변화·KB증권 지분)', (await page.locator('#rpj-tr table.rp-tq tbody tr').count()) === 5 && (await page.locator('#rpj-tr thead th').count()) === 4
+    && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '-1.5%p' }).count()) === 1 && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '+1건' }).count()) === 1
+    && (await page.locator('#rpj-tr svg.rp-spk').count()) === 4 && (await page.textContent('#rpj-tr .rp-kb')).includes('XIRR 3.50%') && (await page.locator('#rpMain .rp-jump [data-jump="tr"]').count()) === 1);
   await page.locator('#rpMain [data-jump="a"]').click();
   ok('운용보고서: 바로가기(A~J)', await page.waitForFunction(() => { const r = document.querySelector('#rpj-a').getBoundingClientRect(); return r.top < innerHeight / 2 && r.top > 0; }, null, { timeout: 3000 }).then(() => true, () => false));
   await page.locator('#rpMain .rp-pn [data-fund="fake-multi-3q26"]').click();
@@ -567,6 +571,19 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator('#rpNav .rp-ni[data-scope=""]').click();
     ok('운용보고서(PC): 왼쪽 목록 전체 개요 → 요약', (await page.locator('#rpBody .rp-ovr').count()) === 2 && (await page.locator('#rpTop .rp-tabs').count()) === 1 && (await rpPicked('')));
   }
+  // 변동 추이: 지표 하나를 펀드 × 분기 표로(값이 있는 분기만 칸), 지표 바꾸기·방향 거르기
+  await page.locator('#rpTop [data-v="trend"]').click();
+  await page.locator('#rpBody table.rp-trt').waitFor();
+  ok('운용보고서: 변동 추이 표(역외 IRR — 값 있는 분기 2칸·펀드 2줄·요약)', (await page.locator('#rpBody .rp-trt tbody tr').count()) === 2 && (await page.locator('#rpBody .rp-trt thead th.c-q').count()) === 2
+    && (await page.textContent('#rpBody .rp-tb')).includes('가상 미수령 보고서') && (await page.textContent('#rpBody .rp-trt')).includes('이 지표 없음'));
+  await page.locator('#rpBody [data-tm="bp"]').click();
+  ok('운용보고서: 변동 추이 지표 바꾸기(기준가 — 4분기)', (await page.locator('#rpBody .rp-trt thead th.c-q').count()) === 4 && (await page.locator('#rpBody .rp-trt .rp-tr--better', { hasText: '+1.9%' }).count()) === 1);
+  await page.locator('#rpBody [data-tdir="악화"]').click();
+  ok('운용보고서: 변동 추이 방향 거르기(악화)', (await page.locator('#rpBody .rp-trt tbody tr').count()) === 1);
+  ok('운용보고서 변동 추이 가로 넘침 없음', await noX());
+  await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reports-trend.png`), fullPage: vp.width < 760 });
+  await page.locator('#rpBody [data-tdir=""]').click();
+  await page.locator('#rpBody [data-tm="gIrr"]').click();
   await page.locator('#rpTop [data-v="issue"]').click();
   await page.locator('#rpBody details.rp-is').first().waitFor();
   ok('운용보고서: 이슈자산 펀드별 묶음(기본) — 펀드 2묶음·공통 자산 표시', (await page.locator('#rpBody .rp-ig').count()) === 2 && (await page.locator('#rpBody details.rp-is').count()) === 5

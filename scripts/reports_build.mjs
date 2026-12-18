@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 운용보고서 탭 데이터 만들기 — 펀드별 정리(JSON)를 검사·정리해 앱이 읽는 reports.json 으로 묶는다.
 //   node scripts/reports_build.mjs <SP>/reports.src.json <SP>/reports.json
-//   node scripts/reports_build.mjs <SP>/reports-src/ <SP>/reports.json      (폴더면 그 안의 *.json 하나하나가 펀드 1개)
+//   node scripts/reports_build.mjs <SP>/reports-src/ <SP>/reports.json      (폴더면 그 안의 *.json 하나하나가 펀드 1개, _head.json 은 머리)
 // 그다음: node scripts/vault.mjs encrypt <SP>/reports.json reports.enc.json --salt-from data.enc.json
 // 형식·작성 원칙은 docs/REPORTS.md. 평문(src·reports.json·운용보고서 PDF)은 스크래치패드에만 둔다.
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
@@ -13,13 +13,16 @@ if (!src || !out) { console.error('사용법: node scripts/reports_build.mjs <sr
 let head = {}, funds = [];
 const p = resolve(src);
 if (statSync(p).isDirectory()) {
-  funds = readdirSync(p).filter((f) => f.endsWith('.json')).sort().map((f) => ({ id: basename(f, '.json'), ...JSON.parse(readFileSync(join(p, f), 'utf8')) }));
+  // _head.json = 머리(제목·추이 요약 trendSummary), 그 밖의 *.json 하나하나가 펀드
+  const fs = readdirSync(p).filter((f) => f.endsWith('.json')).sort();
+  if (fs.includes('_head.json')) head = JSON.parse(readFileSync(join(p, '_head.json'), 'utf8'));
+  funds = fs.filter((f) => !f.startsWith('_')).map((f) => ({ id: basename(f, '.json'), ...JSON.parse(readFileSync(join(p, f), 'utf8')) }));
 } else {
   const j = JSON.parse(readFileSync(p, 'utf8'));
   if (Array.isArray(j)) funds = j; else { ({ funds = [], ...head } = j); }
 }
 
-const LV = ['high', 'mid', 'low'], TR = ['악화', '신규', '유지', '개선', '비교불가'], HL = ['ok', 'watch', 'concern'];
+const LV = ['high', 'mid', 'low'], TR = ['악화', '신규', '유지', '개선', '비교불가'], HL = ['ok', 'watch', 'concern'], TDIR = ['악화', '혼조', '유지', '개선', '신규', '비교불가'];
 const CATS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
 const errs = [], warns = [];
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -63,6 +66,24 @@ const clean = funds.map((f, i) => {
     return { level: x.level, title: str(x.title), target: str(x.target), detail: str(x.detail), response: str(x.response), question: str(x.question) };
   });
   for (const k of ['gaps', 'checks', 'derived']) o[k] = arr(f[k]).map(str).filter(Boolean);
+  // 변동 추이: q[] = 분기별 수치(보고서 그대로 — 숫자 칸은 숫자, 그 밖은 글자), cols = 펀드 한 장 표의 칸 [키, 이름, 단위]
+  if (f.trend && typeof f.trend === 'object') {
+    const t = f.trend, dir = t.dir || '비교불가';
+    if (!TDIR.includes(dir)) e(`trend.dir 은 ${TDIR.join('|')} (지금 '${t.dir}')`);
+    const cols = arr(t.cols).filter((c) => Array.isArray(c) && str(c[0])).map((c) => [str(c[0]), str(c[1]) || str(c[0]), str(c[2]) || '']);
+    const q = arr(t.q).map((r, j) => {
+      if (!str(r && r.q)) { e(`trend.q[${j}] q(분기 이름)가 비었습니다`); return null; }
+      const o2 = { q: str(r.q), d: str(r.d), off: str(r.off), ev: str(r.ev) };
+      for (const [k, v] of Object.entries(r)) if (!(k in o2) && v != null && v !== '') {
+        if (typeof v === 'number') { if (!Number.isFinite(v)) e(`trend.q[${j}].${k} 숫자가 아닙니다`); o2[k] = v; } else o2[k] = str(v);
+      }
+      return o2;
+    }).filter(Boolean);
+    if (!q.length) w('trend.q 가 비었습니다');
+    for (const c of cols) if (!q.some((r) => r[c[0]] != null)) w(`trend 칸 '${c[0]}' 값이 하나도 없습니다`);
+    const kb = t.kb && typeof t.kb === 'object' ? Object.fromEntries(Object.entries(t.kb).map(([k, v]) => [k, typeof v === 'number' ? v : str(v)])) : null;
+    o.trend = { dir, note: str(t.note), points: arr(t.points).map(str).filter(Boolean), cols, q, kb };
+  } else w('변동 추이(trend)가 없습니다');
   return o;
 }).sort((a, b) => a.order - b.order);
 
@@ -78,8 +99,10 @@ const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const data = {
   kind: 'reports', title: head.title || '운용보고서', generatedAt: head.generatedAt || kst,
   notice: head.notice || '내부용 — 운용보고서·GP 자료를 LP 관점으로 요약한 것입니다. 외부 배포 금지.',
+  ...(head.trendSummary && typeof head.trendSummary === 'object' ? { trendSummary: { asOf: str(head.trendSummary.asOf), lead: str(head.trendSummary.lead),
+    points: arr(head.trendSummary.points).map(str).filter(Boolean), missing: arr(head.trendSummary.missing).map(str).filter(Boolean) } } : {}),
   funds: clean,
 };
 writeFileSync(resolve(out), JSON.stringify(data, null, 1) + '\n');
 const n = (k) => clean.reduce((a, f) => a + f[k].length, 0);
-console.log(`운용보고서 → ${out}  펀드 ${clean.length}개 · 이슈자산 ${n('issues')}건 · 펀드 이슈 ${n('flags')}건 · 편입자산 ${n('holdings')}건 · 기준일 ${[...new Set(clean.map((f) => f.asOf))].sort().join(', ')}`);
+console.log(`운용보고서 → ${out}  펀드 ${clean.length}개 · 이슈자산 ${n('issues')}건 · 펀드 이슈 ${n('flags')}건 · 편입자산 ${n('holdings')}건 · 추이 ${clean.filter((f) => f.trend).length}개 · 기준일 ${[...new Set(clean.map((f) => f.asOf))].sort().join(', ')}`);

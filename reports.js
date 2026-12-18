@@ -7,7 +7,9 @@
  *   펀드 고르기 = PC(1180px~) 왼쪽 목록 #rpNav(대시보드 시트 목록과 같은 틀) · 그보다 좁으면 머리의 선택 상자 #rpFsel.
  *   전체 개요 → 밑줄 탭: 요약(지표 줄·주의 사항·펀드 현황 표·주요 이슈자산) · 이슈자산(표 — 줄을 누르면 그 아래로 핵심 수치·경과·GP 대응·LP 확인 질문,
  *     펀드별 묶음 | 수준순, 수준·추이·펀드 거르기) · 비교표(A~J 나란히) · 공시·확인(펀드 단위 이슈·공시 누락·수치 확인)
- *   펀드 하나 → 한 장(머리·바로가기 밑줄 줄(스크롤 따라 표시)·부실 줄·핵심 지표 8칸·이슈자산 표·펀드 이슈·편입자산·GP 공시 목록·A~J 정의표·공시 누락/확인/산출 근거)
+ *   펀드 하나 → 한 장(머리·바로가기 밑줄 줄(스크롤 따라 표시)·부실 줄·핵심 지표 8칸·변동 추이(지표×분기)·이슈자산 표·펀드 이슈·편입자산·GP 공시 목록·A~J 정의표·공시 누락/확인/산출 근거)
+ *   변동 추이(2026-12-18, 사용자 요청: '16개 펀드 운용보고서 다 반영하고 변동 추이도 분석') = 전체 개요 탭 '변동 추이'(지표 하나를 펀드 × 분기 표로, 방향 거르기)
+ *     + 펀드 한 장 '변동 추이' 절 + 요약의 '분기 변동' 블록. 데이터는 f.trend · D.trendSummary(docs/REPORTS.md)
  *   색은 수준(높음 빨강·중간 주황 — 작은 네모 + 글자)과 추이(악화 빨강·개선 초록 글자)에만. 나머지는 잉크·가는 선, 선택 표시는 KB 노랑.
  *   휴대폰은 같은 표를 카드처럼 쌓는다(reports.css 의 @container rpb). 펀드 한 장은 openDetail 기록 → 뒤로가기로 들어온 보기.
  */
@@ -18,11 +20,13 @@ const Reports = (() => {
   const LS = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   const mob = () => matchMedia("(max-width:760px)").matches;
   const stick = () => (typeof stickTop === "function" ? stickTop() : 0);
-  const VIEWS = [["sum", "요약"], ["issue", "이슈자산"], ["cmp", "비교표"], ["disc", "공시·확인"]];
+  const VIEWS = [["sum", "요약"], ["trend", "변동 추이"], ["issue", "이슈자산"], ["cmp", "비교표"], ["disc", "공시·확인"]];
   let D = null, state = "idle", err = "";
   // scope = 보고 있는 펀드 id('' = 전체). 앱을 다시 열면 전체부터.
   let view = LS.get("kbnote-rpview", "sum"), scope = "", wantDetail = false, wantIssue = "", grp = LS.get("kbnote-rpgrp", "fund");
   const F = { lv: "", tr: "", fund: "" }, OPEN = new Set(), PICK = new Set();
+  // 변동 추이 보기: m = 비교할 지표(표준 키), dir = 방향 거르기
+  const TF = { m: LS.get("kbnote-rptm", "gIrr"), dir: "" };
   if (!VIEWS.some((v) => v[0] === view)) view = "sum";
   if (grp !== "fund" && grp !== "lv") grp = "fund";
 
@@ -134,7 +138,7 @@ const Reports = (() => {
     // ← 전체: 휴대폰 기록(openDetail)이 있으면 app.js 가 닫고(뒤로가기 → popstate), 없으면 여기서 바로 전체로
     $$("[data-back]", top).forEach((b) => b.addEventListener("click", () => { if (!sec.classList.contains("detail")) goAll(); }));
     if (scope) paintOne(body, fundBy(scope));
-    else ({ sum: paintSum, issue: paintIssue, cmp: paintCmp, disc: paintDisc })[view](body, g);
+    else ({ sum: paintSum, trend: paintTrend, issue: paintIssue, cmp: paintCmp, disc: paintDisc })[view](body, g);
     wire(body);
     const on = nav.querySelector('[aria-current="true"]');
     if (on && nav.scrollHeight > nav.clientHeight + 4) { const r = on.offsetTop - nav.clientHeight / 2 + on.offsetHeight / 2; nav.scrollTop = Math.max(0, r); }
@@ -210,6 +214,7 @@ const Reports = (() => {
       </div>
       ${ds.length > 1 ? `<p class="rp-asof"><b>기준일이 펀드마다 다릅니다</b>${ds.length}개 시점(${h(range(ds))}). 같은 시점 비교가 아니므로 수치는 아래 표의 기준일과 함께 보세요.</p>` : ""}
       ${attHtml(g)}
+      ${trendBrief()}
       <section class="rp-blk"><div class="rp-bh"><h3>펀드 현황 <small>${all.length}개</small></h3><span class="rp-bh-s">줄을 누르면 그 펀드 정리로</span></div>${ovHtml()}</section>
       ${key.length ? `<section class="rp-blk"><div class="rp-bh"><h3>주요 이슈자산 <small>높음·중간 ${key.length}건 / 전체 ${g.length}건</small></h3><button type="button" class="rp-more" data-gv="issue">이슈자산 전체 보기</button></div>${issueTable(key, true)}</section>` : ""}
       ${foot()}`;
@@ -311,7 +316,7 @@ const Reports = (() => {
     const fact = (l, v) => `<div class="rp-fact"><span>${l}</span><b>${val(v)}</b></div>`;
     const org = typeof orgOf === "function" && f.manager && orgOf(f.manager);
     const lists = (t, l, cls) => `<div class="rp-note${cls ? " " + cls : ""}"><div class="rp-lab">${t} <small>${arr(l).length}</small></div>${arr(l).length ? `<ul>${arr(l).map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : `<p class="rp-none">없음</p>`}</div>`;
-    const jumps = [["facts", "핵심 지표"], iss.length && ["iss", `이슈자산 ${iss.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
+    const jumps = [["facts", "핵심 지표"], f.trend && arr(f.trend.q).length && ["tr", "변동 추이"], iss.length && ["iss", `이슈자산 ${iss.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
       (na.length || wl.length) && ["gp", `GP 공시 ${na.length + wl.length}`], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean);
     return `<header class="rp-fh"><div class="rp-fh-t"><div class="eyebrow">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})</div>
           <h2>${h(f.short)}</h2>${has(f.fundName) ? `<div class="rp-fh-n">${h(f.fundName)}</div>` : ""}
@@ -323,6 +328,7 @@ const Reports = (() => {
         ${has(f.asOfNote) ? `<p class="rp-asof"><b>기준일</b>${h(f.asOfNote)}</p>` : ""}
         ${nplHtml(f)}
         <div class="rp-facts" id="rpj-facts">${fact("약정", B.commit)}${fact("소진율", B.deploy)}${fact("누적 출자", B.called)}${fact("미인출 약정", B.unfunded)}${fact("평가액 · NAV", C.nav)}${fact("기준가 · 순자산", C.dnav)}${fact("IRR", C.irr)}${fact("TVPI · MOIC · DPI", rj(C.tvpi, C.moic, C.dpi))}</div>
+        ${trendSec(f)}
         ${iss.length ? sec("이슈자산", iss.length, issueTable(iss, false), "줄을 누르면 핵심 수치·경과·GP 대응·LP 확인 질문", "iss") : ""}
         ${fl.length ? sec("펀드 단위 이슈", fl.length, `<div class="rp-fls">${fl.map((x) => flagRow(x, false)).join("")}</div>`, "", "fl") : ""}
         ${hold.length ? sec("편입자산", hold.length, holdHtml(hold), "", "hold") : ""}
@@ -409,6 +415,102 @@ const Reports = (() => {
     $("#rpIf", el).onchange = (e) => { F.fund = e.target.value; paint(); };
     $$("[data-ig]", el).forEach((b) => b.onclick = () => { grp = b.dataset.ig; LS.set("kbnote-rpgrp", grp); paint(); });
     $("#rpOpenAll", el).onclick = () => { shown.forEach((g) => { if (allOpen) { OPEN.delete(g.k || g.key); OPEN.delete(g.key); } else OPEN.add(g.k || g.key); }); paint(); };
+  }
+
+  // ── 변동 추이(분기별) ─────────────────────────────────────
+  // 데이터: f.trend = { dir, note, points[], cols[[키, 이름, 단위]], q[{ q, d(국문 기준일), off(역외 기준일), ev, <키>: 값 }], kb{ 대시보드 KB증권 지분 } }
+  //   표준 키(펀드를 가로질러 비교): gIrr 역외 IRR·수익률 · gMul 역외 배수 · dIrr 국내 수익률 · bp 기준가 · called 소진율 · wl Watchlist
+  //   값은 보고서 그대로 — 빈칸은 그 분기 보고서가 없거나 그 칸이 미기재. 변화의 색은 좋아짐(초록)·나빠짐(빨강)만, 소진율·순자산처럼 방향이 없는 지표는 잉크
+  const MET = [["gIrr", "역외 IRR · 수익률"], ["gMul", "역외 배수"], ["dIrr", "국내 수익률"], ["bp", "기준가"], ["called", "소진율"], ["wl", "Watchlist"]];
+  const TDIR = ["악화", "혼조", "유지", "개선", "비교불가"];
+  const UP = new Set(["gIrr", "gMul", "dIrr", "dMul", "bp", "abp", "itd", "qret", "pgi", "tmc", "nps", "dist"]), DOWN = new Set(["wl", "lev"]);
+  if (!MET.some((m) => m[0] === TF.m)) TF.m = "gIrr";
+  const tq = (f) => arr(f.trend && f.trend.q);
+  const qKey = (q) => { let m = /^([1-4])Q(\d{2})$/.exec(q || ""); if (m) return (2000 + +m[2]) * 4 + (+m[1] - 1); m = /^(\d{2})\.(\d{1,2})말$/.exec(q || ""); if (m) return (2000 + +m[1]) * 4 + (+m[2] - 1) / 3; return 1e9; };
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  // 소수 자릿수는 한 줄(같은 지표) 안에서 맞춘다 — % 는 최소 1자리, 배수는 최소 2자리(11 → 11.0%, 1.1 → 1.10x)
+  const decs = (v) => { const m = /\.(\d+)$/.exec(String(+(+v).toFixed(4))); return m ? m[1].length : 0; };
+  const rowDec = (vals, u) => { const d = Math.max(0, ...vals.filter((v) => num(v) != null).map(decs)); return Math.min(4, u === "%" ? Math.max(1, d) : u === "x" ? Math.max(2, d) : d); };
+  const fmtN = (v, u, dp) => { if (v == null) return ""; const d = dp ?? rowDec([v], u); const s = v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); return u === "%" ? s + "%" : u === "x" ? s + "x" : s; };
+  const unitOf = (f, k) => { const c = arr(f.trend && f.trend.cols).find((c) => c[0] === k); return c ? c[2] || "" : ""; };
+  const labOf = (f, k) => { const c = arr(f.trend && f.trend.cols).find((c) => c[0] === k); return c ? c[1] : ""; };
+  // 마지막 두 값의 변화: % 단위는 %p, 배수는 x, 그 밖은 증감률(산출)
+  function delta(series, k, u) {
+    const pts = series.filter((p) => num(p.v) != null);
+    if (pts.length < 2) return null;
+    const a = pts[pts.length - 2], b = pts[pts.length - 1], d = b.v - a.v;
+    const txt = u === "%" ? `${d > 0 ? "+" : ""}${+d.toFixed(2)}%p` : u === "x" ? `${d > 0 ? "+" : ""}${+d.toFixed(2)}x` : u === "건" ? `${d > 0 ? "+" : ""}${d}건` : a.v ? `${d > 0 ? "+" : ""}${+((d / Math.abs(a.v)) * 100).toFixed(1)}%` : "";
+    const tone = !d ? "flat" : UP.has(k) ? (d > 0 ? "better" : "worse") : DOWN.has(k) ? (d > 0 ? "worse" : "better") : "flat";
+    return { txt, tone, from: a.q, to: b.q };
+  }
+  // 작은 선(값이 2개 이상일 때) — 잉크 한 색, 마지막 점만 변화 색
+  function spark(series, tone) {
+    const pts = series.filter((p) => num(p.v) != null); if (pts.length < 2) return "";
+    const W = 64, H = 18, vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs), r = hi - lo || 1;
+    const xy = pts.map((p, i) => [2 + (i * (W - 4)) / (pts.length - 1), 2 + (H - 4) * (1 - (p.v - lo) / r)]);
+    const [lx, ly] = xy[xy.length - 1];
+    return `<svg class="rp-spk" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${xy.map((c) => c.map((n) => n.toFixed(1)).join(",")).join(" ")}"/><circle class="${tone}" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.4"/></svg>`;
+  }
+  const dirTag = (d) => `<span class="rp-tr rp-tr--${({ "악화": "worse", "개선": "better", "혼조": "new" })[d] || "na"}">${h(d || "비교불가")}</span>`;
+  const qHead = (r) => `<b>${h(r.q)}</b>${r.d ? `<span>국문 ${h(ymd(r.d))}</span>` : ""}${r.off && r.off !== r.d ? `<span>역외 ${h(ymd(r.off))}</span>` : ""}`;
+
+  // 요약 안의 짧은 블록: 방향별 펀드 수 + 한 줄
+  function trendBrief() {
+    const ts = funds().filter((f) => f.trend), S = D.trendSummary || {};
+    if (!ts.length) return "";
+    const c = (d) => ts.filter((f) => (f.trend.dir || "비교불가") === d);
+    return `<section class="rp-blk"><div class="rp-bh"><h3>분기 변동 <small>${ts.length}개 펀드</small></h3><button type="button" class="rp-more" data-gv="trend">변동 추이 보기</button></div>
+      <div class="rp-tb">${has(S.lead) ? `<p class="rp-tb-l">${h(S.lead)}</p>` : ""}
+        <div class="rp-tb-d">${TDIR.map((d) => { const l = c(d); return l.length ? `<div><span>${dirTag(d)} <b>${l.length}</b></span><em>${l.map((f) => `<button type="button" class="link" data-fund="${h(f.id)}">${h(f.short)}</button>`).join(" · ")}</em></div>` : ""; }).join("")}</div></div></section>`;
+  }
+
+  function paintTrend(el) {
+    const all = funds().filter((f) => f.trend), S = D.trendSummary || {}, k = TF.m;
+    const cnt = (d) => all.filter((f) => (f.trend.dir || "비교불가") === d).length;
+    const rows = all.filter((f) => !TF.dir || (f.trend.dir || "비교불가") === TF.dir);
+    // 분기 칸 = 고른 지표 값이 하나라도 있는 분기(오래된 것부터)
+    const qs = [...new Set(all.flatMap((f) => tq(f).filter((r) => num(r[k]) != null).map((r) => r.q)))].sort((a, b) => qKey(a) - qKey(b));
+    const opt = (key, v, l, n) => `<button type="button" class="rp-opt" data-t${key}="${h(v)}" aria-pressed="${TF[key] === v}">${l}${n != null ? `<span>${n}</span>` : ""}</button>`;
+    const body = rows.map((f) => {
+      const u = unitOf(f, k), lab = labOf(f, k), byQ = new Map(tq(f).map((r) => [r.q, r]));
+      const series = tq(f).slice().sort((a, b) => qKey(a.q) - qKey(b.q)).map((r) => ({ q: r.q, v: num(r[k]) }));
+      const dl = lab ? delta(series, k, u) : null, kb = f.trend.kb || {}, dp = rowDec(series.map((p) => p.v), u);
+      return `<tr class="rp-ovr" data-row="${h(f.id)}">
+        <td class="c-f"><button type="button" class="rp-ov-nm" data-fund="${h(f.id)}">${h(f.short)}</button><span>${lab ? h(lab) : "이 지표 없음"}</span>${has(f.trend.note) ? `<em class="rp-trn" title="${h(f.trend.note)}">${h(f.trend.note)}</em>` : ""}</td>
+        ${qs.map((q) => { const r = byQ.get(q), v = r ? num(r[k]) : null;
+          return `<td class="c-n c-q" data-l="${h(q)}"${r ? ` title="${h([r.d && "국문 " + r.d, r.off && "역외 " + r.off, r.ev].filter(Boolean).join(" · "))}"` : ""}>${v != null ? h(fmtN(v, u, dp)) : `<i class="rp-q0">·</i>`}</td>`; }).join("")}
+        <td class="c-n c-dl" data-l="최근 변화">${dl ? `<span class="rp-dl-v">${spark(series, dl.tone)}<span class="rp-tr rp-tr--${dl.tone}">${h(dl.txt)}</span></span><small>${h(dl.from)} → ${h(dl.to)}</small>` : `<i class="rp-q0">—</i>`}</td>
+        <td class="c-d" data-l="방향">${dirTag(f.trend.dir)}</td>
+        <td class="c-n" data-l="KB증권 XIRR">${num(kb.xirr) != null ? h(fmtN(kb.xirr, "%", 2)) : "—"}</td></tr>`;
+    }).join("");
+    el.innerHTML = `${has(S.lead) || arr(S.points).length ? `<section class="rp-blk"><div class="rp-bh"><h3>분기별 변동 요약</h3>${S.asOf ? `<span class="rp-bh-s">${h(S.asOf)} 정리 · 분석 판단(GP 공식 등급 아님)</span>` : ""}</div>
+        <div class="rp-tb">${has(S.lead) ? `<p class="rp-tb-l">${h(S.lead)}</p>` : ""}${arr(S.points).length ? `<ul class="rp-tb-p">${S.points.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}
+          ${arr(S.missing).length ? `<div class="rp-tb-m"><div class="rp-lab gap">보고서가 없어 비어 있는 칸</div><ul>${S.missing.map((x) => `<li>${h(x)}</li>`).join("")}</ul></div>` : ""}</div></section>` : ""}
+      <div class="rp-tools">
+        <div class="rp-tg" role="group" aria-label="지표"><span class="rp-tg-l">지표</span><div class="rp-opts rp-opts--w">${MET.map(([v, l]) => opt("m", v, l)).join("")}</div></div>
+        <div class="rp-tg" role="group" aria-label="방향"><span class="rp-tg-l">방향</span><div class="rp-opts rp-opts--w">${opt("dir", "", "전체", all.length)}${TDIR.map((d) => (cnt(d) ? opt("dir", d, d, cnt(d)) : "")).join("")}</div></div>
+      </div>
+      ${rows.length ? `<div class="rp-tw"><table class="rp-t rp-trt rp-cards"><thead><tr><th class="c-f">펀드 · 지표</th>${qs.map((q) => `<th class="c-n c-q">${h(q)}</th>`).join("")}<th class="c-n c-dl">최근 변화</th><th class="c-d">방향</th><th class="c-n c-x">KB증권 XIRR<br><small>26.10말 · 대시보드</small></th></tr></thead><tbody>${body}</tbody></table></div>`
+        : `<div class="rp-empty">조건에 맞는 펀드가 없습니다.</div>`}
+      <p class="basis rp-foot">분기 = 국문 운용보고서 기준 분기. 역외 수치는 대부분 한 분기 늦습니다(칸에 마우스를 올리면 국문·역외 기준일과 그 분기 주요 변화). 빈칸(·)은 그 분기 보고서가 없거나 미기재입니다. 펀드마다 지표 정의가 달라(예: ADS는 1Y Net Return, EQT VI는 Gross IRR) 펀드 이름 아래의 지표 이름을 함께 보세요. KB증권 XIRR은 대시보드 시딩 관리판(26.10말) 값입니다. 방향은 보고서 수치를 근거로 한 분석 판단입니다.</p>`;
+    $$("[data-tm]", el).forEach((b) => b.onclick = () => { TF.m = b.dataset.tm; LS.set("kbnote-rptm", TF.m); paint(); });
+    $$("[data-tdir]", el).forEach((b) => b.onclick = () => { TF.dir = b.dataset.tdir; paint(); });
+  }
+
+  // 펀드 한 장의 '변동 추이': 지표 × 분기 표 + 주요 변화 줄 + 변동 요인 + KB증권 지분(대시보드)
+  function trendSec(f) {
+    const t = f.trend; if (!t || !tq(f).length) return "";
+    const q = tq(f).slice().sort((a, b) => qKey(a.q) - qKey(b.q)), cols = arr(t.cols), kb = t.kb || null;
+    const row = ([k, l, u]) => { const series = q.map((r) => ({ q: r.q, v: num(r[k]) })), dl = delta(series, k, u), uu = u === "건" ? "" : u, dp = rowDec(series.map((p) => p.v), uu);
+      return `<tr><th scope="row">${h(l)}${u && u !== "%" && u !== "x" && u !== "건" ? ` <small>${h(u)}</small>` : ""}</th>${q.map((r) => { const v = r[k]; return `<td class="c-n">${v == null ? `<i class="rp-q0">·</i>` : typeof v === "number" ? h(fmtN(v, uu, dp)) : h(v)}</td>`; }).join("")}
+        <td class="c-n c-dl">${dl ? `<span class="rp-dl-v">${spark(series, dl.tone)}<span class="rp-tr rp-tr--${dl.tone}">${h(dl.txt)}</span></span>` : ""}</td></tr>`; };
+    const kbTxt = kb ? [has(kb.deploy) && "소진율 " + kb.deploy, has(kb.nav) && "NAV " + kb.nav, num(kb.xirr) != null && "XIRR " + fmtN(kb.xirr, "%", 2), has(kb.moic) && "MOIC " + kb.moic, has(kb.dpi) && "DPI " + kb.dpi].filter(Boolean).join(" · ") : "";
+    return `<section class="rp-sec" id="rpj-tr"><div class="rp-bh"><h3>변동 추이 <small>${q.length}개 시점</small></h3><span class="rp-bh-s">보고서 수치 그대로 · 빈칸(·) = 보고서 없음·미기재</span></div>
+      <p class="rp-tn">${dirTag(t.dir)}<span>${h(t.note || "")}</span></p>
+      <div class="rp-tw"><table class="rp-t rp-tq" style="min-width:${180 + q.length * 104 + 120}px"><thead><tr><th>지표</th>${q.map((r) => `<th class="c-n">${qHead(r)}</th>`).join("")}<th class="c-n">최근 변화</th></tr></thead>
+        <tbody>${cols.map(row).join("")}<tr class="rp-tq-ev"><th scope="row">주요 변화</th>${q.map((r) => `<td>${h(r.ev || "")}</td>`).join("")}<td></td></tr></tbody></table></div>
+      ${arr(t.points).length ? `<ul class="rp-tp">${t.points.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}
+      ${kbTxt ? `<p class="rp-kb"><b>KB증권 지분</b><span>${h(kbTxt)}</span><small>대시보드 시딩 관리판 ${h(ymd(kb.asOf || ""))}</small></p>` : ""}</section>`;
   }
 
   // ── 비교표 ─────────────────────────────────────────────

@@ -29,7 +29,7 @@
 | "대시보드 업데이트" — 엑셀 xlsm → `dash.enc.json`, 월말 보관(dash-hist)·지난 달 채우기·A3 PDF, 정리 화면(dash_curate·dash_views), 한눈에(A3)·근거 서랍·엑셀 원본(F2 수식) | `docs/DASHBOARD.md` |
 | "수수료 원장 앱에 반영" — `fees.enc.json`, 계약 조건 terms, 계약 → 입금 흐름(flow.js) | `docs/FEES.md` |
 | "리서치 업데이트" — 리포트 PDF → `research.enc.json` | `docs/RESEARCH.md` |
-| "운용보고서 업데이트" — 운용보고서 PDF → `reports.enc.json`, 메일 자동 감지 | `docs/REPORTS.md` |
+| "운용보고서 업데이트" — 운용보고서 PDF → `reports.enc.json`, 메일 자동 감지, 분기별 변동 추이(`trend`) | `docs/REPORTS.md` |
 | "라인업 업데이트해서 앱에 반영" — 라인업 엑셀 → `lineup.enc.json`, LP용 PDF, 펀드 연동 서랍 | `docs/LINEUP.md` |
 | "태핑 플랜 업데이트" — DB 의 `tap`, PDF, 플랜 밖 신호 주간 알림 | `docs/TAP.md` |
 | "메일 서명 → 인물·조직도" — 서명 → `people`, 매시 예약 작업 | `docs/MAILSIG.md` |

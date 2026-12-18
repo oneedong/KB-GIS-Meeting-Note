@@ -20,10 +20,17 @@
   색은 수준(높음 빨강·중간 주황 — 작은 네모 + 글자)·추이(악화 빨강·개선 초록)에만, 나머지는 잉크·가는 선, 선택은 KB 노랑(토큰 `--r-*`, 다크 모드 두 곳). 기준일이 예전인 보고서는 펀드 한 장 머리에만 주황으로.
   표는 좁으면 카드로(`@container` rpb·rpt·rpw). 클래스는 모두 `rp-` 로 시작(dash.css 의 `.cards` 같은 공용 이름과 부딪혀 표가 깨진 적 있음).
   휴대폰 펀드 쪽은 `openDetail`(뒤로가기 → 들어온 보기). '부실' 칸(E.na)은 부실 여부를 한 줄로 답하게 쓴다(없으면 '없음 — 근거').
+- **변동 추이(2026-12-18, 사용자 요청: '우리가 투자하고 있는 16개 펀드 운용보고서 다 반영하고 변동 추이도 분석')**:
+  전체 개요 탭 '변동 추이' = 맨 위 '분기별 변동 요약'(`trendSummary` — 한 줄·요인·보고서가 없어 비어 있는 칸) → 지표 고르기(역외 IRR·수익률 / 역외 배수 / 국내 수익률 / 기준가 / 소진율 / Watchlist,
+  `kbnote-rptm`)·방향 거르기 → 표(펀드 × 분기, 값 있는 분기만 칸 · 최근 변화 = 마지막 두 값의 차이와 작은 선 · 방향 · KB증권 XIRR(대시보드 26.10말)). 펀드 이름 아래에 그 펀드의 지표 이름과 한 줄.
+  펀드 한 장 '변동 추이' 절(바로가기 '변동 추이') = 지표 × 분기 표(열 머리에 국문·역외 기준일) + 주요 변화 줄 + 변동 요인 + KB증권 지분 줄. 요약 탭에는 '분기 변동'(방향별 펀드).
+  색은 변화 방향에만(좋아짐 초록·나빠짐 빨강, 소진율·순자산처럼 방향이 없는 지표는 잉크).
 
 ## 갱신 순서 ("운용보고서 업데이트해줘" + PDF)
 1. 지금 데이터 풀기: `node scripts/vault.mjs decrypt reports.enc.json <SP>/reports.json` → 펀드별로 나눠 `<SP>/reports-src/<id>.json`
-   (`python3 -c` 등으로 `funds[]` 를 파일 하나씩. 새 펀드는 새 파일, 같은 펀드의 새 분기는 **같은 id 를 새 기준일 내용으로 바꾸고** 이전 수치는 이슈자산 `history`·`derived` 에 남긴다)
+   (`python3 -c` 등으로 `funds[]` 를 파일 하나씩, 머리의 `trendSummary` 는 `<SP>/reports-src/_head.json` 으로. 새 펀드는 새 파일, 같은 펀드의 새 분기는 **같은 id 를 새 기준일 내용으로 바꾸고** 이전 수치는 이슈자산 `history`·`derived` 에 남긴다)
+   **변동 추이**: 새 분기면 그 펀드 `trend.q` 에 한 줄을 더하고(지난 줄은 지우지 않음) `dir`·`note`·`points` 를 다시 쓴다. `trend.kb` 는 대시보드 '해외대체 시딩 관리판_금액, 수익률'(KB증권 지분 소진율·NAV·XIRR·MOIC·DPI)의 새 값으로.
+   펀드 여럿이 바뀌면 `_head.json` 의 `trendSummary`(lead·points·missing)도 고친다.
 2. PDF 를 읽어 아래 형식으로 채운다. 표·차트가 그림인 쪽은 쪽 이미지를 보고 읽는다.
 3. `node scripts/reports_build.mjs <SP>/reports-src <SP>/reports.json` — 오류(필수 칸·level·trend 값)는 고치고, 경고는 확인
 4. `node scripts/vault.mjs encrypt <SP>/reports.json reports.enc.json --salt-from data.enc.json`
@@ -63,8 +70,17 @@
   "watchlist": [{name, ind, principal, pct, rating: 3|4|5|null, tag}],              // GP 공시 그대로(등급 없으면 null → 'W')
   "issues": [{asset, type: [..], level, trend, exposure, asOf, summary, metrics: [..], history: [{d, t}], gp, question, related}],
   "flags": [{level, title, target, detail, response, question}],
-  "gaps": [..], "checks": [..], "derived": [..] }
+  "gaps": [..], "checks": [..], "derived": [..],
+  "trend": { "dir": "악화|혼조|유지|개선|신규|비교불가", "note": "한 줄", "points": ["변동 요인", ..],
+             "cols": [["bp", "기준가", "원"], ["gIrr", "AOP II Net IRR", "%"], ..],        // 펀드 한 장 표의 줄(키·이름·단위 %|x|건|원|억원|USD …)
+             "q": [{ "q": "4Q25", "d": "국문 기준일|null", "off": "역외 기준일|null", "ev": "그 분기 주요 변화", "bp": 975.72, "gIrr": 11.0, .. }],
+             "kb": { "asOf": "2026-10-31", "deploy": "43.13%", "nav": "…원", "xirr": 9.1, "moic": "1.11x", "dpi": "0.52x" } } }
+// reports-src/_head.json (선택) = { "trendSummary": { "asOf", "lead", "points": [..], "missing": [..] } }
 ```
+- `trend.q[].q` = **국문 운용보고서 기준 분기**('4Q25'·'1Q26' … 또는 '26.10말'). 역외 수치가 한 분기 늦으면 `off` 에 그 기준일. 보고서가 없는 분기는 `{q, d: null, ev: '… 확인 안 됨'}` 처럼 빈 줄로 남긴다.
+- 펀드를 가로질러 비교하는 표준 키: `gIrr` 역외 IRR·수익률 · `gMul` 역외 배수 · `dIrr` 국내 수익률 · `bp` 기준가 · `called` 소진율(%) · `wl` Watchlist(건). 그 밖의 키(`nav`·`abp` 수정기준가·`nps` 주당 NAV·`itd`·`qret`·`tmc` 등)는 펀드 한 장 표에만.
+  같은 키라도 펀드마다 정의가 다르면(ADS 1Y Net Return·EQT VI Gross IRR 등) `cols` 의 이름에 그대로 적는다 — 화면이 펀드 이름 아래에 보여 준다.
+- 값은 보고서 그대로(숫자 칸은 숫자). 계산값은 `ev`·`points` 에 '(산출)'. `dir` 은 분석 판단(직전 분기 대비 펀드 성과·건전성 방향)이며 GP 등급이 아니다.
 - `issues` 가 비어 있으면 화면이 nonaccrual(중간)·watchlist(참고)·holdings 의 watch/concern 에서 기본값으로 채운다. 명시한 issues 가 있으면 holdings 는 안 옮긴다.
 - 펀드를 가로질러 **같은 자산은 한 줄**(이름을 소문자·기호 제거·끝의 Inc/LLC/Ltd/Corp 제거로 맞춤) — 여러 펀드면 '공통'. 같은 차주는 펀드마다 같은 표기로.
 - 화면: 맨 위 펀드 줄(전체 | 펀드 하나씩). 전체 = 요약(지표 카드·먼저 볼 것·펀드 카드·주요 이슈자산) / 이슈자산(펀드별 묶음 기본·수준순, 수준·추이·펀드 필터, GP 공시 원장) / 비교표(PC 표, 휴대폰 A~J 접이식) / 공시·확인.
