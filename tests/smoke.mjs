@@ -153,6 +153,18 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
     && /앱에 없는 기관  가상생명/.test(r) && pt.orgs.length === 1 && pt.orgs[0].reorg.length === 2 && pt.orgs[0].reorg[1].st === '보도');
 }
 
+// 기관 이름 바꾸기(scripts/org_rename.mjs): 미팅·인물·태핑 플랜이 따라가고 예전 이름은 약칭, 원문은 그대로, 다른 기관 이름이면 멈춤
+{
+  const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
+  const db = tmp('ren-db', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
+  const run = (...a) => { try { execFileSync(process.execPath, [join(ROOT, 'scripts/org_rename.mjs'), db, ...a], { stdio: 'pipe' }); return true; } catch { return false; } };
+  const before = JSON.parse(readFileSync(db, 'utf8')), raw0 = before.meetings.find((m) => m.org === '샘플공제회').raw;
+  const okRun = run('샘플공제회', '샘플공제회 본사', '--alias', '샘플본사'), d = JSON.parse(readFileSync(db, 'utf8')), o = d.orgs.find((x) => x.id === 'sample');
+  ok('기관 이름 바꾸기: 미팅·인물·태핑 플랜 따라감, 예전 이름은 약칭, 원문 그대로', okRun && o.name === '샘플공제회 본사' && o.aliases.includes('샘플공제회') && o.aliases.includes('샘플본사')
+    && d.meetings.filter((m) => m.org === '샘플공제회 본사').length === 1 && d.people.every((p) => p.org !== '샘플공제회') && d.tap.classes[0].items.every((i) => i.org === '샘플공제회 본사')
+    && d.meetings.find((m) => m.org === '샘플공제회 본사').raw === raw0 && !run('Sample Capital', '샘플공제회 본사') && !run('샘플공제회 본사', 'x', '--type', '없는업권'));
+}
+
 // 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로
 {
   const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
@@ -747,6 +759,14 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     && (await page.locator('#oMain .o-rg .rg-i.rep').count()) === 1 && (await page.locator('#oMain .o-rg .rg-ft .ar').count()) === 1);
   ok('기관 상세에 지분·그룹 관계(주무부처·인수 예정·이 기관)', (await page.textContent('#oMain .o-own .own-me')).includes('샘플공제회') && (await page.textContent('#oMain .own-n.reg')).includes('가상부')
     && (await page.locator('#oMain .own-n.pend', { hasText: '51%' }).count()) === 1 && (await page.textContent('#oMain .own-ev')).includes('가상 계약 체결'));
+  { // 기관 목록 정리: 업권 '개인'(기관이 아닌 사람)은 기관 목록·건수에서 빼고, 업권 '개인'·검색으로만
+    const r = await page.evaluate(() => { O.push({ id: 'p-solo', name: '가상 개인 (전 가상운용)', type: '개인', aliases: [], signals: {} }); renderOList();
+      const a = [...document.querySelectorAll('#oList .item')].some((b) => b.dataset.id === 'p-solo'), cnt = $('#oCnt').textContent;
+      $('#oType').value = '개인'; renderOList(); const b = [...document.querySelectorAll('#oList .item')].map((x) => x.dataset.id);
+      $('#oType').value = ''; $('#oq').value = '가상 개인'; renderOList(); const c = [...document.querySelectorAll('#oList .item')].some((x) => x.dataset.id === 'p-solo');
+      $('#oq').value = ''; O.pop(); renderOList(); return { a, cnt, b, c, n: O.length }; });
+    ok('기관 목록: 업권 개인은 기본 목록·건수에서 빠지고, 개인 고르기·검색으로는 보임', !r.a && r.cnt.endsWith(`전체 ${r.n}곳`) && r.b.length === 1 && r.b[0] === 'p-solo' && r.c);
+  }
   { // 전략 신호: 6개월 넘은 신호는 흐리게, 신호 날짜 뒤 미팅에 나온 전략 = '신호 확인'
     const r = await page.evaluate(() => { const day = today(); M.push({ id: 'sig-tmp', date: day, org: '샘플공제회', category: 'LP', assets: ['PD/DL', '인프라 Debt'], body: '', attendees: '' });
       renderOMain(); const o = { old: !!document.querySelector('#oMain .sigrow.old'), up: [...document.querySelectorAll('#oMain .sigup-r')].map((b) => b.textContent), mid: (document.querySelector('#oMain .sigup-r') || {}).dataset?.mid };

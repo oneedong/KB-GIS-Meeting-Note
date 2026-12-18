@@ -29,7 +29,7 @@ const out = [];
 for (const c of T.classes) {
   const inPlan = new Set((c.items || []).map((i) => i.orgId));
   for (const o of db.orgs || []) {
-    if (inPlan.has(o.id) || o.type === 'GP' || o.type === '내부') continue;
+    if (inPlan.has(o.id) || o.type === 'GP' || o.type === '내부' || o.type === '개인') continue;
     const sg = (c.subs || []).map((k) => [k, (o.signals || {})[k]]).filter(([, v]) => v && LIVE.includes(v.s));
     if (!sg.length) continue;
     const items = sg.map(([k, v]) => {

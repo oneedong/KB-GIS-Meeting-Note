@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
 const STRATS = ["PE Buyout","PE Secondary","Co-invest","Growth/VC","PD/DL","Opp Credit/SS","Credit Secondary","인프라 Debt","인프라 Equity","인프라 Secondary","부동산 Debt","부동산 Equity","항공기","Open-end/BDC","헤지펀드","ABF/CLO/구조화","GP Financing"];
-const TYPES = ["연기금","공제회","보험","운용사","은행","증권","캐피탈","저축은행","기타","GP","내부"];
+const TYPES = ["연기금","공제회","보험","운용사","은행","증권","캐피탈","저축은행","기타","개인","GP","내부"];   // 개인 = 기관이 아닌 사람(기관 목록에는 안 보임)
 const CATS = ["LP","GP","시장정보","내부"];
 const STATES = ["약정","진행","관심","보류","불가"];
 const M_FIELDS = ["id","date","org","orgType","dept","category","attendees","kbAttendees","assets","body","nextAction","tags","flags","source"];

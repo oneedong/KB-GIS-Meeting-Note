@@ -61,7 +61,7 @@ const Tap = (() => {
     }).join("");
     // 플랜 밖 신호: 이 자산군 신호(진행·관심·약정)가 있는데 플랜에 없는 기관(GP·내부 제외) — 새 미팅으로 생긴 수요를 놓치지 않게
     const inPlan = new Set(c.items.map((i) => i.orgId));
-    const extra = orgs().filter((o) => !inPlan.has(o.id) && o.type !== "GP" && o.type !== "내부" && (!ty || o.type === ty)
+    const extra = orgs().filter((o) => !inPlan.has(o.id) && o.type !== "GP" && o.type !== "내부" && o.type !== "개인" && (!ty || o.type === ty)
       && (c.subs || []).some((k) => LIVE.includes(((o.signals || {})[k] || {}).s))
       && (!ql || [o.name, ...(o.aliases || [])].join(" ").toLowerCase().includes(ql)));
     const sched = (c.sched || []).map((s) => `<tr><td class="w">${h(s.t)}</td><td class="o">${h(s.org)}</td><td>${h(s.do)}</td></tr>`).join("");

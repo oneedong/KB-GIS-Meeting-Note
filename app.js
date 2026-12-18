@@ -2,7 +2,7 @@ const STRATS=["PE Buyout","PE Secondary","Co-invest","Growth/VC","PD/DL","Opp Cr
 const SHORT={"PE Buyout":"Buyout","PE Secondary":"PE Sec.","Co-invest":"Co-inv","Growth/VC":"Growth·VC","PD/DL":"PD·DL","Opp Credit/SS":"Opp·SS","Credit Secondary":"Credit Sec.","인프라 Debt":"인프라 D","인프라 Equity":"인프라 E","인프라 Secondary":"인프라 Sec.","부동산 Debt":"부동산 D","부동산 Equity":"부동산 E","항공기":"항공기","Open-end/BDC":"OE·BDC","헤지펀드":"HF","ABF/CLO/구조화":"ABF·CLO","GP Financing":"GP Fin."};
 const STATES=["진행","관심","약정","보류","불가"];
 const STATE_DESC={"약정":"올해 약정 완료(Re-up·추가 후보)","진행":"실사·심의·선정 진행 중","관심":"검토 의향 있음","보류":"일시 중단·재개 대기","불가":"규정·방침상 어려움"};
-const TYPES=["연기금","공제회","보험","운용사","은행","증권","캐피탈","저축은행","기타","GP","내부"];
+const TYPES=["연기금","공제회","보험","운용사","은행","증권","캐피탈","저축은행","기타","개인","GP","내부"];   /* 개인 = 기관이 아닌 사람(퇴사 후 PA 등) — 기관 목록·건수에서 빼고 업권 '개인'·검색으로만 */
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -77,7 +77,8 @@ function goOrg(id){oSel=id;oMode="view";setTab("orgs");openDetail()}   /* 다른
 function gotoMeeting(id){mSel=id;mMode="view";setTab("meetings");if(isMob()){openDetail();return}setTimeout(()=>{const el=document.querySelector(`#mList [data-id="${CSS.escape(id)}"]`);if(el)el.scrollIntoView({block:"nearest"})},30)}
 function gotoPerson(id){const p=P.find(x=>x.id===id);if(!p)return;pSel=id;pMode="view";setTab("people");openDetail()}
 
-function stats(){$("#stats").textContent=`미팅 ${M.length} · 기관 ${O.length} · 인물 ${P.length}`}
+function nOrg(){return O.filter(o=>o.type!=="개인").length}
+function stats(){$("#stats").textContent=`미팅 ${M.length} · 기관 ${nOrg()} · 인물 ${P.length}`}
 
 // ═════ 검색 ═════
 // 여러 단어는 모두 들어 있어야 맞음. 각 단어는 기관 약칭(DB의 aliases: 교공→한국교직원공제회)과
@@ -276,7 +277,7 @@ const SIG_OLD=180;function sdate(d){const x=md(d);return d?x.m+"/"+x.d:""}
 function sigAgo(d){return ago(d)||"1년 넘음"}
 function sigOld(v){return !!(v&&v.date&&(Date.parse(today())-Date.parse(v.date))/864e5>SIG_OLD)}
 function sigTip(k,v){return `${k}: ${v.s}${v.note?" — "+v.note:""}${v.date?` (${v.date}${sigOld(v)?" · "+sigAgo(v.date)+" — 오래된 신호":""})`:""}`}
-function sigUpd(o){if(o.type==="GP"||o.type==="내부")return [];const out={},t0=Date.parse(today());
+function sigUpd(o){if(o.type==="GP"||o.type==="내부"||o.type==="개인")return [];const out={},t0=Date.parse(today());
   meetingsOf(o).forEach(m=>{if(m.category==="시장정보"||(t0-Date.parse(m.date))/864e5>SIG_OLD)return;(m.assets||[]).forEach(k=>{if(!STRATS.includes(k))return;const v=(o.signals||{})[k];if(v&&v.date&&m.date<=v.date)return;
     if(!out[k]||m.date>out[k].m.date)out[k]={k,v,m}})});
   return Object.values(out).sort((a,b)=>b.m.date.localeCompare(a.m.date)||STRATS.indexOf(a.k)-STRATS.indexOf(b.k))}
@@ -285,9 +286,9 @@ function oGroups(){const el=$("#oGroup");if(!el)return;const cur=el.value,c={};O
   const gs=Object.entries(c).filter(([,n])=>n>1).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"ko"));el.hidden=!gs.length;
   el.innerHTML=`<option value="">그룹 전체</option>`+gs.map(([g,n])=>`<option value="${esc(g)}"${g===cur?" selected":""}>${esc(g)} (${n})</option>`).join("")}
 function oFiltered(){const T=terms($("#oq").value),t=$("#oType").value,g=($("#oGroup")||{}).value;
-  return O.filter(o=>(!t||o.type===t)&&(!g||(o.own&&(o.own.group===g||(o.own.pending||[]).some(p=>p.grp===g))))&&(!oStarOnly||STAR.o.has(o.id))&&(!T.length||hits(hayO(o),T)))
+  return O.filter(o=>(t?o.type===t:o.type!=="개인"||T.length)&&(!g||(o.own&&(o.own.group===g||(o.own.pending||[]).some(p=>p.grp===g))))&&(!oStarOnly||STAR.o.has(o.id))&&(!T.length||hits(hayO(o),T)))
    .map(o=>({o,last:lastMeet(o),n:meetingsOf(o).length})).sort((a,b)=>(b.last||"").localeCompare(a.last||"")||a.o.name.localeCompare(b.o.name))}
-function renderOList(){const f=oFiltered(),L=$("#oList");$("#oCnt").textContent=`${f.length}곳 / 전체 ${O.length}곳`;
+function renderOList(){const f=oFiltered(),L=$("#oList");$("#oCnt").textContent=`${f.length}곳 / 전체 ${nOrg()}곳`;
   const sb=$("#oStarOnly"),ns=O.filter(o=>STAR.o.has(o.id)).length;sb.querySelector("span").textContent=ns||"";sb.setAttribute("aria-pressed",oStarOnly?"true":"false");
   if(!f.length){L.innerHTML=`<div class="empty">${oStarOnly&&!ns?"★ 표시한 기관이 없습니다. 기관 상세에서 ‘☆ 관심’을 누르세요(이 기기에만 저장).":"조건에 맞는 기관이 없습니다."}</div>`;return}
   L.innerHTML=f.map(({o,last,n})=>{const sg=Object.entries(o.signals||{}).filter(([k,v])=>v.s==="진행"||v.s==="관심");

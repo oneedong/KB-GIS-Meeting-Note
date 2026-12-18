@@ -28,7 +28,7 @@ const age = (d) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
 function candidates(db, { days = SIG_OLD, ids = null, now = today } = {}) {
   const t0 = Date.parse(now), out = [];
   for (const o of db.orgs || []) {
-    if (o.type === 'GP' || o.type === '내부') continue;
+    if (o.type === 'GP' || o.type === '내부' || o.type === '개인') continue;
     const names = new Set([o.name, ...(o.aliases || [])]), best = {};
     for (const m of db.meetings || []) {
       if (!names.has(m.org) || m.category === '시장정보') continue;
