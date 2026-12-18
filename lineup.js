@@ -231,7 +231,7 @@ const Lineup = (() => {
     // 펀드 단위 환산 비율(약정 통화 ÷ USD) — 월별 발생·마케팅 리스트의 USD 금액을 약정 통화로
     const kf = (X, y) => { let a = 0, u = 0; (o.cm || []).forEach((it) => { const c = it.r.c; if ((c.cy || "USD") === X && typeof c.am === "number" && +c["u" + y]) { a += c.am; u += +c["u" + y]; } }); return u ? a / u : fxK(X); };
     const seen = new Set(), cons = [];
-    [["ct", "2026년 계약서"], ["cth", "PA 계약 이력"]].forEach(([s, nm]) => (o[s] || []).forEach((it) => {
+    [["ct", "PA 계약 현황(2026)"], ["cth", "PA 계약 현황(2023~25)"]].forEach(([s, nm]) => (o[s] || []).forEach((it) => {
       const c = it.r.c, k = [c.dt || "", kn(c.cp), kn(c.ty)].join("|"); if (seen.has(k)) return; seen.add(k);
       cons.push({ c: { dt: c.dt || "", cp: c.cp, ty: c.ty, st: c.st || c.g || "", fe: c.fe, fd: it.p || c.fd, mm: c.mm, sh: nm } });
     }));
@@ -325,7 +325,7 @@ const Lineup = (() => {
       const fyCols = FYC.slice(0, 3).concat(nonU.map((X) => T_("c_" + X, `수수료(${X}${curs.length > 1 ? " 약정분" : ""})`, "m2")), FYC[3]);
       if (m.fy.length > 1) S.push({ id: "ly", blocks: [tbl("ly", "연도별 수수료", "약정내역(2022~) 기관 합계 · 수수료율 = 수수료 ÷ USD 환산", fyCols, m.fy.map((z) => ({ c: z })), { compact: 1 })] });
     }
-    if (m.cons.length) S.push({ id: "lt", l: "계약", n: m.cons.length, blocks: [tbl("lt", "계약", "2026년 계약서·PA 계약 이력(2023~)", [
+    if (m.cons.length) S.push({ id: "lt", l: "계약", n: m.cons.length, blocks: [tbl("lt", "계약", "PA 계약 현황(2023~)", [
       T_("dt", "계약일", "date"), T_("cp", "계약 상대방"), T_("ty", "계약 종류"), T_("st", "체결현황·구분", "tag"), T_("fe", "Fee"), T_("fd", "관련 펀드 표기"),
       T_("mm", "메모", "text", { d: 1 }), T_("sh", "시트", "text", { d: 1 })], m.cons, { sort: { k: "dt", d: -1 }, card: { title: "cp", sub: ["dt", "ty"], meta: ["fe"], chips: ["st"] } })] });
     if (m.led.length) S.push({ id: "ll", l: "입금", n: m.led.length, blocks: [tbl("ll", "수수료 입금", "외화 수수료 입금 내역 · 행을 누르면 인보이스·산정근거", [

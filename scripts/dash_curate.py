@@ -14,7 +14,8 @@ LAYOUT = [
     ("대시보드", [(r"^대시보드\(Demo\)$", "대시보드 시트")]),
     # 사용자 요청(2026-12-16): PA 계약 체결 → LP 약정 → 인보이스 청구 → Cash 입금 순으로 흐름을 볼 수 있게.
     #   '계약 → 입금 흐름' 쪽(계약별 4단계 한눈에)은 앱(flow.js)이 대시보드·수수료 원장을 맞춰 ① 묶음 맨 앞에 만든다. 수수료 원장 묶음은 ④ 바로 뒤(dash.js addExtra).
-    ("① PA 계약", [(r"계약서$", "PA 계약 현황"), (r"^PA 계약 이력", "PA 계약 이력 (2023~)")]),
+    #   PA 계약 현황 = 2026 계약서 + 2023~2025 이력을 한 쪽으로(사용자 요청 2026-12-18, _merge_contracts). 예전 보관본(합치기 전)은 이력 쪽이 따로 있다.
+    ("① PA 계약", [(r"계약서$", "PA 계약 현황 (2023~)"), (r"^PA 계약 이력", "PA 계약 이력 (2023~)")]),
     ("② LP 약정", [(r"^약정내역\(2022|^약정내역&수수료$", "약정내역 (2022~)"), (r"월별 실적$", "월별 실적 (발생)"),
                   (r"^약정 통계", "약정 현황 (2010~)"), (r"^기관별 약정", "기관별 약정"), (r"^약정내역\(2010", "약정내역 (2010~21)")]),
     ("③ 인보이스 청구", [(r"연도별 CF", "PA Fee 청구 일정")]),
@@ -540,6 +541,57 @@ def _compact_demo(d):
     v[ia] = {"t": "row", "blocks": [v[ia], hf]}
 
 
+PA_TY = re.compile(r"distribution agreement|distributor agreement|placement agent|placement agreement|solicitation|marketing agreement|coverage agreement|sub-?distribut", re.I)
+CT_KINDS = ["판매·PA 계약", "NDA·비밀유지", "Termination", "국내 투자계약", "그 외"]
+
+
+def _ct_kind(c):
+    """2026 계약서 행의 계약 구분 — 이력(2023~25)의 '구분'(dash_views._ct_group)과 같은 갈래. 계약 종류가 비어 있으면 KPI 관련 체결 = 판매·PA 계약."""
+    t = str(c.get("ty") or "")
+    if PA_TY.search(t): return CT_KINDS[0]
+    if re.search(r"nda|non ?disclosure|confidential", t, re.I): return CT_KINDS[1]
+    if re.search(r"terminat", t, re.I): return CT_KINDS[2]
+    if re.search(r"투자계약|약정서|양수도", t): return CT_KINDS[3]
+    if str(c.get("st") or "") == "체결완료(KPI 관련O)": return CT_KINDS[0]
+    return CT_KINDS[4]
+
+
+def _merge_contracts(d):
+    """사용자 요청(2026-12-18 '앱에 pa계약현황은 2026년 따로, 그 이전 따로 되어있는데, 탭은 하나로 합쳐줘'):
+    'PA 계약 이력 (2023~)' 쪽(숨긴 연도 계약서 시트)을 'PA 계약 현황'(2026년 계약서) 한 쪽으로 합친다.
+    표 id(ct = 2026 · cth = 2023~2025)·열 키는 그대로 둔다 — 흐름(flow.js)·라인업 연동·통합 검색이 id 로 찾는다. 이미 합쳤으면 그냥 지나간다."""
+    cur = next((s for s in d["sheets"] if re.search(r"계약서$", s["name"]) and s.get("view")), None)
+    his = next((s for s in d["sheets"] if s["name"].startswith("PA 계약 이력")), None)
+    if not cur or not his: return
+    hv = his.get("view") or []
+    byid = lambda v, i: next((b for b in v if b.get("id") == i), None)
+    ct, cth = byid(cur["view"], "ct"), byid(hv, "cth")
+    if not ct or not cth: return
+    yr = re.search(r"(20\d\d)", cur["name"]); y0 = yr.group(1) if yr else ""
+    done = [r for r in ct.get("rows") or [] if str(r["c"].get("st") or "").startswith("체결")]
+    cnt = collections.Counter(_ct_kind(r["c"]) for r in done)
+    ct["title"] = f"{y0} 계약 목록" if y0 else ct.get("title")
+    cth["title"] = "지난 계약 목록 (2023~)" if not y0 else f"지난 계약 목록 (2023~{int(y0) - 1})"
+    out = list(cur["view"])
+    hk, yc = byid(hv, "k"), byid(hv, "yc")
+    if hk:
+        items = [{"l": f"{y0} 계약 (체결)", "v": len(done), "f": "n0", "u": "건", "s": f"판매·PA {cnt.get(CT_KINDS[0], 0)}건"}] + hk.get("items", [])
+        out.append(dict(hk, id="ky", title="연도별 계약 건수", items=items))
+    if yc and y0 and y0 not in yc.get("cats", []):
+        yc = dict(yc, cats=list(yc["cats"]) + [y0], sub=f"건 · 계약 종류별 · {y0}년은 체결완료 기준(계약 종류가 비면 KPI 관련 체결 = 판매·PA)")
+        have = {s_["n"] for s_ in yc["series"]}
+        ser = [dict(s_, v=list(s_["v"]) + [cnt.get(s_["n"], 0)]) for s_ in yc["series"]]
+        ser += [{"n": k, "v": [0] * (len(yc["cats"]) - 1) + [cnt[k]]} for k in CT_KINDS if cnt.get(k) and k not in have]
+        yc["series"] = sorted(ser, key=lambda s_: CT_KINDS.index(s_["n"]) if s_["n"] in CT_KINDS else 99)
+        out.append(yc)
+    out.append(cth)
+    out.append({"t": "notes", "id": "nt", "items": [
+        f"{y0}년 계약은 엑셀 '{cur['name']}' 시트(엑셀 원본 보기도 이 시트), 2023~{int(y0) - 1 if y0 else ''}년은 엑셀에서 숨긴 연도 계약서 시트를 묶은 것.",
+        "'판매·PA 계약'은 Distribution·Placement Agent Agreement 등 판매·PA 계약, 나머지는 NDA·투자계약서·Termination 등."]})
+    cur["view"] = out
+    d["sheets"] = [s for s in d["sheets"] if s is not his]
+
+
 def curate(d):
     """dash.json(dict)을 제자리에서 다듬는다. 두 번 돌려도 결과가 같다."""
     sheets = [s for s in d["sheets"] if not any(re.search(p, s["name"]) for p in HIDE)]
@@ -548,6 +600,8 @@ def curate(d):
             s["view"] = _clean_blocks(s["view"])
             _sheet_rules(s)
     d["sheets"] = sheets
+    _merge_contracts(d)
+    sheets = d["sheets"]
     _seed_by_approval(d)
     _org_fees(d)
     _mark_krw(d)
