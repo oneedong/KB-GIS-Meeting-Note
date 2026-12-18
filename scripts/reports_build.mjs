@@ -84,6 +84,16 @@ const clean = funds.map((f, i) => {
     const kb = t.kb && typeof t.kb === 'object' ? Object.fromEntries(Object.entries(t.kb).map(([k, v]) => [k, typeof v === 'number' ? v : str(v)])) : null;
     o.trend = { dir, note: str(t.note), points: arr(t.points).map(str).filter(Boolean), cols, q, kb };
   } else w('변동 추이(trend)가 없습니다');
+  // 직전 분기 비교(선택): { a, b(분기 이름), aD, bD, lead, groups[{ t, rows[{ k 항목, a, b, c 변화, n 해석·출처, tone better|worse|flat }] }], points[] }
+  if (f.qcmp && typeof f.qcmp === 'object') {
+    const c = f.qcmp;
+    if (!str(c.a) || !str(c.b)) e('qcmp.a·b(비교 분기 이름)가 비었습니다');
+    const groups = arr(c.groups).map((g, j) => ({ t: str(g && g.t) || `묶음 ${j + 1}`, rows: arr(g && g.rows).filter((r) => r && str(r.k)).map((r) => {
+      const tone = r.tone || 'flat'; if (!['better', 'worse', 'flat'].includes(tone)) e(`qcmp '${r.k}' tone 은 better|worse|flat`);
+      return { k: str(r.k), a: str(r.a), b: str(r.b), c: str(r.c), n: str(r.n), tone }; }) })).filter((g) => g.rows.length);
+    if (!groups.length) w('qcmp 에 줄이 없습니다');
+    o.qcmp = { a: str(c.a), b: str(c.b), aD: str(c.aD), bD: str(c.bD), lead: str(c.lead), groups, points: arr(c.points).map(str).filter(Boolean) };
+  }
   return o;
 }).sort((a, b) => a.order - b.order);
 

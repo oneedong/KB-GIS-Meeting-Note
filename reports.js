@@ -316,7 +316,7 @@ const Reports = (() => {
     const fact = (l, v) => `<div class="rp-fact"><span>${l}</span><b>${val(v)}</b></div>`;
     const org = typeof orgOf === "function" && f.manager && orgOf(f.manager);
     const lists = (t, l, cls) => `<div class="rp-note${cls ? " " + cls : ""}"><div class="rp-lab">${t} <small>${arr(l).length}</small></div>${arr(l).length ? `<ul>${arr(l).map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : `<p class="rp-none">없음</p>`}</div>`;
-    const jumps = [["facts", "핵심 지표"], f.trend && arr(f.trend.q).length && ["tr", "변동 추이"], iss.length && ["iss", `이슈자산 ${iss.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
+    const jumps = [["facts", "핵심 지표"], f.trend && arr(f.trend.q).length && ["tr", "변동 추이"], f.qcmp && ["qc", `${f.qcmp.a} → ${f.qcmp.b}`], iss.length && ["iss", `이슈자산 ${iss.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
       (na.length || wl.length) && ["gp", `GP 공시 ${na.length + wl.length}`], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean);
     return `<header class="rp-fh"><div class="rp-fh-t"><div class="eyebrow">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})</div>
           <h2>${h(f.short)}</h2>${has(f.fundName) ? `<div class="rp-fh-n">${h(f.fundName)}</div>` : ""}
@@ -329,6 +329,7 @@ const Reports = (() => {
         ${nplHtml(f)}
         <div class="rp-facts" id="rpj-facts">${fact("약정", B.commit)}${fact("소진율", B.deploy)}${fact("누적 출자", B.called)}${fact("미인출 약정", B.unfunded)}${fact("평가액 · NAV", C.nav)}${fact("기준가 · 순자산", C.dnav)}${fact("IRR", C.irr)}${fact("TVPI · MOIC · DPI", rj(C.tvpi, C.moic, C.dpi))}</div>
         ${trendSec(f)}
+        ${qcmpSec(f)}
         ${iss.length ? sec("이슈자산", iss.length, issueTable(iss, false), "줄을 누르면 핵심 수치·경과·GP 대응·LP 확인 질문", "iss") : ""}
         ${fl.length ? sec("펀드 단위 이슈", fl.length, `<div class="rp-fls">${fl.map((x) => flagRow(x, false)).join("")}</div>`, "", "fl") : ""}
         ${hold.length ? sec("편입자산", hold.length, holdHtml(hold), "", "hold") : ""}
@@ -511,6 +512,18 @@ const Reports = (() => {
         <tbody>${cols.map(row).join("")}<tr class="rp-tq-ev"><th scope="row">주요 변화</th>${q.map((r) => `<td>${h(r.ev || "")}</td>`).join("")}<td></td></tr></tbody></table></div>
       ${arr(t.points).length ? `<ul class="rp-tp">${t.points.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}
       ${kbTxt ? `<p class="rp-kb"><b>KB증권 지분</b><span>${h(kbTxt)}</span><small>대시보드 시딩 관리판 ${h(ymd(kb.asOf || ""))}</small></p>` : ""}</section>`;
+  }
+
+  // 펀드 한 장의 '직전 분기 비교'(f.qcmp — 있을 때만): 묶음별 표(항목 · 이전 · 이번 · 변화 · 해석·출처), 변화 색은 좋아짐·나빠짐만
+  function qcmpSec(f) {
+    const c = f.qcmp; if (!c || !arr(c.groups).length) return "";
+    const tr = (r) => `<tr><th scope="row">${h(r.k)}</th><td class="rp-qa" data-l="${h(c.a)}">${val(r.a)}</td><td class="rp-qb" data-l="${h(c.b)}">${val(r.b)}</td>
+      <td class="c-n" data-l="변화">${has(r.c) ? `<span class="rp-tr rp-tr--${h(r.tone || "flat")}">${h(r.c)}</span>` : r.tone !== "flat" ? `<span class="rp-tr rp-tr--${h(r.tone)}">${r.tone === "better" ? "개선" : "악화"}</span>` : ""}</td>
+      <td class="rp-qn" data-l="해석·출처">${h(r.n || "")}</td></tr>`;
+    return `<section class="rp-sec" id="rpj-qc"><div class="rp-bh"><h3>직전 분기 비교 <small>${h(c.a)} → ${h(c.b)}</small></h3><span class="rp-bh-s">${h([c.aD && ymd(c.aD), c.bD && ymd(c.bD)].filter(Boolean).join(" → "))} · 보고서 수치 그대로, 변화는 산출</span></div>
+      ${has(c.lead) ? `<p class="rp-tn"><span>${h(c.lead)}</span></p>` : ""}
+      ${c.groups.map((g) => `<div class="rp-qg"><div class="rp-lab">${h(g.t)}</div><div class="rp-tw"><table class="rp-t rp-qc rp-cards"><thead><tr><th>항목</th><th>${h(c.a)}</th><th>${h(c.b)}</th><th class="c-n">변화</th><th>해석 · 출처</th></tr></thead><tbody>${g.rows.map(tr).join("")}</tbody></table></div></div>`).join("")}
+      ${arr(c.points).length ? `<ul class="rp-tp">${c.points.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}</section>`;
   }
 
   // ── 비교표 ─────────────────────────────────────────────

@@ -498,3 +498,16 @@ body.rpmode .page{max-width:var(--page-max)}
   .rp-dl-v{justify-content:flex-start}
 }
 @container rpb (max-width:640px){ .rp-tb-d>div{grid-template-columns:1fr;gap:0} }
+
+/* 직전 분기 비교(qcmp) — 묶음별 표, 좁으면 카드 */
+.rp-qg+.rp-qg{margin-top:14px}
+.rp-qc{min-width:820px;table-layout:fixed}
+.rp-qc th:first-child{width:19%}.rp-qc th:nth-child(2),.rp-qc th:nth-child(3){width:21%}.rp-qc th.c-n{width:14%}
+.rp-qc .rp-tr{white-space:normal}
+.rp-qc th[scope="row"]{font:600 12.5px/1.5 var(--f-body);color:var(--fg);background:none;white-space:normal;vertical-align:top;border-bottom:1px solid var(--line)}
+.rp-qc td.rp-qb{font-weight:600}
+.rp-qc td.rp-qn{font-size:12.5px;color:var(--muted)}
+.rp-qc .c-n{white-space:normal}
+@container rpw (max-width:720px){
+  .rp-qc.rp-cards th[scope="row"]{display:block;border:0;padding:0 0 4px}
+}

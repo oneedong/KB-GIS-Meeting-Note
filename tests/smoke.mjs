@@ -552,6 +552,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('운용보고서: 펀드 쪽 변동 추이(지표 × 분기·변화·KB증권 지분)', (await page.locator('#rpj-tr table.rp-tq tbody tr').count()) === 5 && (await page.locator('#rpj-tr thead th').count()) === 4
     && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '-1.5%p' }).count()) === 1 && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '+1건' }).count()) === 1
     && (await page.locator('#rpj-tr svg.rp-spk').count()) === 4 && (await page.textContent('#rpj-tr .rp-kb')).includes('XIRR 3.50%') && (await page.locator('#rpMain .rp-jump [data-jump="tr"]').count()) === 1);
+  ok('운용보고서: 펀드 쪽 직전 분기 비교(묶음 2·줄 3·변화 색)', (await page.locator('#rpj-qc table.rp-qc').count()) === 2 && (await page.locator('#rpj-qc tbody tr').count()) === 3
+    && (await page.locator('#rpj-qc .rp-tr--worse', { hasText: '-1.02%' }).count()) === 1 && (await page.locator('#rpj-qc .rp-tr--better', { hasText: '개선' }).count()) === 1
+    && (await page.locator('#rpMain .rp-jump [data-jump="qc"]').count()) === 1);
   await page.locator('#rpMain [data-jump="a"]').click();
   ok('운용보고서: 바로가기(A~J)', await page.waitForFunction(() => { const r = document.querySelector('#rpj-a').getBoundingClientRect(); return r.top < innerHeight / 2 && r.top > 0; }, null, { timeout: 3000 }).then(() => true, () => false));
   await page.locator('#rpMain .rp-pn [data-fund="fake-multi-3q26"]').click();
