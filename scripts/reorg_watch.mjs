@@ -8,7 +8,7 @@
 //                t(한 줄), who?, from?, to?, unit?, src:[{t(매체), url, date}] }]
 // --check 는 기관을 DB 이름·약칭으로 맞추고(못 맞추면 '앱에 없는 기관'), 이미 같은 날·같은 종류·같은 사람(또는 같은 기사 주소)의
 // 변동이 orgs[].reorg 에 있으면 '이미 있음', 사람이 people 에 있으면 '인물 있음(부서·직급)'으로 표시한다.
-// 제안 패치(upsert 형식 { orgs:[{name, reorg:[…]}] })를 --out 에 쓴다 — 반영은 사용자가 하라고 할 때만(CLAUDE.md '조직개편·인사 기사 반영').
+// 제안 패치(upsert 형식 { orgs:[{name, reorg:[…]}] })를 --out 에 쓴다 — 반영은 사용자가 하라고 할 때만(docs/REORG.md).
 // 기관명·사람 이름이 나오므로 출력·후보·패치는 스크래치패드에만.
 import { readFileSync, writeFileSync } from 'node:fs';
 

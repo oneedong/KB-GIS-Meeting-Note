@@ -3,6 +3,18 @@
 앱 '리서치' 탭은 구독 리포트(예: Preqin 분기 리포트)를 자산군별로 정리해 보여주고, 자산군마다 A4 1쪽 PDF 를 받을 수 있게 한다.
 데이터는 암호문 `research.enc.json` 하나(미팅노트 DB와 같은 비밀번호·salt). 평문(리포트 PDF·요약 JSON·만든 PDF)은 저장소에 두지 않는다.
 
+> 2026-12-18 CLAUDE.md 에서 글자 그대로 옮김(사용자 요청: 'CLAUDE.md 가 너무 길어 — 분야별 문서로 나누고 색인만'). 예약 작업이 'CLAUDE.md ‘…’ N번' 이라고 가리키면 이 절의 같은 번호.
+
+## "리서치 업데이트" (사용자가 리포트 PDF 를 줌 — Preqin 분기 리포트 등)
+앱 '리서치' 탭 = 자산군별 정리(지표 카드·작은 차트·분기 동향·Preqin의 시각·KB GIS 시사점·국내 LP 수요) + 자산군마다 A4 1쪽 PDF 받기.
+형식·원칙·순서는 `docs/RESEARCH.md`. 요점:
+- 숫자는 리포트 **본문에 글자로 나온 것만**(차트 그림에서 읽지 않는다). 리포트 내용(`sections`·`outlook`)과 당부서 해석(`insights`)을 구분.
+- 구독자 전용 자료 — 문장·그림을 그대로 옮기지 않고 요약, `notice` 에 내부용·외부 배포 금지. 평문(리포트·요약·PDF)은 스크래치패드에만.
+- `node scripts/research_build.mjs <SP>/research.src.json <SP>/research.json --data <SP>/data.json --font-dir <Pretendard>` → 리포트마다 '1쪽' 확인
+  → `node scripts/vault.mjs encrypt <SP>/research.json research.enc.json --salt-from data.enc.json` → 커밋(`research: …`, 수치 쓰지 말 것) → push.
+- 화면은 `research.js`·`research.css`(지표 카드는 `Dash.blocks`, 차트는 작은 SVG 막대). '국내 LP 수요'는 `O`(기관 시그널)에서 그때그때 세고, 누르면 전략 수요판으로.
+- PDF 받기: 브라우저는 Blob 내려받기(파일 이름 영문), 안드로이드 앱은 `window.KBApp.savePdf`(→ 다운로드 폴더). 2026-11-10 첫 반영: Preqin Q3 2026 5종.
+
 ## 정리 원칙
 - **숫자는 리포트 본문에 글자로 나온 것만.** 차트 그림에서 눈대중으로 읽은 값은 쓰지 않는다(차트에 값 표시가 없으면 본문 수치로만 차트를 그린다).
 - **리포트 내용과 당부서 해석을 구분한다.** `sections`·`outlook` = 리포트 내용, `insights` = 'KB GIS 시사점'(화면·PDF 에 '당부서의 해석'이라고 표시).

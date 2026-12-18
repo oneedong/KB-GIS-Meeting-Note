@@ -1,7 +1,7 @@
 # 미팅노트 텍스트 → DB 레코드 변환 규칙
 
 사용자가 미팅노트 txt 파일(카톡 GIS_미팅노트방 내보내기 등)이나 메모 텍스트를 주면 이 규칙으로 레코드를 만들어
-`scripts/upsert.mjs`로 DB에 넣는다. 순서는 `CLAUDE.md`.
+`scripts/upsert.mjs`로 DB에 넣는다. 순서는 아래 '"미팅노트 업데이트해줘"' 절.
 
 > **원칙 — 원문은 그대로, 앞에는 요약정리.** 원문 메시지는 `raw`에 **한 글자도 고치지 않고** 넣는다(앱의 '원문' 탭).
 > `body`는 앱이 먼저 보여주는 **요약정리**로, 기존 미팅처럼 섹션으로 나눠 정리한다(2026-11-05 사용자 요청).
@@ -10,6 +10,25 @@
 이 문서는 공개 저장소에 있으므로 일반 규칙만 둔다. **기관 약칭 해석표·KB 게시자 표기·알려진 이름 충돌**처럼
 고객·인물이 드러나는 표는 암호화된 DB 안 `ref.convertSpec`에 있다. 복호화한 뒤 반드시 함께 읽는다.
 기관명은 DB `orgs[].name`·`orgs[].aliases`로 맞춘다.
+
+> 2026-12-18 CLAUDE.md 에서 글자 그대로 옮김(사용자 요청: 'CLAUDE.md 가 너무 길어 — 분야별 문서로 나누고 색인만'). 예약 작업이 'CLAUDE.md ‘…’ N번' 이라고 가리키면 이 절의 같은 번호.
+
+## "미팅노트 업데이트해줘" (사용자가 txt 파일·텍스트를 줌)
+1. `node scripts/vault.mjs decrypt data.enc.json <SP>/data.json` (`<SP>` = 스크래치패드)
+2. `docs/CONVERT.md`를 읽는다. `<SP>/data.json`의 `ref.convertSpec`은 기관 약칭표·게시자 표기·이름 충돌 참고용
+   (요약정리 형식은 CONVERT.md 가 우선).
+   카톡 내보내기(txt)면 먼저 `node scripts/kakao.mjs <txt> <SP>/data.json <SP>/posts.json --from 2026-01-01` — 게시물로 묶고 이미 DB 원문에 있는 것은
+   `in-db`로 표시한다. `new-note?`만 검토(대화·행정·파일은 뺀다). 이어 보낸 메시지는 이미 한 게시물로 묶여 있다.
+3. 텍스트를 레코드로 바꿔 `<SP>/patch.json` 작성(`meetings`·`people`·`orgs`, 고칠 땐 기존 id 그대로). 미팅마다 `raw`에 원문 그대로,
+   `body`는 섹션 요약정리. 여러 메시지로 나눠 올린 한 미팅(1/4~4/4)은 한 레코드로.
+   인물 `dept` 는 그 기관에서 이미 쓰는 부서 이름 그대로(같은 부서를 '대체투자부(기업)'·'대체투자부(기업금융)'처럼 다르게 쓰면 조직도에 두 부서로 뜸 — 사용자 지적 2026-11-27), 담당·파트는 `team`. upsert 가 비슷한 부서 표기를 경고한다.
+   이미 DB에 있는 미팅(같은 날·같은 기관)인지 먼저 확인 — 카톡 내보내기는 이전 내용과 겹치는 경우가 많다.
+4. `node scripts/upsert.mjs <SP>/data.json <SP>/patch.json --dry-run` → 오류·경고 확인 → `--dry-run` 빼고 실행
+   ("요약정리에 원문에 없는 숫자" 오류는 숫자를 원문대로 고쳐서 해결. `--allow-edits`는 사용자가 직접 고쳐 달라고 한 때만)
+   → `node scripts/signals.mjs <SP>/data.json --patch <SP>/patch.json` 로 전략 신호 갱신 후보 확인(CONVERT.md '기관 시그널' — 분명하면 갱신, 애매하면 제안만)
+5. `node scripts/vault.mjs encrypt <SP>/data.json data.enc.json` (같은 비밀번호면 salt 유지 → 휴대폰 재입력 없음)
+6. `git add data.enc.json` → 커밋(`data: 미팅노트 N건 추가 (MM/DD 기관…)`, 내용 요약에 민감정보 쓰지 말 것) → push
+7. 사용자에게 추가·수정 목록과 flags(이름 확인·날짜 확인·원문 잘림)를 알려준다. 평문 파일 삭제.
 
 ## 미팅 레코드 (meetings) — 모든 필드 필수
 | 필드 | 규칙 |
