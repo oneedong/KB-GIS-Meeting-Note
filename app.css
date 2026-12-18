@@ -63,6 +63,15 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .link{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--kb-yellow);text-underline-offset:3px;text-decoration-thickness:2px}
 :focus-visible{outline:2px solid var(--kb-yellow);outline-offset:2px}
 .page{max-width:var(--page-max);margin:0 auto;padding-block:18px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+/* 탭별 데이터 기준일 한 줄(app.js asofBar) — 오래되면 주황 네모 + '오래됨 · 보통 …' */
+.asofln{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:-8px 0 10px;font-size:11.5px;color:var(--muted);line-height:1.5}
+.asofln[hidden]{display:none}
+.asofln .al-k{color:var(--fg);font-weight:600}
+.asofln b{font-weight:600;color:var(--fg)}
+.asofln .al-ago,.asofln .al-x{color:var(--muted)}
+.asofln .al-x::before{content:"·";margin-right:8px;color:var(--faint)}
+.asofln .al-old{display:inline-flex;align-items:center;gap:5px;color:var(--warn);font-weight:600}
+.asofln .al-old::before{content:"";width:7px;height:7px;background:var(--warn)}
 .split{display:grid;grid-template-columns:350px minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
 .side{display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -257,6 +266,8 @@ label{display:grid;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
   .bnav button[aria-selected="true"]{color:var(--fg);font-weight:700}
   .bnav button[aria-selected="true"] svg{stroke-width:2.1}
   .bnav button:focus-visible{outline:2px solid var(--kb-yellow)}
+  .asofln{margin:-4px 0 8px}
+  body:has(.split.detail:not([hidden])) .asofln{display:none}   /* 휴대폰 상세에서는 숨김 */
   .split>.main{display:none}
   .split.detail>.side{display:none}
   .split.detail>.main{display:block}

@@ -54,10 +54,23 @@ const tabY={};
 function setTab(t,push=true){if(t!==tab)tabY[tab]=scrollY;tab=t;document.querySelectorAll(".tab,.bnav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t?"true":"false"));
   ["meetings","orgs","demand","tap","people","dash","research","reports","lineup"].forEach(k=>$("#p-"+k).hidden=k!==t);document.body.classList.toggle("dashmode",t==="dash");document.body.classList.toggle("rpmode",t==="reports");
   if(push){try{history.replaceState(null,"","#"+t)}catch(e){}}
-  renderTab();window.scrollTo({top:tabY[t]||0});fabSync()}   /* 다른 탭에 다녀와도 보던 자리 그대로 */
+  renderTab();asofBar();window.scrollTo({top:tabY[t]||0});fabSync()}   /* 다른 탭에 다녀와도 보던 자리 그대로 */
 document.querySelectorAll(".tab,.bnav button").forEach(b=>b.onclick=()=>{if(b.dataset.tab===tab){const sec=$("#p-"+tab);   /* 현재 탭을 다시 누르면: 상세 닫기 → 맨 위로 */
   if(isMob()&&sec&&sec.classList.contains("detail"))closeDetail();else{scrollTo({top:0,behavior:smooth()});const L=sec&&sec.querySelector(".list");if(L)L.scrollTo({top:0,behavior:smooth()})}return}setTab(b.dataset.tab)});
 mq.addEventListener?.("change",()=>{if(!isMob())document.querySelectorAll(".split.detail").forEach(s=>s.classList.remove("detail"));if(tab==="demand")renderDemand();fabSync()});
+// 탭별 데이터 기준일(사용자 요청 2026-12-18): 탭 맨 위 한 줄 — 무엇의 언제 기준인지 + 보통 갱신 주기보다 오래되면 '오래됨'.
+// 미팅노트 DB 탭(미팅·기관·인물·수요판)은 늘, 자기 머리에 날짜가 있는 탭은 오래됐을 때만 보인다
+const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"]};
+let DBGEN="";
+function asofHtml(k,when,extra){const r=ASOF_RULE[k],d=(String(when||"").match(/\d{4}-\d{2}-\d{2}/)||[""])[0];if(!r||!d)return "";
+  const n=Math.round((Date.parse(today())-Date.parse(d))/864e5),old=n>r[0];
+  return `<span class="al-k">${esc(r[1])}</span><span>기준 <b>${esc(String(when).slice(0,16))}</b>${n>0?` <span class="al-ago">${esc(ago(d)||n+"일 전")}</span>`:""}</span>${extra?`<span class="al-x">${extra}</span>`:""}${old?`<span class="al-old" title="${esc(`보통 ${r[2]} 갱신 — ${r[0]}일 넘게 그대로입니다`)}">오래됨 · 보통 ${esc(r[2])}</span>`:""}`}
+function asofBar(){const el=$("#asofLn");if(!el)return;const t=tab;
+  const set=(k,w,x)=>{if(t!==tab)return;const h=asofHtml(k,w,x),old=h.includes("al-old");el.innerHTML=h;el.hidden=!h||(k!=="db"&&!old);el.classList.toggle("old",old)};   /* 머리에 날짜가 이미 있는 탭(대시보드·태핑·리서치·운용보고서·라인업)은 오래됐을 때만 */
+  if(["meetings","orgs","people","demand"].includes(t))return set("db",DBGEN,t==="meetings"&&M[0]?`최근 미팅 ${esc(sdate(M[0].date))}`:"");
+  if(t==="tap"){const T=Tap.data();return set("tap",T&&T.asof,T&&T.asof?`작성 뒤 미팅 ${M.filter(m=>m.date>T.asof&&m.category!=="시장정보").length}건`:"")}
+  el.hidden=true;const mod={dash:Dash,research:Research,reports:Reports,lineup:Lineup}[t];
+  if(mod)mod.data().then(D=>{if(D)set(t,t==="lineup"?(D.asof||D.generatedAt):D.generatedAt,t==="dash"&&D.asof?`기준일 ${esc(D.asof)}`:"")})}
 function renderTab(){({meetings:()=>{renderMList();renderMMain()},orgs:()=>{renderOList();renderOMain()},demand:renderDemand,tap:()=>Tap.render(),people:()=>{renderPList();renderPMain()},dash:()=>Dash.render(),research:()=>Research.render(),reports:()=>Reports.render(),lineup:()=>Lineup.render()})[tab]()}
 function gotoOrg(name){const o=orgOf(name);if(!o){toast("기관 프로필이 아직 없습니다. 기관 탭에서 추가하세요.");return}oSel=o.id;oMode="view";setTab("orgs");openDetail()}
 function goOrg(id){oSel=id;oMode="view";setTab("orgs");openDetail()}   /* 다른 탭(태핑 플랜 등)에서 기관 상세로 */
@@ -145,10 +158,10 @@ function rawLines(r){const L=(r.raw||"").split("\n").map(l=>l.replace(KHEAD,"").
 function preview(r,q){const {secs,take}=parseBody(r.body),lines=[...secs.flatMap(s=>s.b),...(q?rawLines(r).map(l=>l.replace(/^[-•·*]\s*/,"")):[])];
   if(q){const hit=[...take,...lines,r.nextAction||"",...parseAtt(r.attendees).map(a=>a.who+" "+a.note),(r.tags||[]).join(" ")].find(l=>firstHit(l,q));if(hit)return snippet(hit,q)}
   return take[0]?`<span class="arrow">→</span> ${esc(take[0])}`:esc(lines[0]||"")}
-let seenAt="",newOnly=false,ASOF="";const NEWS=new Set(),UPDS=new Set();
+let seenAt="",newOnly=false;const NEWS=new Set(),UPDS=new Set();
 const CAT_CLS={"GP":"gp","시장정보":"intel","내부":"inner"};
 function renderMList(){const f=mFiltered(),L=$("#mList"),q=$("#mq").value.trim().toLowerCase();
-  $("#mCnt").textContent=`${f.length}건 / 전체 ${M.length}건${ASOF&&!actOnly?` · ${ASOF} 업데이트`:""}`;
+  $("#mCnt").textContent=`${f.length}건 / 전체 ${M.length}건`;   /* 업데이트 시각은 탭 맨 위 기준일 줄(asofBar) */
   const cat=$("#mCat").value;document.querySelectorAll("#mQuick [data-cat]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.cat===cat?"true":"false"));
   const nb=$("#mNewOnly");nb.hidden=!NEWS.size&&!UPDS.size;nb.querySelector("span").textContent=NEWS.size+UPDS.size;nb.setAttribute("aria-pressed",newOnly?"true":"false");
   const sb=$("#mStarOnly"),nStar=M.filter(r=>STAR.m.has(r.id)).length+O.filter(o=>STAR.o.has(o.id)).length;sb.querySelector("span").textContent=nStar||"";sb.setAttribute("aria-pressed",starOnly?"true":"false");
@@ -671,7 +684,7 @@ function markNew(){let seen="";try{seen=localStorage.getItem("kbnote-seen")||""}
 function load(j){M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];Tap.set(j.tap);indexPosters();indexSearch();markNew();
   mSel=M.length?M[0].id:null;oSel=null;pSel=null;
   authorsRefresh();orgSelRefresh();oGroups();stats();renderTab();
-  $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";ASOF=(j.generatedAt||"").slice(5).replace("-","/");renderMList();document.body.classList.add("ready");
+  $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";DBGEN=j.generatedAt||"";asofBar();renderMList();document.body.classList.add("ready");
   const ht=(location.hash||"").replace("#","");if(ht!==tab&&["dash","research","reports","lineup"].includes(ht))setTab(ht,false)}   /* 데이터가 필요한 탭은 연 뒤에(새로고침 때 보던 탭) */
 // 월 이동 · 맨 위로 · 고정 머리(월·기관 구분줄)가 붙을 자리 = 헤더 바로 아래
 $("#mJump").onchange=e=>{const k=e.target.value;e.target.value="";const hd=k&&document.querySelector(`#mList .mhead[data-ym="${k}"]`);if(!hd)return;

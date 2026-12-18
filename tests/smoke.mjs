@@ -655,6 +655,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#stats', { hasText: '미팅 2' }).waitFor({ state: 'attached' });   // 휴대폰에선 건수 줄이 숨겨져 있음
   ok('기억된 키로 자동 열림', !(await page.locator('#gate').isVisible()));
   ok('로고 누르면 새로고침 → 보던 탭(대시보드) 그대로', await page.locator('#p-dash').isVisible() && await page.locator(`${tabSel}[data-tab="dash"][aria-selected="true"]`).count() === 1);
+  await page.locator('#asofLn:not([hidden])', { hasText: '대시보드' }).waitFor({ timeout: 5000 }).catch(() => {});
+  { const t = await page.textContent('#asofLn');
+    ok('탭별 기준일: 대시보드 탭은 대시보드 업데이트·기준일, 오래되면 오래됨', t.includes('대시보드') && t.includes('2026-01-01 09:00') && t.includes('기준일 2026-01-01') && t.includes('오래됨 · 보통 평일 매일')); }
   ok('다크 모드 기억', (await theme()).startsWith('dark'));
   await page.click('#themeBtn');
   ok('라이트 모드로 되돌리기', (await theme()) === 'light rgb(242, 241, 239)');
@@ -671,7 +674,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('여러 단어 검색(모두 포함)', (await cnt('샘공 PD')) === '1' && (await cnt('샘공 Buyout')) === '0');
   ok('한·영 표기 검색(바이아웃→Buyout)', (await cnt('바이아웃')) === '1');
   ok('직급 약어 검색(팀장↔TJ)', await page.evaluate(() => terms('팀장')[0].includes('tj') && terms('TJ')[0].includes('팀장')));
-  ok('업데이트 시각 표시', (await page.textContent('#mCnt')).includes('01/01 09:00 업데이트'));
+  { const t = await page.textContent('#asofLn');
+    ok('탭별 기준일: 미팅노트 탭 = DB 업데이트 시각·최근 미팅·오래됨', t.includes('미팅노트 DB') && t.includes('2026-01-01 09:00') && t.includes('최근 미팅 1/15') && (await page.locator('#asofLn.old .al-old').count()) === 1
+      && (await page.evaluate(() => asofHtml('lineup', today(), ''))).indexOf('al-old') < 0); }
   if (vp.width >= 760) {
     await page.fill('#mq', ''); await page.locator('body').click({ position: { x: 5, y: 300 } });
     await page.keyboard.press('/');
