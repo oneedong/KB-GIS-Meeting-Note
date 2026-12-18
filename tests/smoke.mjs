@@ -2,7 +2,7 @@
 // 실제 data.enc.json·비밀번호는 쓰지 않는다.   node tests/smoke.mjs
 import { createRequire } from 'module';
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, unlinkSync, mkdtempSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,12 +76,15 @@ const AENC = join(ROOT, 'tests', '_a3.enc.json');
     { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
 }
 let serveA3 = false;
+// 비밀번호 바꾸기(scripts/rekey.mjs): 가상 암호문 사본을 새 비밀번호로 — 브라우저 점검에서 '비밀번호가 바뀐 DB'로 쓴다
+const PW2 = 'smoke-new-password-2026', RKD = mkdtempSync(join(ROOT, 'tests', '_rekey-'));   // 점검 서버는 저장소 안 파일만 내준다
+let serveRekeyed = false;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
-  const file = p === '/data.enc.json' ? ENC : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC
+  const file = p === '/data.enc.json' ? (serveRekeyed ? join(RKD, 'data.enc.json') : ENC) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC
     : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
@@ -163,6 +166,24 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
   ok('기관 이름 바꾸기: 미팅·인물·태핑 플랜 따라감, 예전 이름은 약칭, 원문 그대로', okRun && o.name === '샘플공제회 본사' && o.aliases.includes('샘플공제회') && o.aliases.includes('샘플본사')
     && d.meetings.filter((m) => m.org === '샘플공제회 본사').length === 1 && d.people.every((p) => p.org !== '샘플공제회') && d.tap.classes[0].items.every((i) => i.org === '샘플공제회 본사')
     && d.meetings.find((m) => m.org === '샘플공제회 본사').raw === raw0 && !run('Sample Capital', '샘플공제회 본사') && !run('샘플공제회 본사', 'x', '--type', '없는업권'));
+}
+
+// 비밀번호 바꾸기(scripts/rekey.mjs): 전부 새 salt 하나로, 같은 바이트이던 보관본은 같은 바이트로, 지금 비밀번호가 틀리면 아무것도 안 바꿈
+{
+  mkdirSync(join(RKD, 'dash-hist'));
+  copyFileSync(ENC, join(RKD, 'data.enc.json')); copyFileSync(DENC, join(RKD, 'dash.enc.json')); copyFileSync(LENC, join(RKD, 'lineup.enc.json'));
+  copyFileSync(DENC, join(RKD, 'dash-hist', '2026-01.enc.json')); copyFileSync(HENC, join(RKD, 'dash-hist', '2025-12.enc.json'));
+  const rk = (oldPw, newPw) => { try { execFileSync(process.execPath, [join(ROOT, 'scripts/rekey.mjs'), '--root=' + RKD], { env: { ...process.env, MEETING_DB_PASSWORD: oldPw, MEETING_DB_PASSWORD_NEW: newPw }, stdio: 'pipe' }); return true; } catch { return false; } };
+  const before = readFileSync(join(RKD, 'data.enc.json'), 'utf8');
+  const bad = !rk('wrong-password-123', PW2) && readFileSync(join(RKD, 'data.enc.json'), 'utf8') === before && !rk(PW, 'short');
+  const good = rk(PW, PW2);
+  const env = (f) => JSON.parse(readFileSync(join(RKD, f), 'utf8'));
+  const salts = new Set(['data.enc.json', 'dash.enc.json', 'lineup.enc.json', 'dash-hist/2026-01.enc.json', 'dash-hist/2025-12.enc.json'].map((f) => env(f).salt));
+  const chk = (f, pw) => { try { execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'check', join(RKD, f)], { env: { ...process.env, MEETING_DB_PASSWORD: pw }, stdio: 'pipe' }); return true; } catch { return false; } };
+  ok('비밀번호 바꾸기: 전부 새 salt 하나로·새 비밀번호로만 열림·보관본 같은 바이트·겉 기준일 그대로, 지금 비밀번호 틀리면 그대로',
+    bad && good && salts.size === 1 && !salts.has(JSON.parse(before).salt) && chk('data.enc.json', PW2) && !chk('data.enc.json', PW) && chk('dash-hist/2025-12.enc.json', PW2)
+    && readFileSync(join(RKD, 'dash.enc.json'), 'utf8') === readFileSync(join(RKD, 'dash-hist', '2026-01.enc.json'), 'utf8')
+    && env('dash-hist/2025-12.enc.json').asof === JSON.parse(readFileSync(HENC, 'utf8')).asof);
 }
 
 // 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로
@@ -1010,6 +1031,43 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   await page.screenshot({ path: join(ROOT, `tests/_install-${name}.png`), fullPage: true });
   await ctx.close();
 }
+
+// 보안: 기억은 30일까지, 비밀번호를 바꾸면(새 salt) 기억된 키를 지우고 다시 묻는다 — 열어 둔 화면도 돌아올 때(recheck)
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // 기억된 키의 t(기억한 시각) 읽기·바꾸기 — op: undefined 읽기 · { t } 바꾸기 · { delT: 1 } 빼기 (eval 은 CSP 로 막혀 쓰지 않음)
+  const idbT = (op) => page.evaluate((op) => new Promise((res) => { const o = indexedDB.open('kb-gis-meeting-note', 1); o.onsuccess = () => {
+    const db = o.result, tx = db.transaction('keys', 'readwrite'), st = tx.objectStore('keys'), g = st.get('data'); let out = null;
+    g.onsuccess = () => { const v = g.result; if (v) { out = v.t ?? null; if (op) { const n = { ...v }; if (op.delT) delete n.t; else n.t = op.t; st.put(n, 'data'); } } };
+    tx.oncomplete = () => { db.close(); res(out); }; tx.onabort = () => { db.close(); res('abort'); }; }; }), op || null);
+  const unlock = async (pw) => { await page.fill('#pw', pw); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' }); };
+  await page.goto(URL_); await unlock(PW);
+  ok('보안: 잠그기 단추에 기억 기한(30일)', /기억 \d+\/\d+까지/.test(await page.getAttribute('#lockBtn', 'title')) && (await page.textContent('label.remember')).includes('30일'));
+  await idbT({ t: Date.now() - 31 * 864e5 });
+  await page.reload(); await page.locator('#gate').waitFor({ state: 'visible' });
+  ok('보안: 기억 기간(30일)이 지나면 비밀번호를 다시 묻는다', (await page.textContent('#gateMsg')).includes('기억 기간') && (await idbT()) === null);
+  await unlock(PW);
+  await idbT({ delT: 1 });
+  await page.reload(); await page.locator('#stats', { hasText: '미팅 2' }).waitFor({ state: 'attached' });
+  const t0 = await idbT();
+  ok('보안: 기한이 생기기 전에 기억한 키는 그대로 열리고 오늘부터 셈', !(await page.locator('#gate').isVisible()) && typeof t0 === 'number' && Math.abs(Date.now() - t0) < 60e3);
+  serveRekeyed = true;   // 비밀번호를 바꾼 DB 가 올라옴 → 열어 둔 화면이 돌아올 때 잠김
+  await page.evaluate(() => Vault.recheck(true)).catch(() => {});   // 다시 열리며 평가가 끊기는 것은 정상
+  await page.locator('#gate').waitFor({ state: 'visible', timeout: 10000 });
+  ok('보안: 비밀번호를 바꾸면 열어 둔 화면도 잠기고 까닭을 알림', (await page.textContent('#gateMsg')).includes('비밀번호가 바뀌었습니다') && (await idbT()) === null);
+  await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gateMsg', { hasText: '맞지 않습니다' }).waitFor();
+  await unlock(PW2);
+  ok('보안: 새 비밀번호로 열림', (await page.locator('#mList .item').count()) === 2);
+  serveRekeyed = false;   // 기억된 키(새 salt)와 다른 salt 의 DB → 기억 지우고 다시 묻기
+  await page.reload(); await page.locator('#gate').waitFor({ state: 'visible' });
+  ok('보안: 기억된 키와 salt 가 다르면 기억을 지우고 다시 묻는다', (await page.textContent('#gateMsg')).includes('비밀번호가 바뀌었습니다') && (await idbT()) === null);
+  ok('보안 점검 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  await ctx.close();
+}
+rmSync(RKD, { recursive: true, force: true });
 
 await browser.close();
 server.close();
