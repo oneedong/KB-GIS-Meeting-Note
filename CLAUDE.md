@@ -34,6 +34,7 @@
 | "태핑 플랜 업데이트" — DB 의 `tap`, PDF, 플랜 밖 신호 주간 알림 | `docs/TAP.md` |
 | "메일 서명 → 인물·조직도" — 서명 → `people`, 매시 예약 작업 | `docs/MAILSIG.md` |
 | "조직개편·인사 기사 반영" — `orgs[].reorg`, 주간 기사 점검 | `docs/REORG.md` |
+| "위탁 공고 이력" — 기관별 해외대체 RFP·선정 결과 `orgs[].rfp`, 기관 상세 '해외대체 위탁 공고' | `docs/RFP.md` |
 | 화면 수정 — 디자인(KB GIS Market 과 같은 토큰)·메뉴·검색·조직도·지분·기준일 줄·기관 목록 등 화면 규칙 | `docs/UI.md` |
 | 안드로이드 APK — WebView 앱, 빌드·서명 키 | `docs/ANDROID.md` |
 | 비밀번호 바꾸기·기기 잠금 | 아래 '보안' |

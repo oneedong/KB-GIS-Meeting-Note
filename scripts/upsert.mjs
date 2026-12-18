@@ -67,8 +67,22 @@ for (const p of patch.orgs || []) {
     o = { id: p.id || 'o-' + createHash('sha1').update(p.name).digest('hex').slice(0, 8), name: p.name, type: p.type, aliases: [], summary: '', prefs: '', ticket: '', process: '', hr: '', signals: {}, basis: '', createdAt: now };
     db.orgs.push(o); log.push(`기관 추가 ${o.name}`);
   } else log.push(`기관 수정 ${o.name}`);
-  const { signals, aliases, id, reorg, ...rest } = p;
+  const { signals, aliases, id, reorg, rfp, ...rest } = p;
   Object.assign(o, rest);
+  // 해외대체 위탁 공고 이력(2026-12-18, 사용자 요청: 기관 홈페이지 RFP·선정 결과를 기관 프로필에) — 같은 공고일·제목이면 바꾸고 아니면 더한다(최근 것 먼저)
+  if (rfp) {
+    const AC = ['PE', 'PD', 'RE', 'Infra', 'HF', 'VC', '위탁관리'];
+    const D = (x) => /^\d{4}(-\d{2}(-\d{2})?)?$/.test(String(x || ''));
+    const cur = Array.isArray(o.rfp) ? o.rfp.slice() : [];
+    for (const e of rfp) {
+      const bad = !D(e.d) ? 'd(YYYY 또는 YYYY-MM 또는 YYYY-MM-DD)' : !e.t ? 't' : !AC.includes(e.ac) ? `ac "${e.ac}"` : !(Array.isArray(e.src) && e.src.length && e.src.every((x) => x.t && (x.url || x.date))) ? 'src[{t,url,date}]'
+        : (e.res || []).some((r) => !D(r.d) || !r.k || !Array.isArray(r.gp)) ? 'res[{d,k,gp[]}]' : '';
+      if (bad) { errors.push(`기관 ${o.name}: 위탁 공고 ${bad} 확인 — ${JSON.stringify(e).slice(0, 80)}`); continue; }
+      const i = cur.findIndex((x) => x.d === e.d && x.t === e.t);
+      if (i >= 0) cur[i] = e; else cur.push(e);
+    }
+    o.rfp = cur.sort((a, b) => b.d.localeCompare(a.d) || (a.t < b.t ? -1 : 1));
+  }
   // 조직·인사 변동(기사로 확인한 조직개편·인사, 2026-12-02 사용자 요청): 같은 날짜·내용이면 바꾸고 아니면 더한다(최근 것 먼저)
   if (reorg) {
     const RK = ['조직개편', '신설', '통합', '폐지', '명칭 변경', '선임', '승진', '이동', '퇴임', '내정', '거론'];

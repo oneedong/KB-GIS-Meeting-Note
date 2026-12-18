@@ -105,6 +105,8 @@ const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); 
   const run = (patch) => { try { execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), db, tmp('upsert-patch', patch), '--dry-run'], { stdio: 'pipe' }); return true; } catch { return false; } };
   ok('숫자가 원문에 있는 요약정리는 저장', run({ meetings: [{ ...base, body: '*최근 투자현황/계획\n- 올해 PD 2건 정도 검토\n--> 하반기 재접촉' }] }));
   ok('원문에 없는 숫자가 든 요약정리는 저장 거부', !run({ meetings: [{ ...base, body: '*최근 투자현황/계획\n- 올해 PD 3건, USD 50mn 투자 예정\n--> 하반기 재접촉' }] }));
+  ok('위탁 공고 이력: 날짜·자산군·출처가 맞아야 저장', run({ orgs: [{ name: '샘플공제회', rfp: [{ d: '2026-12', t: '가상 공고', ac: 'PE', src: [{ t: '가상', date: '2026-12-01' }] }] }] }) && !run({ orgs: [{ name: '샘플공제회', rfp: [{ d: '2026/12', t: '가상 공고', ac: 'PE', src: [{ t: '가상', date: '2026-12-01' }] }] }] })
+    && !run({ orgs: [{ name: '샘플공제회', rfp: [{ d: '2026-12', t: '가상 공고', ac: '주식', src: [{ t: '가상', date: '2026-12-01' }] }] }] }) && !run({ orgs: [{ name: '샘플공제회', rfp: [{ d: '2026-12', t: '가상 공고', ac: 'PE', src: [] }] }] }));
   { const f = tmp('upsert-db2', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
     execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, tmp('upsert-patch', { people: [{ name: '김가상', org: '샘플공제회', dept: '인프라팀', title: '과장', note: '인프라팀 담당' }, { name: '홍길동', org: '샘플공제회', note: '대체투자팀장 / 하반기 PD 검토' }] })], { stdio: 'pipe' });
     const ps = JSON.parse(readFileSync(f, 'utf8')).people;
@@ -780,6 +782,18 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     && (await page.locator('#oMain .o-rg .rg-i.rep').count()) === 1 && (await page.locator('#oMain .o-rg .rg-ft .ar').count()) === 1);
   ok('기관 상세에 지분·그룹 관계(주무부처·인수 예정·이 기관)', (await page.textContent('#oMain .o-own .own-me')).includes('샘플공제회') && (await page.textContent('#oMain .own-n.reg')).includes('가상부')
     && (await page.locator('#oMain .own-n.pend', { hasText: '51%' }).count()) === 1 && (await page.textContent('#oMain .own-ev')).includes('가상 계약 체결'));
+  { // 해외대체 위탁 공고 이력(orgs[].rfp): 최근 8건 + 전체 보기, 자산군 거르기, 펼치면 조건·결과 단계·출처, KB 약정 표시
+    await page.locator('#oMain .o-rfp .rf-i').first().waitFor();
+    const n0 = await page.locator('#oMain .o-rfp .rf-i').count(), more = await page.textContent('#oMain .o-rfp .rf-more');
+    const top = await page.textContent('#oMain .o-rfp .rf-i >> nth=0');
+    await page.locator('#oMain .o-rfp [data-rfac="Infra"]').click();
+    const nI = await page.locator('#oMain .o-rfp .rf-i').count();
+    await page.locator('#oMain .o-rfp .rf-i >> nth=0 >> summary').click();
+    const body = await page.textContent('#oMain .o-rfp .rf-i >> nth=0 >> .rf-body');
+    await page.locator('#oMain .o-rfp [data-rfac=""]').click(); await page.locator('#oMain .o-rfp .rf-more').click();
+    const nAll = await page.locator('#oMain .o-rfp .rf-i').count(), kbo = await page.locator('#oMain .o-rfp .rf-i.kbonly').count();
+    ok('기관 상세에 해외대체 위탁 공고(최근 8건·자산군 거르기·펼침·KB 약정·전체 보기)', n0 === 8 && /전체 10건/.test(more) && top.includes('우선협상') && top.includes('Sample Infra Partners') && top.includes('KB 약정')
+      && nI === 3 && body.includes('가상 조건 1') && body.includes('정량평가') && body.includes('가상자산운용') && body.includes('가상 게시판') && nAll === 10 && kbo === 1); }
   { // 기관 목록 정리: 업권 '개인'(기관이 아닌 사람)은 기관 목록·건수에서 빼고, 업권 '개인'·검색으로만
     const r = await page.evaluate(() => { O.push({ id: 'p-solo', name: '가상 개인 (전 가상운용)', type: '개인', aliases: [], signals: {} }); renderOList();
       const a = [...document.querySelectorAll('#oList .item')].some((b) => b.dataset.id === 'p-solo'), cnt = $('#oCnt').textContent;

@@ -307,6 +307,7 @@ function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm(
     <div class="kv o-kv">${[["선호·제약",o.prefs],["티켓",o.ticket],["심사·의사결정",o.process],["조직·인사",o.hr]].filter(x=>x[1]).map(([k,v])=>`<div><span>${k}</span>${esc(v)}</div>`).join("")}</div>
     ${sig.length||sigUpd(o).length?`<div class="sec o-sig"><h3>전략 시그널</h3>${sig.length?`<div class="sigrows">${sig.map(([k,v])=>`<div class="sigrow${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}"><b>${esc(k)}</b><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note)}</span><span class="d">${esc(v.date||"")}${sigOld(v)?`<small>${esc(sigAgo(v.date))}</small>`:""}</span></div>`).join("")}</div>`:""}${sigUpdHtml(o)}</div>`:""}
     ${tapOrgHtml(o)}
+    ${rfList(o).length?`<div class="sec o-rfp" id="oRfp"></div>`:""}
     <div class="sec o-tl"><h3>미팅 이력</h3>${ms.length?`<div class="timeline">${ms.map(m=>{const {secs,take}=parseBody(m.body);const first=(take.length?take.map(t=>"→ "+t):secs.flatMap(s=>s.b)).slice(0,2).join(" / ");
       return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">✂ 잘림</span>`:""}<span class="s">${esc(first)}</span>${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
   </div><aside class="oside">
@@ -320,6 +321,7 @@ function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm(
   W.querySelectorAll("[data-mid]").forEach(b=>b.onclick=()=>gotoMeeting(b.dataset.mid));
   W.querySelectorAll("[data-tapc]").forEach(b=>b.onclick=()=>{Tap.open(b.dataset.tapc);setTab("tap")});
   W.querySelectorAll("[data-pid]").forEach(b=>b.onclick=()=>gotoPerson(b.dataset.pid));
+  drawRfp(o);
   W.querySelectorAll(".own-c[data-oid]").forEach(b=>b.onclick=()=>{oSel=b.dataset.oid;oMode="view";renderOList();renderOMain();if(isMob())scrollTo({top:0});else $("#oMain").scrollIntoView({block:"nearest"})});
   const c=$("#oChart");if(c)c.onclick=()=>{pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail()};
   const om=$("#oMeet");if(om)om.onclick=()=>{if(!canWrite)return toast("이 링크에서는 수정 권한이 없습니다.");mMode="new";setTab("meetings");openDetail();setTimeout(()=>{$("#fOrg").value=o.name;$("#fType").value=o.type},0)};
@@ -523,6 +525,30 @@ function reorgHtml(o,lim){const L=rgList(o);if(!L.length)return"";const show=lim
   return `<ol class="rg">${show.map(e=>`<li class="rg-i k-${RG_K[e.k]||"org"}${e.st==="보도"?" rep":""}"><div class="rg-m"><span class="rg-d">${esc(rgDay(e.d))}</span><span class="rg-k">${esc(e.k)}${e.st==="보도"?" · 보도":""}</span></div>
     <div class="rg-b"><b>${esc(e.t)}</b>${e.from||e.to?`<div class="rg-ft">${e.from?`<span class="f">${esc(e.from)}</span>`:""}${e.from&&e.to?`<span class="ar" aria-label="에서">→</span>`:""}${e.to?`<span class="to">${esc(e.to)}</span>`:""}</div>`:""}${e.note?`<div class="rg-n">${esc(e.note)}</div>`:""}
     <div class="rg-s">${(e.src||[]).map(x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.date?" "+esc(rgDay(x.date)):""}</a>`:`<span>${esc(x.t)}${x.date?" "+esc(rgDay(x.date)):""}</span>`).join(" · ")}</div></div></li>`).join("")}</ol>${lim&&L.length>lim?`<p class="ro rg-more">외 ${L.length-lim}건은 인물·조직도 탭의 조직도에서</p>`:""}`}
+/* 해외대체 위탁 공고 이력(2026-12-18, 사용자 요청: 기관 홈페이지의 RFP·RFI 공고와 선정 결과를 기관 프로필에) — 데이터는 암호화된 DB orgs[].rfp
+   [{d(공고일 YYYY[-MM[-DD]]), u?(부문), t(공고 제목 그대로), ac(PE·PD·RE·Infra·HF·VC·위탁관리), st?, sz?, cond?[], sch?, res?[{d,k,gp[],note?}], dom?, kb?, kbOnly?, note?, src[{t,url,date}]}] + orgs[].rfpSrc[{t,url}]·rfpAsof */
+const RF_AC={PE:"PE",PD:"Private Debt",RE:"부동산",Infra:"인프라",HF:"헤지·ILS",VC:"VC","위탁관리":"국내 위탁관리"};
+const rfList=o=>(o&&Array.isArray(o.rfp)?o.rfp:[]).slice().sort((a,b)=>String(b.d||"").localeCompare(String(a.d||"")));
+const rfDay=d=>String(d||"").replace(/-/g,".");
+const rfSt={ac:"",all:false};
+const rfLink=x=>/^https?:\/\//.test(x.url||"")?`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.t)}${x.date?" "+esc(rfDay(x.date)):""}</a>`:`<span>${esc(x.t)}${x.date?" "+esc(rfDay(x.date)):""}</span>`;
+function rfRes(e){const R=e.res||[],last=R[R.length-1];
+  if(!last)return e.kbOnly?"":`<span class="rf-none">선정 결과 공개 자료 없음</span>`;
+  return `<span class="rf-k">${esc(last.k)}</span> ${(last.gp||[]).length?last.gp.map(esc).join(" · "):esc(last.note||"")}`}
+function rfBody(e){const row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:"";
+  return `<dl>${row("전략",esc(e.st||""))}${row("규모",esc(e.sz||""))}${(e.cond||[]).length?row("선정 조건",`<ul>${e.cond.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`):""}${row("일정",esc(e.sch||""))}${(e.res||[]).length?row("결과",`<ol class="rf-st">${e.res.map(r=>`<li><span class="rf-d">${esc(rfDay(r.d))}</span> <b>${esc(r.k)}</b> ${(r.gp||[]).map(esc).join(" · ")}${r.note?`<small>${esc(r.note)}</small>`:""}</li>`).join("")}</ol>`):""}${row("국내 위탁",esc(e.dom||""))}${row("KB 약정",esc(e.kb||""))}${row("비고",esc(e.note||""))}${row("출처",`<span class="rf-s">${(e.src||[]).map(rfLink).join(" · ")}</span>`)}</dl>`}
+function rfpHtml(o){const L=rfList(o);if(!L.length)return"";
+  const acs=[...new Set(L.map(e=>e.ac))],yrs=L.map(e=>String(e.d).slice(0,4)),F=L.filter(e=>!rfSt.ac||e.ac===rfSt.ac),show=rfSt.all?F:F.slice(0,8);
+  let y="";const rows=show.map(e=>{const yy=String(e.d).slice(0,4),hd=yy!==y?`<li class="rf-y">${esc(yy)}</li>`:"";y=yy;
+    return hd+`<li class="rf-i${e.kbOnly?" kbonly":""}"><details><summary><span class="rf-m"><span class="rf-d">${esc(rfDay(e.d))}</span><span class="rf-ac">${esc(RF_AC[e.ac]||e.ac)}</span>${e.u?`<span class="rf-u">${esc(e.u)}</span>`:""}</span><span class="rf-c"><b class="rf-t">${esc(e.t)}</b><span class="rf-r">${rfRes(e)}${e.kb?`<span class="rf-kb" title="${esc(e.kb)}">KB 약정</span>`:""}</span></span></summary><div class="rf-body">${rfBody(e)}</div></details></li>`}).join("");
+  return `<h3>해외대체 위탁 공고 <span class="h-sub">${L.length}건 · ${esc(yrs[yrs.length-1])}~${esc(yrs[0])}${o.rfpAsof?` · ${esc(rfDay(o.rfpAsof))} 확인`:""}</span></h3>
+    <div class="rf-f" role="group" aria-label="자산군"><button type="button" class="qbtn" data-rfac="" aria-pressed="${!rfSt.ac}">전체 <small>${L.length}</small></button>${acs.map(a=>`<button type="button" class="qbtn" data-rfac="${esc(a)}" aria-pressed="${rfSt.ac===a}">${esc(RF_AC[a]||a)} <small>${L.filter(e=>e.ac===a).length}</small></button>`).join("")}</div>
+    <ol class="rf">${rows||`<li class="rf-y">해당 공고가 없습니다.</li>`}</ol>
+    ${F.length>8?`<button type="button" class="qbtn rf-more">${rfSt.all?"접기":`전체 ${F.length}건 보기`}</button>`:""}
+    <p class="rf-foot">공고 제목·날짜는 기관 게시판 글자 그대로, 선정 조건은 공고 본문과 기사(기사 표시) 요지. 결과 = 정량평가·우선협상·최종 후보·선정·약정 중 가장 최근 단계. 'KB 약정' = 대시보드 약정내역에 있는 KB 거래.${(o.rfpSrc||[]).length?` 출처 게시판: ${o.rfpSrc.map(rfLink).join(" · ")}`:""}</p>`}
+function drawRfp(o){const W=$("#oRfp");if(!W)return;if(rfSt.oid!==o.id){rfSt.ac="";rfSt.all=false;rfSt.oid=o.id}W.innerHTML=rfpHtml(o);
+  W.querySelectorAll("[data-rfac]").forEach(b=>b.onclick=()=>{rfSt.ac=b.dataset.rfac;rfSt.all=false;drawRfp(o)});
+  const m=W.querySelector(".rf-more");if(m)m.onclick=()=>{rfSt.all=!rfSt.all;drawRfp(o)}}
 function ownHtml(o){const w=o.own;if(!w)return"";
   const pend=(w.pending||[]).filter(p=>p&&p.n),hold=(w.holders||[]).filter(h=>h&&h.n);
   const node=(n,cls,tag)=>`<div class="own-n${cls}">${tag?`<span class="own-tag">${esc(tag)}</span>`:""}<b>${esc(n.n)}</b>${n.p?`<span class="own-p">${esc(n.p)}</span>`:""}${n.note?`<small>${esc(n.note)}</small>`:""}</div>`;
