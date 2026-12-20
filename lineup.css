@@ -115,3 +115,10 @@ span.lu-oc{color:var(--muted)}
   .lu-mi .s{grid-column:1}
   .lu-ts,.lu-target,.lu-timeline,.lu-overview,.lu-details,.lu-track{grid-column:1/-1}
 }
+/* 판매·라인업 펀드 기사(fundnews.enc.json) — 관련 미팅 목록과 같은 줄 꼴, 줄 아래 펀드 표시 */
+.lu-news{margin:12px 0}
+.lu-news .bh h3 small{font-weight:600;color:var(--muted);margin-left:4px}
+a.lu-mi{text-decoration:none}
+a.lu-mi:hover b{text-decoration:underline}
+.lu-nfs{padding:0 4px 8px;gap:4px}
+.lu-nf{font-size:11.5px;padding:1px 8px}

@@ -34,6 +34,10 @@ execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', PJSO
 const LENC = join(ROOT, 'tests', '_lineup.enc.json');
 execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join(ROOT, 'tests/lineup-fixture.json'), LENC, '--salt-from', ENC],
   { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
+// 가상 판매·라인업 펀드 기사(tests/fundnews-fixture.json, scripts/fundnews.mjs apply 출력 형식)도 같은 비밀번호·salt 로
+const NENC = join(ROOT, 'tests', '_fundnews.enc.json');
+execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join(ROOT, 'tests/fundnews-fixture.json'), NENC, '--salt-from', ENC],
+  { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
 // 가상 수수료 원장(tests/fees-fixture.json, fees_build.py 출력 형식)도 같은 비밀번호·salt 로. 맨 뒤 '수수료 원장' 점검 때만 내보낸다
 const FENC = join(ROOT, 'tests', '_fees.enc.json');
 execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join(ROOT, 'tests/fees-fixture.json'), FENC, '--salt-from', ENC],
@@ -84,7 +88,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
-  const file = p === '/data.enc.json' ? (serveRekeyed ? join(RKD, 'data.enc.json') : ENC) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC
+  const file = p === '/data.enc.json' ? (serveRekeyed ? join(RKD, 'data.enc.json') : ENC) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC
     : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
@@ -644,6 +648,19 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('라인업: 자산군 고르기', (await page.locator('#luBody .lu-f').count()) === 1);
   await page.locator('.lu-seg button[data-ac=""]').click();
   ok('라인업 가로 넘침 없음', await noX());
+  // 판매·라인업 펀드 기사(가상 5건): 탭 위 목록 4건 + 더 보기, 판매·라인업 표시, javascript: 주소는 링크로 만들지 않음
+  await page.locator('#luNews .lu-news').waitFor({ timeout: 5000 });
+  ok('펀드 기사: 목록 4건 + 1건 더 보기', (await page.locator('#luNews .lu-ml > li').count()) === 4 && /1건 더 보기/.test(await page.locator('#luNMore').textContent()));
+  ok('펀드 기사: 영문 기사는 한글 제목·원문 링크(새 창)', (await page.locator('#luNews a.lu-mi[href="https://example.com/news/t1"][target="_blank"]', { hasText: '샘플 캐피탈' }).count()) === 1);
+  ok('펀드 기사: 판매·라인업 표시', (await page.locator('#luNews .lu-nf', { hasText: '판매 · Sample Capital' }).count()) === 1 && (await page.locator('#luNews button.lu-nf[data-lno="3"]').count()) === 1);
+  await page.locator('#luNMore').click();
+  ok('펀드 기사: 더 보기 → 5건, 이상한 주소는 링크 없음', (await page.locator('#luNews .lu-ml > li').count()) === 5 && (await page.locator('#luNews a[href^="javascript"]').count()) === 0);
+  await page.locator('#luNMore').click();
+  ok('펀드 기사 가로 넘침 없음', await noX());
+  await page.locator('#luNews button.lu-nf[data-lno="3"]').click();
+  await page.locator('#luS-lnw').waitFor({ timeout: 5000 });
+  ok('펀드 기사 → 라인업 서랍 관련 기사(그 펀드 것만)', (await page.locator('#luS-lnw li').count()) === 1 && (await page.locator('#luS-lnw', { hasText: '선순위 대출 2호' }).count()) === 1);
+  await page.keyboard.press('Escape');
   // 펀드 연동 정보(가상: Sample Fund I ↔ 가상 기관별 약정 2건·수수료, 운용사 미팅). 번호가 다른 Test Fund III 는 붙지 않아야
   const lk1 = page.locator('#luBody .lu-f[data-no="1"] .lu-lk');
   await page.waitForFunction(() => /약정/.test((document.querySelector('#luBody .lu-f[data-no="1"] .lu-lk') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
@@ -657,6 +674,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('연동 서랍: USD 펀드는 약정 통화 칸 없음', !ddT.includes('수수료 합계(EUR') && !ddT.includes('약정 통화'));
   ok('연동 서랍: 운용사 미팅 → 누르면 그 미팅', (await page.locator('#luDd [data-mid]').count()) >= 1);
   ok('연동 서랍: 약정 기관 → 기관 상세 단추', (await page.locator('#luDd button[data-oid]').count()) >= 1);
+  ok('연동 서랍: 약정내역 행으로 맞은 판매 펀드 기사(관련 기사 1건)', (await page.locator('#luS-lnw li').count()) === 1 && (await page.locator('#luS-lnw', { hasText: '샘플 캐피탈' }).count()) === 1 && /기사\s*1\s*건/.test(lkT));
   ok('연동 서랍 가로 넘침 없음', await page.evaluate(() => { const a = document.querySelector('#luDd .lu-dd'); return a.scrollWidth <= a.clientWidth + 1; }) && await noX());
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup-link.png`) });
   await page.keyboard.press('Escape');

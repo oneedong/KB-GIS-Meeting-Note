@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ITER = 600000, MIN_LEN = 12, GOOD_LEN = 16;
-const FILES = ['data.enc.json', 'dash.enc.json', 'fees.enc.json', 'research.enc.json', 'reports.enc.json', 'lineup.enc.json'];
+const FILES = ['data.enc.json', 'dash.enc.json', 'fees.enc.json', 'research.enc.json', 'reports.enc.json', 'lineup.enc.json', 'fundnews.enc.json'];
 const b64 = (u8) => Buffer.from(u8).toString('base64');
 const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
 const dry = process.argv.includes('--dry-run');

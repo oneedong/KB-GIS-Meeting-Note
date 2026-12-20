@@ -65,5 +65,6 @@ git add data.enc.json && git commit -m "data: 미팅노트 갱신" && git push
 | `docs/CONVERT.md` | 미팅노트 텍스트 → 레코드 변환 규칙 |
 | `lineup.js` · `lineup.css` · `lineup.enc.json` | 라인업 탭(해외대체 펀드 라인업, 암호문) |
 | `scripts/lineup_build.py` · `docs/LINEUP.md` | 라인업 엑셀 → 앱 데이터, 갱신 순서 |
+| `scripts/fundnews.mjs` · `docs/FUNDNEWS.md` · `fundnews.enc.json` | 마켓 앱 기사 중 판매·라인업 펀드 기사(라인업 탭 목록·서랍 '관련 기사', 암호문) |
 | `scripts/gen-icons.mjs` | 앱 아이콘(KB GIS Market / KB GIS 한 쌍) 생성 |
 | `tests/smoke.mjs` | 가상 데이터(`tests/fixture.json`)로 브라우저 점검 — 실제 데이터·비밀번호는 쓰지 않음 |

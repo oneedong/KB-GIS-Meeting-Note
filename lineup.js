@@ -6,6 +6,8 @@
  * 셀 글자는 엑셀 그대로, 모든 칸을 누르지 않고 바로 보여준다(고치지 않음). 내용을 바꾸려면 엑셀을 고친 뒤 Claude에 라인업 업데이트를 요청한다.
  * 펀드를 누르면 '펀드 연동 정보' 서랍(사용자 요청 2026-12-14: 계약일·약정 기관·기관별 수수료 등 관련 정보를 모두 연동) —
  *   대시보드·수수료 원장·미팅노트에서 이름·약칭으로 맞춘 행(lineup-link.js)을 표로. 표는 Dash.blocks(대시보드와 같은 표: 펼침·합계·휴대폰 카드).
+ * 판매·라인업 펀드 기사(사용자 요청 2026-12-20: 마켓 앱 기사가 당사 판매 펀드와 연관이 있으면 이 앱에도) — fundnews.enc.json
+ *   (scripts/fundnews.mjs 가 고르고 검토한 기사만, docs/FUNDNEWS.md). 탭 위 목록 + 펀드 서랍 '관련 기사'.
  */
 const Lineup = (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -25,7 +27,7 @@ const Lineup = (() => {
     if (loadP) return loadP;
     state = "loading"; paint();
     loadP = Vault.openExtra("lineup.enc.json").then((r) => {
-      if (r.data && Array.isArray(r.data.funds) && r.data.funds.length) { D = r.data; state = "ready"; }
+      if (r.data && Array.isArray(r.data.funds) && r.data.funds.length) { D = r.data; state = "ready"; news(); }
       else { state = "error"; err = r.error || "broken"; }
       loadP = null; paint(); return D;
     });
@@ -80,6 +82,7 @@ const Lineup = (() => {
       <div class="lu-head"><div class="t"><div class="eyebrow">펀드 라인업 · 기준일 ${h(dot(D.asof))}</div>
         <h2>해외대체 펀드 라인업 <small>${D.funds.length}개 펀드 · ${D.acs.length}개 자산군</small></h2></div></div>
       <div id="luKpi"></div>
+      <div id="luNews"></div>
       <div class="lu-tools">
         <input id="luq" type="search" placeholder="펀드명·운용사·전략·지역·일정 검색" value="${h(q)}" aria-label="라인업 검색">
         <select id="luSt" aria-label="모집 상태"><option value="">상태 전체</option>${sts.map((s) => `<option${s === st ? " selected" : ""}>${h(s)}</option>`).join("")}</select>
@@ -95,6 +98,7 @@ const Lineup = (() => {
       { l: "상시 모집", v: n("상시 모집"), f: "n0", u: "개", s: "Evergreen·BDC 등" },
       { l: "모집 완료", v: n("모집 완료"), f: "n0", u: "개", s: "Final close 완료" },
     ] }], $("#luKpi"), "lu");
+    paintNews();
     $("#luq").oninput = (e) => { q = e.target.value; paintBody(); };
     $("#luSt").onchange = (e) => { st = e.target.value; paintBody(); };
     $("#luNew").onclick = (e) => { recent = !recent; e.currentTarget.setAttribute("aria-pressed", String(recent)); paintBody(); };
@@ -124,6 +128,47 @@ const Lineup = (() => {
       openLink(+a.dataset.no);
     };
     if (!LK && !lkP && !lkErr) links();
+  }
+
+  // ── 판매·라인업 펀드 기사(fundnews.enc.json) ──────────────────────
+  // { asof, items[]: { id, title, tko?, source, date('MM.DD'), ts(ISO), url, lang, funds[]: { key, kind:'cm'|'lu', gp, ab, fn, no?, ac, why } } }
+  // 파일이 없거나(아직 기사 없음) 못 열면 목록을 숨긴다 — 라인업 화면은 그대로.
+  let FN = null, fnP = null, fnAll = false;
+  function news() {
+    if (FN) return Promise.resolve(FN);
+    if (fnP) return fnP;
+    fnP = Vault.openExtra("fundnews.enc.json").then((r) => {
+      FN = r.data && Array.isArray(r.data.items) ? r.data : { items: [] }; fnP = null;
+      paintNews(); if (LK) $$(".lu-lk[data-lk]").forEach((b) => { b.innerHTML = lkLabel(+b.dataset.lk); });
+      return FN;
+    }, () => { FN = { items: [] }; fnP = null; return FN; });
+    return fnP;
+  }
+  const kst = (x) => { const t = Date.parse(x.ts || ""); return isNaN(t) ? "" : new Date(t + 9 * 36e5).toISOString().slice(0, 10); };
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
+  function newsLi(x, only) {
+    const u = safeUrl(x.url), t = x.tko && x.lang !== "ko" ? x.tko : x.title;
+    const fs = (x.funds || []).filter((f) => !only || only.has(f.key));
+    const why = (fs[0] && fs[0].why) || "";
+    const tag = (f) => f.kind === "lu"
+      ? `<button type="button" class="lu-oc lu-nf" data-lno="${h(f.no)}" title="라인업 펀드 연동 정보로">라인업 · ${h(f.ab || f.fn)}</button>`
+      : `<span class="lu-oc lu-nf" title="${h(f.fn)}">판매 · ${h(f.gp)} ${h(f.ab || f.fn)}</span>`;
+    const head = `<span class="d">${h(dot(kst(x)))}</span><span class="o"><b>${h(t)}</b><em class="lu-mk">${h(x.source || "")}</em></span>`
+      + (why ? `<span class="s">${h(why.length > 180 ? why.slice(0, 178) + "…" : why)}</span>` : "");
+    return `<li>${u ? `<a class="lu-mi" href="${h(u)}" target="_blank" rel="noopener noreferrer">${head}</a>` : `<div class="lu-mi">${head}</div>`}`
+      + `${only ? "" : `<div class="lu-orgs lu-nfs">${fs.map(tag).join("")}</div>`}</li>`;
+  }
+  function paintNews() {
+    const el = $("#luNews"); if (!el) return;
+    const it = (FN && FN.items) || [];
+    if (!it.length) { el.innerHTML = ""; return; }
+    const N = 4, show = fnAll ? it : it.slice(0, N);
+    el.innerHTML = `<section class="blk pnl lu-mts lu-news"><div class="bh"><h3>판매·라인업 펀드 기사 <small>${it.length}건</small></h3>
+      <small class="bu">마켓 앱 기사 중 당사 판매 펀드(약정내역)·라인업 펀드와 운용사·펀드명(호수·약칭)이 맞는 기사 · 누르면 기사 원문${FN.asof ? ` · ${h(dot(FN.asof))} 기준` : ""}</small></div>
+      <ul class="lu-ml">${show.map((x) => newsLi(x)).join("")}</ul>
+      ${it.length > N ? `<button type="button" class="btn sm lu-mmore" id="luNMore">${fnAll ? "접기" : `${it.length - N}건 더 보기`}</button>` : ""}</section>`;
+    const mb = $("#luNMore", el); if (mb) mb.onclick = () => { fnAll = !fnAll; paintNews(); };
+    $$("[data-lno]", el).forEach((b) => b.onclick = () => openLink(+b.dataset.lno));
   }
 
   // 모든 칸을 바로 보여준다(사용자 요청 2026-11-17: 펀드를 눌러 펼치지 않고 다 보이게).
@@ -250,10 +295,20 @@ const Lineup = (() => {
     };
     return o._m;
   }
+  // 이 라인업 펀드의 기사: 라인업 번호로 맞은 것 + 연동된 약정내역 행(운용사|약칭)으로 맞은 판매 펀드 기사
+  function newsKeys(no) {
+    const o = (LK && LK.get(no)) || {};
+    return new Set([`lu|${no}`].concat((o.cm || []).concat(o.hi || []).map((it) => `${it.r.c.gp}|${it.r.c.ab || it.r.c.fn}`)));
+  }
+  function newsOf(no) {
+    if (!FN || !FN.items.length) return [];
+    const K = newsKeys(no);
+    return FN.items.filter((x) => (x.funds || []).some((f) => K.has(f.key)));
+  }
   function lkLabel(no) {
     if (!LK) return lkErr ? "연동 정보" : "연동 정보 <i>…</i>";
     const m = model(no);
-    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["미팅", m.mt.length + m.mg.length, "건"]]
+    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["미팅", m.mt.length + m.mg.length, "건"], ["기사", newsOf(no).length, "건"]]
       .filter((x) => x[1]).map(([l, n, u]) => `<span>${l} <b>${n}</b>${u}</span>`);
     return ps.length ? `연동 ${ps.join("")}` : "연동 정보";
   }
@@ -271,7 +326,7 @@ const Lineup = (() => {
     if (!(history.state && history.state.lu)) { try { history.pushState({ lu: no }, "", location.hash); } catch (e) {} }
     $$("[data-x]", el).forEach((b) => b.onclick = () => closeLink());
     $(".dd-h .btn", el).focus();
-    links().then(() => { if (cur === no && !el.hidden) paintLink(f); });
+    Promise.all([links(), news()]).then(() => { if (cur === no && !el.hidden) paintLink(f); });
   }
   function closeLink(fromPop) {
     const el = $("#luDd"); if (!el || el.hidden) return false;
@@ -364,6 +419,10 @@ const Lineup = (() => {
         <ul class="lu-ml">${m.mt.map((x) => one(x, "mt")).join("")}${top.map((x) => one(x, "mg")).join("")}</ul>
         ${rest.length ? `<ul class="lu-ml" hidden>${rest.map((x) => one(x, "mg")).join("")}</ul><button type="button" class="btn sm lu-mmore">운용사 미팅·언급 ${rest.length}건 더 보기</button>` : ""}</section>` });
     }
+    const nw = newsOf(f.no);
+    if (nw.length) { const K2 = newsKeys(f.no);
+      S.push({ id: "lnw", l: "기사", n: nw.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 기사</h3><small class="bu">마켓 앱 기사 중 이 펀드(라인업·약정내역 표기)와 운용사·펀드명이 맞는 ${nw.length}건 · 누르면 기사 원문</small></div>
+        <ul class="lu-ml">${nw.map((x) => newsLi(x, K2)).join("")}</ul></section>` }); }
     if (m.rs.length) S.push({ id: "lrs", blocks: [tbl("lrs", `${Y} 운용사 로드쇼·세미나`, "운용사 기준(이 펀드만이 아닐 수 있음)", [T_("pd", "기간"), T_("gp", "GP"), T_("kd", "행사", "tag")], m.rs, { compact: 1 })] });
     // 대시보드에서 원본 시트 열기(찾기 칸에 이 펀드 표기)
     const q1 = (rows, k) => (rows.find((x) => x.c[k]) || { c: {} }).c[k] || "";
@@ -372,7 +431,7 @@ const Lineup = (() => {
       .filter(([id, , q]) => T[id] && q).map(([id, l, q]) => `<button type="button" class="lu-oc" data-sh="${h(T[id].s)}" data-q="${h(String(q).split("\n")[0])}">${h(l)}</button>`);
     const nav = S.filter((s) => s.l && s.n);
     const fx = dz && dz.fx && dz.fx.usd;
-    B.innerHTML = `${K.length ? `<div id="luDdK"></div>` : `<div class="dd-none">이 펀드와 이름이 맞는 대시보드·입금·미팅 자료가 없습니다.</div>`}
+    B.innerHTML = `${K.length ? `<div id="luDdK"></div>` : `<div class="dd-none">이 펀드와 이름이 맞는 대시보드·입금·미팅 자료가 없습니다.${nw.length ? " 관련 기사는 아래에 있습니다." : ""}</div>`}
       ${nav.length > 2 ? `<nav class="lu-dj" aria-label="바로가기">${nav.map((s) => `<button type="button" data-j="${s.id}">${h(s.l)} <small>${s.n}</small></button>`).join("")}</nav>` : ""}
       ${S.map((s) => `<div class="lu-dsec" id="luS-${s.id}">${s.html || ""}${s.blocks ? `<div class="lu-db"></div>` : ""}</div>`).join("")}
       ${GO.length ? `<div class="lu-orgs lu-go"><span class="lu-l">대시보드에서 보기</span>${GO.join("")}</div>` : ""}
