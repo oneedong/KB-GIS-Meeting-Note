@@ -149,7 +149,8 @@ const Lineup = (() => {
   function newsLi(x, only) {
     const u = safeUrl(x.url), t = x.tko && x.lang !== "ko" ? x.tko : x.title;
     const fs = (x.funds || []).filter((f) => !only || only.has(f.key));
-    const why = (fs[0] && fs[0].why) || "";
+    const w0 = (fs[0] && fs[0].why) || "", norm = (v) => String(v || "").replace(/\s+/g, "");
+    const why = w0 && !norm(t).includes(norm(w0).slice(0, 40)) && !norm(x.title).includes(norm(w0).slice(0, 40)) ? w0 : "";   // 제목을 되풀이하는 근거(유료 기사 — 본문 없음)는 숨김
     const tag = (f) => f.kind === "lu"
       ? `<button type="button" class="lu-oc lu-nf" data-lno="${h(f.no)}" title="라인업 펀드 연동 정보로">라인업 · ${h(f.ab || f.fn)}</button>`
       : `<span class="lu-oc lu-nf" title="${h(f.fn)}">판매 · ${h(f.gp)} ${h(f.ab || f.fn)}</span>`;
