@@ -533,6 +533,16 @@ body.gs-on{overflow:hidden}
 .gs-shh span{font-size:12px;color:var(--muted)}
 .gs-shh:hover span{color:var(--fg)}
 .gs-wait{margin:0;padding:4px 16px 8px;font-size:12.5px;color:var(--muted)}
+/* 3단계 15번: 맨 위 묶음 줄(누르면 그 묶음으로) · 묶음 '모두 보기'(이 자리에서 펼침) · 결과로 간 줄 잠깐 강조 */
+.gs-jump{position:sticky;top:0;z-index:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:6px 12px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.gs-jump::-webkit-scrollbar{display:none}
+.gs-jump button{flex:none;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:4px 10px;font:600 12px var(--f-body);cursor:pointer;white-space:nowrap}
+.gs-jump button b{font-weight:600;color:var(--muted);margin-left:2px}
+.gs-jump button:hover,.gs-jump button:focus-visible{border-color:var(--fg)}
+.gs-body:has(>.gs-jump){padding-top:0}
+.gs-g{scroll-margin-top:46px}
+li.gs-hit{background:var(--kb-yellow-bg,rgba(255,188,0,.16));transition:background .6s}
+@media (max-width:760px),(pointer:coarse){.gs-jump button{min-height:34px}}
 @media (max-width:760px){
   .gs{padding:0;background:var(--bg);align-items:stretch}
   .gs-card{width:100%;max-height:none;height:100%;border:0;border-radius:0;box-shadow:none;padding-top:env(safe-area-inset-top,0px)}

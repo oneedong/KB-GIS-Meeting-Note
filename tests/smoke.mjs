@@ -1050,6 +1050,31 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.fill('#gsq', '헤드라인');
   await page.locator('#gsBody [data-gr]').first().waitFor({ timeout: 5000 });
   ok('통합 검색: 리서치 글도', (await page.locator('#gsBody [data-gr]').count()) >= 1);
+  { // 3단계(2026-12-21) 15번: 묶음 줄 · 묶음마다 휴대폰 3건/PC 5건 + 모두 보기(이 자리에서 펼침) · 태핑 플랜·위탁 공고·조직 변동도 찾음
+    const LIM = vp.width < 760 ? 3 : 5, until = (fn) => page.waitForFunction(fn, null, { timeout: 3000 }).then(() => true, () => false);
+    await page.fill('#gsq', '샘공');
+    await page.locator('#gsBody [data-gk="rf"]').waitFor({ timeout: 5000 });
+    const g = await page.evaluate(() => ({ jump: [...document.querySelectorAll('#gsBody .gs-jump [data-gj]')].map((b) => b.dataset.gj).join(),
+      rf: document.querySelectorAll('#gsBody [data-gk="rf"] .gs-it').length, rg: document.querySelectorAll('#gsBody [data-gk="rg"] .gs-it').length, tp: document.querySelectorAll('#gsBody [data-gk="tp"] .gs-it').length,
+      more: document.querySelector('#gsBody [data-gmore="rf"]')?.textContent || '' }));
+    ok(`통합 검색: 묶음 줄 + 태핑 플랜·위탁 공고·조직 변동 + 묶음마다 ${LIM}건·모두 보기 ${JSON.stringify(g)}`, g.jump.startsWith('m,o,p,tp,rf,rg') && g.rf === LIM && g.rg === 2 && g.tp === 1 && g.more === '10건 모두 보기');
+    await page.locator('#gsBody [data-gmore="rf"]').click();
+    ok('통합 검색: 모두 보기 = 이 자리에서 펼침·접기', (await page.locator('#gsBody [data-gk="rf"] .gs-it').count()) === 10 && (await page.textContent('#gsBody [data-gmore="rf"]')) === '접기');
+    await page.locator('#gsBody .gs-jump [data-gj="rg"]').click();
+    ok('통합 검색: 묶음 줄 → 그 묶음으로', await until(() => { const B = document.querySelector('#gsBody'), g = B.querySelector('[data-gk="rg"]').getBoundingClientRect(), b = B.getBoundingClientRect();
+      return B.scrollTop > 0 && g.top >= b.top - 2 && g.top < b.bottom - 30; }));
+    await page.locator('#gsBody [data-grf]').nth(1).click();
+    await page.locator('#gs').waitFor({ state: 'hidden' });
+    ok('통합 검색: 위탁 공고 → 기관 상세의 그 공고(펼침)', await until(() => location.hash === '#orgs/sample' && document.querySelectorAll('#oRfp li.rf-i')[1]?.querySelector('details')?.open === true));
+    await page.fill('#gsq', '해외투자부 신설');
+    await page.locator('#gsBody [data-grg]').first().click();
+    ok('통합 검색: 조직 변동 → 인물·조직도 탭의 그 기관 조직도(그 변동 강조)', await until(() => location.hash === '#people/@sample' && !!document.querySelector('#pMain .oc-rgsec .rg-i.gs-hit')));
+    await page.fill('#gsq', '내년 DL');
+    await page.locator('#gsBody [data-gtp]').first().click();
+    ok('통합 검색: 태핑 플랜 → 그 자산군 표의 그 기관 줄', await until(() => location.hash === '#tap' && !!document.querySelector('#tpMain tr.tp-hit [data-go="sample"]')));
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+    if (vp.width < 760 && await page.locator('#p-meetings.detail').count()) await page.locator('#mMain [data-back]').click();
+  }
   await page.fill('#gsq', '샘공');
   await page.locator('#gsBody [data-gm]').first().click();
   await page.locator('#gs').waitFor({ state: 'hidden' });

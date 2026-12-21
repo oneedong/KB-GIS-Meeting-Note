@@ -19,6 +19,7 @@ const Tap = (() => {
   const CN = { PC: "PC", PE: "PE", INFRA: "인프라", RE: "부동산" };
   let T = null, ck = LS.get("kbnote-tapc", "PC"), ty = "", q = "", srt = LS.get("kbnote-tapsort", "");
   const off = new Set();   // 접어 둔 구분(tier)
+  let hitOid = "";   // 다음 그리기에서 눈에 띄게 할 기관 줄(콜 리스트 칩·통합 검색)
 
   const orgs = () => (typeof O !== "undefined" ? O : []);
   const meets = () => (typeof M !== "undefined" ? M : []);
@@ -34,6 +35,7 @@ const Tap = (() => {
     if (!T) { host.innerHTML = `<div class="empty">태핑 플랜이 아직 없습니다. Claude에 '태핑 플랜 업데이트'를 요청해 주세요.</div>`; return; }
     if (ck === ORGV) { renderCall(host); return; }
     const c = cls(); ck = c.key;
+    if (hitOid) { const it = c.items.find((i) => i.orgId === hitOid); if (it) off.delete(it.tier); }   // 그 기관 구분이 접혀 있으면 펼침
     const byId = new Map(orgs().map((o) => [o.id, o])), mById = new Map(meets().map((m) => [m.id, m]));
     const types = [...new Set(c.items.map((i) => (byId.get(i.orgId) || {}).type).filter(Boolean))];
     const ql = q.trim().toLowerCase();
@@ -89,15 +91,15 @@ const Tap = (() => {
       <p class="basis">기관 발언은 미팅 당시 기준입니다. '다음 액션'·'태핑 일정(안)'·'당부서 계획·판단'은 당부서 의견이고, '전언'은 다른 기관·운용사를 통해 들은 내용입니다. 현재 신호는 기관 탭의 전략 시그널을 그대로 보여 줍니다.</p>`;
     wireCommon(host);
     $$(".tp-tg", host).forEach((b) => b.onclick = () => { const k = +b.dataset.tier; off.has(k) ? off.delete(k) : off.add(k); render(); });
+    if (hitOid) {   // 그 기관 줄: 잠깐 강조 + 가운데로(탭을 막 연 경우 app.js 가 스크롤을 되돌린 뒤에도 한 번 더)
+      const r = $(`#tpMain .tp-t [data-go="${CSS.escape(hitOid)}"]`), tr = r && r.closest("tr"); hitOid = "";
+      if (tr) { tr.classList.add("tp-hit"); tr.scrollIntoView({ block: "center" }); requestAnimationFrame(() => { if (tr.isConnected) tr.scrollIntoView({ block: "center" }); }); setTimeout(() => tr.classList.remove("tp-hit"), 2200); }
+    }
   }
   function wireCommon(host) {
     $$(".tp-seg [data-c]", host).forEach((b) => b.onclick = () => { ck = b.dataset.c; LS.set("kbnote-tapc", ck); ty = ""; render(); });
     // 콜 리스트의 자산군 칩 → 그 자산군 표에서 그 기관 줄로(찾기·업권은 비움, 접힌 구분은 펼침)
-    $$(".tp-ch[data-c]", host).forEach((b) => b.onclick = () => {
-      ck = b.dataset.c; LS.set("kbnote-tapc", ck); ty = ""; q = ""; const it = (cls() || { items: [] }).items.find((i) => i.orgId === b.dataset.oid); if (it) off.delete(it.tier); render();
-      const r = $(`#tpMain .tp-t [data-go="${CSS.escape(b.dataset.oid)}"]`); const tr = r && r.closest("tr");
-      if (tr) { tr.classList.add("tp-hit"); tr.scrollIntoView({ block: "center" }); setTimeout(() => tr.classList.remove("tp-hit"), 2200); }
-    });
+    $$(".tp-ch[data-c]", host).forEach((b) => b.onclick = () => { open(b.dataset.c, b.dataset.oid); render(); });
     const tsel = $("#tpType", host); if (tsel) tsel.onchange = (e) => { ty = e.target.value; render(); };
     const qi = $("#tpq", host); let tm = 0;
     if (qi) qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = qi.value; const at = qi.selectionStart; render(); const n = $("#tpq"); n.focus(); try { n.setSelectionRange(at, at); } catch (e) {} }, 200); };
@@ -208,7 +210,8 @@ const Tap = (() => {
     };
   }
   // 다른 곳(기관 상세 등)에서 자산군을 골라 연다
-  function open(key) { if (key) { ck = key; LS.set("kbnote-tapc", ck); } }
+  // 다른 곳에서 열기: key = 자산군, oid = 그 기관 줄(찾기·업권은 비움, 접힌 구분은 펼침 — 다음 render 에서)
+  function open(key, oid) { if (key) { ck = key; LS.set("kbnote-tapc", ck); } if (oid) { ty = ""; q = ""; hitOid = oid; } }
   // 기관 상세용: 그 기관이 들어 있는 자산군별 항목
   function of(orgId) { return T ? T.classes.flatMap((c) => c.items.filter((i) => i.orgId === orgId).map((i) => ({ c, i }))) : []; }
   return { set, render, open, of, callText, data: () => T };

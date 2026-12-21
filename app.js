@@ -781,40 +781,75 @@ function gsLineup(T,q){const out=[];if(!GS.lu)return out;
     if(!hits([...lines,f.ac,f.type,f.structure,f.status].join(" ").toLowerCase(),T))return;const hit=lines.slice(2).find(l=>firstHit(l,q));
     out.push({no:f.no,t:f.fund,st:f.status,s:hit?snippet(hit,q):esc([f.gp,f.ac,f.strategy].filter(x=>x&&x!=="-").join(" · "))})});
   return out.sort((a,b)=>(hits(b.t.toLowerCase(),T)?1:0)-(hits(a.t.toLowerCase(),T)?1:0))}   /* 펀드명에 맞은 것 먼저 */
+// 태핑 플랜(DB tap): 기관·자산군·관심 전략·발언·조건·시점·다음 액션. 누르면 그 자산군 표의 그 기관 줄(Tap.open)
+function gsTap(T,q){const out=[];const D=typeof Tap!=="undefined"&&Tap.data();if(!D)return out;
+  D.classes.forEach(c=>(c.items||[]).forEach(i=>{const o=O.find(x=>x.id===i.orgId)||{},lines=[i.strat,i.said,i.cond,i.when,i.act].filter(Boolean).map(String);
+    if(!hits([i.org,...(o.aliases||[]),c.name,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>firstHit(l,q));out.push({c,i,s:hit?snippet(hit,q):esc(i.strat||"")})}));
+  return out.sort((a,b)=>a.i.tier-b.i.tier)}
+// 해외대체 위탁 공고(orgs[].rfp): 기관·제목·자산군·조건·결과(GP)·국내 위탁·KB 약정. 누르면 기관 상세의 그 공고를 펼쳐서
+function gsRfp(T,q){const out=[];
+  O.forEach(o=>rfList(o).forEach((e,idx)=>{const R=e.res||[],lines=[e.t,e.st,e.sz,...(e.cond||[]),e.sch,...R.flatMap(r=>[r.k,...(r.gp||[]),r.note]),e.dom,e.kb,e.note].filter(Boolean).map(String);
+    if(!hits([o.name,...(o.aliases||[]),e.u,e.ac,RF_AC[e.ac],...lines].join(" ").toLowerCase(),T))return;const hit=lines.slice(1).find(l=>firstHit(l,q)),last=R[R.length-1];
+    out.push({o,e,idx,s:hit?snippet(hit,q):esc(last?`${last.k} ${(last.gp||[]).join(" · ")}`:"")})}));
+  return out.sort((a,b)=>String(b.e.d||"").localeCompare(String(a.e.d||"")))}
+// 조직·인사 변동(orgs[].reorg): 기관·종류·내용·사람·전후 조직. 누르면 인물·조직도 탭의 그 기관 조직도(변동 전체)
+function gsReorg(T,q){const out=[];
+  O.forEach(o=>rgList(o).forEach((e,idx)=>{const lines=[e.t,e.who,e.from,e.to,e.unit,e.note].filter(Boolean).map(String);
+    if(!hits([o.name,...(o.aliases||[]),e.k,...lines].join(" ").toLowerCase(),T))return;const hit=lines.slice(1).find(l=>firstHit(l,q));
+    out.push({o,e,idx,s:hit?snippet(hit,q):esc([e.from,e.to].filter(Boolean).join(" → "))})}));
+  return out.sort((a,b)=>String(b.e.d||"").localeCompare(String(a.e.d||"")))}
+/* 결과(사용자 요청 2026-12-21 '3단계' 15번: '인프라' 가 휴대폰 10쪽, 운용보고서·라인업은 8건에서 끊기고 더 보기 없음, 위탁 공고·조직 변동·태핑 플랜은 안 찾음):
+   묶음마다 휴대폰 3건·PC 5건(대시보드는 시트 3·5개 × 2·3줄) + 'n건 모두 보기'(미팅·기관·인물 = 그 탭 목록에서, 나머지 = 이 자리에서 펼침 GS.more — 검색어가 바뀌면 접음),
+   맨 위 묶음 줄(.gs-jump, 붙어 있음 — 누르면 그 묶음으로) */
 function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBody");
-  if(!q){B.innerHTML=`<div class="gs-hint"><b>미팅노트·기관·인물·대시보드·리서치·운용보고서·라인업을 한 번에 찾습니다.</b><span>기관 약칭(예: 교공)이나 GP 이름을 한글·영문 어느 쪽으로 써도 찾습니다. 여러 단어는 모두 들어 있는 것만.</span></div>`;return}
-  const T=terms(q),LIM=5;
+  if(q!==GS.q){GS.q=q;GS.more=new Set()}
+  if(!q){B.innerHTML=`<div class="gs-hint"><b>미팅노트·기관·인물·태핑 플랜·위탁 공고·조직 변동·대시보드·리서치·운용보고서·라인업을 한 번에 찾습니다.</b><span>기관 약칭(예: 교공)이나 GP 이름을 한글·영문 어느 쪽으로 써도 찾습니다. 여러 단어는 모두 들어 있는 것만.</span></div>`;return}
+  const T=terms(q),LIM=isMob()?3:5,SUB=isMob()?2:3,more=k=>GS.more.has(k),cut=(k,L)=>more(k)?L:L.slice(0,LIM);
   // 순서: 기관명·약칭이 검색어와 같거나 맞는 것 먼저(교공 → 교직원공제회 미팅·기관), 그다음 최근 순
   const orgHit=r=>{const o=orgOf(r.org);return hits([r.org,...(o?[o.name,...(o.aliases||[])]:[])].join(" ").toLowerCase(),T)?1:0};
   const oScore=o=>{const ns=[o.name,...(o.aliases||[])].map(x=>x.toLowerCase());return ns.includes(q)?2:hits(ns.join(" "),T)?1:0};
   const ms=M.filter(r=>hits(hayM(r),T)).sort((a,b)=>orgHit(b)-orgHit(a)||(b.date||"").localeCompare(a.date||""));
   const os=O.filter(o=>hits(hayO(o),T)).sort((a,b)=>oScore(b)-oScore(a)||(lastMeet(b)||"").localeCompare(lastMeet(a)||""));
   const ps=P.filter(p=>hits(hayP(p),T)).sort((a,b)=>(hits(a.name.toLowerCase(),T)?0:1)-(hits(b.name.toLowerCase(),T)?0:1)),dz=gsDash(T),rs=gsResearch(T,q),rp=gsReports(T,q),lu=gsLineup(T,q);
-  const grp=(name,n,body,all)=>`<section class="gs-g"><div class="gs-gh"><b>${name}</b><span>${n}</span>${all||""}</div>${body}</section>`;
-  let h="";
-  if(ms.length)h+=grp("미팅노트",`${ms.length}건`,ms.slice(0,LIM).map(r=>`<button type="button" class="gs-it" data-gm="${esc(r.id)}"><span class="gs-d">${esc(r.date.slice(5).replace("-","/"))}</span><span class="gs-m"><b>${hl(esc(r.org),q)}${r.dept?` <small>${hl(esc(r.dept),q)}</small>`:""}</b><small>${preview(r,q)}</small></span></button>`).join(""),
+  const tp=gsTap(T,q),rf=gsRfp(T,q),rg=gsReorg(T,q),G=[];
+  const grp=(k,name,n,cnt,body,all)=>G.push({k,name,cnt,h:`<section class="gs-g" data-gk="${k}"><div class="gs-gh"><b>${name}</b><span>${n}</span>${all||""}</div>${body}</section>`});
+  const moreB=(k,n,unit)=>n>LIM?`<button type="button" class="link gs-more" data-gmore="${k}" aria-expanded="${more(k)}">${more(k)?"접기":`${n}${unit} 모두 보기`}</button>`:"";
+  const day=d=>String(d||"").slice(0,10).replace(/-/g,".");
+  if(ms.length)grp("m","미팅노트",`${ms.length}건`,ms.length,ms.slice(0,LIM).map(r=>`<button type="button" class="gs-it" data-gm="${esc(r.id)}"><span class="gs-d">${esc(r.date.slice(5).replace("-","/"))}</span><span class="gs-m"><b>${hl(esc(r.org),q)}${r.dept?` <small>${hl(esc(r.dept),q)}</small>`:""}</b><small>${preview(r,q)}</small></span></button>`).join(""),
     ms.length>LIM?`<button type="button" class="link" data-gall="m">${ms.length}건 모두 보기</button>`:"");
-  if(os.length)h+=grp("기관",`${os.length}곳`,os.slice(0,LIM).map(o=>{const n=meetingsOf(o).length,l=lastMeet(o);return `<button type="button" class="gs-it" data-go="${esc(o.id)}"><span class="gs-m"><b>${STAR.o.has(o.id)?"★ ":""}${hl(esc(o.name),q)}</b><small>${esc(o.type)} · 미팅 ${n}건${l?` · 최근 ${esc(l)}`:""}</small></span></button>`}).join(""),
+  if(os.length)grp("o","기관",`${os.length}곳`,os.length,os.slice(0,LIM).map(o=>{const n=meetingsOf(o).length,l=lastMeet(o);return `<button type="button" class="gs-it" data-go="${esc(o.id)}"><span class="gs-m"><b>${STAR.o.has(o.id)?"★ ":""}${hl(esc(o.name),q)}</b><small>${esc(o.type)} · 미팅 ${n}건${l?` · 최근 ${esc(l)}`:""}</small></span></button>`}).join(""),
     os.length>LIM?`<button type="button" class="link" data-gall="o">${os.length}곳 모두 보기</button>`:"");
-  if(ps.length)h+=grp("인물",`${ps.length}명`,ps.slice(0,LIM).map(p=>`<button type="button" class="gs-it" data-gp="${esc(p.id)}"><span class="gs-m"><b>${hl(esc(p.name),q)} <small>${esc(p.title||"")}</small></b><small>${hl(esc([p.org,p.dept,p.team].filter(Boolean).join(" · ")),q)}</small></span></button>`).join(""),
+  if(ps.length)grp("p","인물",`${ps.length}명`,ps.length,ps.slice(0,LIM).map(p=>`<button type="button" class="gs-it" data-gp="${esc(p.id)}"><span class="gs-m"><b>${hl(esc(p.name),q)} <small>${esc(p.title||"")}</small></b><small>${hl(esc([p.org,p.dept,p.team].filter(Boolean).join(" · ")),q)}</small></span></button>`).join(""),
     ps.length>LIM?`<button type="button" class="link" data-gall="p">${ps.length}명 모두 보기</button>`:"");
-  if(dz.length)h+=grp("대시보드",`${dz.reduce((a,x)=>a+x.hs.length,0)}건 · 시트 ${dz.length}개`,dz.map((x,i)=>`<div class="gs-sh"><button type="button" class="gs-shh" data-gd="${i}"><b>${esc(x.s.short||x.s.name)}</b><span>${x.hs.length}건 · 시트에서 보기 →</span></button>${x.hs.slice(0,3).map(y=>`<button type="button" class="gs-it sub" data-gd="${i}"><span class="gs-m"><b>${hl(esc(y.t??"-"),q)}</b>${y.s?`<small>${hl(esc(y.s),q)}</small>`:""}</span></button>`).join("")}</div>`).join(""));
-  else if(GS.dzSt==="loading")h+=grp("대시보드","",`<p class="gs-wait">대시보드 여는 중…</p>`);
-  if(rs.length)h+=grp("리서치",`${rs.length}건`,rs.map(x=>`<button type="button" class="gs-it" data-gr="${esc(x.r.id)}"><span class="gs-m"><b>${esc(x.r.name)}${x.r.en?` <small>${esc(x.r.en)}</small>`:""}</b><small>${x.snip}</small></span></button>`).join(""));
-  else if(GS.rsSt==="loading")h+=grp("리서치","",`<p class="gs-wait">리서치 여는 중…</p>`);
-  if(rp.length)h+=grp("운용보고서",`${rp.length}건`,rp.slice(0,8).map((x,i)=>`<button type="button" class="gs-it" data-grp="${i}"><span class="gs-m"><b>${x.k==="i"?`<span class="rp-lv rp-lv--${esc(x.lv)}">${({high:"높음",mid:"중간",low:"참고"})[x.lv]||""}</span> `:""}${hl(esc(x.t),q)}${x.k==="i"?` <small>${esc(x.f.join(", "))}</small>`:" <small>펀드</small>"}</b><small>${x.s}</small></span></button>`).join(""));
-  else if(GS.rpSt==="loading")h+=grp("운용보고서","",`<p class="gs-wait">운용보고서 여는 중…</p>`);
-  if(lu.length)h+=grp("라인업",`${lu.length}개 펀드`,lu.slice(0,8).map(x=>`<button type="button" class="gs-it" data-glu="${x.no}"><span class="gs-m"><b>${hl(esc(x.t),q)}${x.st&&x.st!=="-"?` <small>${esc(x.st)}</small>`:""}</b><small>${x.s}</small></span></button>`).join(""));
-  else if(GS.luSt==="loading")h+=grp("라인업","",`<p class="gs-wait">라인업 여는 중…</p>`);
-  B.innerHTML=h||`<div class="empty">‘${esc(raw.trim())}’ — 찾은 항목이 없습니다.</div>`;
+  if(tp.length)grp("tp","태핑 플랜",`${tp.length}건`,tp.length,cut("tp",tp).map(x=>`<button type="button" class="gs-it" data-gtp="${esc(x.c.key)}" data-oid="${esc(x.i.orgId)}"><span class="gs-m"><b>${hl(esc(x.i.org),q)} <small>${esc(x.c.name)} · ${esc(TAP_TIER[x.i.tier]||"")}</small></b><small>${x.s}</small></span></button>`).join(""),moreB("tp",tp.length,"건"));
+  if(rf.length)grp("rf","위탁 공고",`${rf.length}건`,rf.length,cut("rf",rf).map(x=>`<button type="button" class="gs-it" data-grf="${esc(x.o.id)}" data-i="${x.idx}"><span class="gs-d" title="${esc(day(x.e.d))}">${esc(day(x.e.d).slice(2,7))}</span><span class="gs-m"><b>${hl(esc(x.o.name),q)} <small>${esc(RF_AC[x.e.ac]||x.e.ac||"")}${x.e.u?" · "+esc(x.e.u):""}</small></b><small>${hl(esc(x.e.t),q)}${x.s?" — "+x.s:""}</small></span></button>`).join(""),moreB("rf",rf.length,"건"));
+  if(rg.length)grp("rg","조직·인사 변동",`${rg.length}건`,rg.length,cut("rg",rg).map(x=>`<button type="button" class="gs-it" data-grg="${esc(x.o.id)}" data-i="${x.idx}"><span class="gs-d" title="${esc(day(x.e.d))}">${esc(day(x.e.d).slice(2,7))}</span><span class="gs-m"><b>${hl(esc(x.o.name),q)} <small>${esc(x.e.k||"")}${x.e.st==="보도"?" · 보도":""}</small></b><small>${hl(esc(x.e.t),q)}${x.s?" — "+x.s:""}</small></span></button>`).join(""),moreB("rg",rg.length,"건"));
+  if(dz.length)grp("d","대시보드",`${dz.reduce((a,x)=>a+x.hs.length,0)}건 · 시트 ${dz.length}개`,dz.reduce((a,x)=>a+x.hs.length,0),cut("d",dz).map((x,i)=>`<div class="gs-sh"><button type="button" class="gs-shh" data-gd="${i}"><b>${esc(x.s.short||x.s.name)}</b><span>${x.hs.length}건 · 시트에서 보기 →</span></button>${x.hs.slice(0,SUB).map(y=>`<button type="button" class="gs-it sub" data-gd="${i}"><span class="gs-m"><b>${hl(esc(y.t??"-"),q)}</b>${y.s?`<small>${hl(esc(y.s),q)}</small>`:""}</span></button>`).join("")}</div>`).join(""),moreB("d",dz.length,"개 시트"));
+  else if(GS.dzSt==="loading")grp("d","대시보드","",0,`<p class="gs-wait">대시보드 여는 중…</p>`);
+  if(rs.length)grp("r","리서치",`${rs.length}건`,rs.length,cut("r",rs).map(x=>`<button type="button" class="gs-it" data-gr="${esc(x.r.id)}"><span class="gs-m"><b>${esc(x.r.name)}${x.r.en?` <small>${esc(x.r.en)}</small>`:""}</b><small>${x.snip}</small></span></button>`).join(""),moreB("r",rs.length,"건"));
+  else if(GS.rsSt==="loading")grp("r","리서치","",0,`<p class="gs-wait">리서치 여는 중…</p>`);
+  if(rp.length)grp("rp","운용보고서",`${rp.length}건`,rp.length,cut("rp",rp).map((x,i)=>`<button type="button" class="gs-it" data-grp="${i}"><span class="gs-m"><b>${x.k==="i"?`<span class="rp-lv rp-lv--${esc(x.lv)}">${({high:"높음",mid:"중간",low:"참고"})[x.lv]||""}</span> `:""}${hl(esc(x.t),q)}${x.k==="i"?` <small>${esc(x.f.join(", "))}</small>`:" <small>펀드</small>"}</b><small>${x.s}</small></span></button>`).join(""),moreB("rp",rp.length,"건"));
+  else if(GS.rpSt==="loading")grp("rp","운용보고서","",0,`<p class="gs-wait">운용보고서 여는 중…</p>`);
+  if(lu.length)grp("lu","라인업",`${lu.length}개 펀드`,lu.length,cut("lu",lu).map(x=>`<button type="button" class="gs-it" data-glu="${x.no}"><span class="gs-m"><b>${hl(esc(x.t),q)}${x.st&&x.st!=="-"?` <small>${esc(x.st)}</small>`:""}</b><small>${x.s}</small></span></button>`).join(""),moreB("lu",lu.length,"개 펀드"));
+  else if(GS.luSt==="loading")grp("lu","라인업","",0,`<p class="gs-wait">라인업 여는 중…</p>`);
+  const J=G.filter(g=>g.cnt);
+  B.innerHTML=G.length?(J.length>2?`<nav class="gs-jump" aria-label="찾은 묶음으로">${J.map(g=>`<button type="button" data-gj="${g.k}">${g.name} <b>${g.cnt}</b></button>`).join("")}</nav>`:"")+G.map(g=>g.h).join(""):`<div class="empty">‘${esc(raw.trim())}’ — 찾은 항목이 없습니다.</div>`;
+  B.querySelectorAll("[data-gj]").forEach(b=>b.onclick=()=>{const g=B.querySelector(`[data-gk="${b.dataset.gj}"]`);if(g)g.scrollIntoView({block:"start",behavior:smooth()})});
+  B.querySelectorAll("[data-gmore]").forEach(b=>b.onclick=()=>{const k=b.dataset.gmore,open=!GS.more.has(k);open?GS.more.add(k):GS.more.delete(k);gsRun();
+    if(!open){const g=B.querySelector(`[data-gk="${k}"]`);if(g)g.scrollIntoView({block:"nearest"})}});
   B.querySelectorAll("[data-gm]").forEach(b=>b.onclick=()=>gsGo(()=>{mResetFilters();$("#mq").value=raw.trim();renderMList();gotoMeeting(b.dataset.gm)}));
   B.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>gsGo(()=>{oSel=b.dataset.go;oMode="view";setTab("orgs");openDetail()}));
   B.querySelectorAll("[data-gp]").forEach(b=>b.onclick=()=>gsGo(()=>gotoPerson(b.dataset.gp)));
+  B.querySelectorAll("[data-gtp]").forEach(b=>b.onclick=()=>gsGo(()=>{Tap.open(b.dataset.gtp,b.dataset.oid);setTab("tap")}));
+  B.querySelectorAll("[data-grf]").forEach(b=>b.onclick=()=>gsGo(()=>{const o=O.find(x=>x.id===b.dataset.grf);if(!o)return;Object.assign(rfSt,{oid:o.id,ac:"",all:true});goOrg(o.id);
+    requestAnimationFrame(()=>{const li=document.querySelectorAll("#oRfp li.rf-i")[+b.dataset.i];if(!li)return;const d=li.querySelector("details");if(d)d.open=true;li.classList.add("gs-hit");li.scrollIntoView({block:"center"});setTimeout(()=>li.classList.remove("gs-hit"),2200)})}));
+  B.querySelectorAll("[data-grg]").forEach(b=>b.onclick=()=>gsGo(()=>{const o=O.find(x=>x.id===b.dataset.grg);if(!o)return;pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail();
+    requestAnimationFrame(()=>{const li=document.querySelectorAll("#pMain .oc-rgsec .rg-i")[+b.dataset.i];if(!li)return;li.classList.add("gs-hit");li.scrollIntoView({block:"center"});setTimeout(()=>li.classList.remove("gs-hit"),2200)})}));
   B.querySelectorAll("[data-gd]").forEach(b=>b.onclick=()=>{const x=dz[+b.dataset.gd];gsGo(()=>{Dash.open(x.s.name,x.q);setTab("dash")})});
   B.querySelectorAll("[data-gr]").forEach(b=>b.onclick=()=>gsGo(()=>{Research.open(b.dataset.gr);setTab("research")}));
   B.querySelectorAll("[data-grp]").forEach(b=>b.onclick=()=>{const x=rp[+b.dataset.grp];gsGo(()=>{Reports.open(x.k==="f"?{fund:x.id}:{issue:x.key});setTab("reports")})});
   B.querySelectorAll("[data-glu]").forEach(b=>b.onclick=()=>gsGo(()=>{Lineup.open(b.dataset.glu);setTab("lineup")}));
-  B.querySelectorAll("[data-gall]").forEach(b=>b.onclick=()=>gsGo(()=>{const k=b.dataset.gall,v=raw.trim();
+  B.querySelectorAll("[data-gall]").forEach(b=>b.onclick=()=>gsGo(()=>{const k=b.dataset.gall,v=raw.trim(),sec=$("#p-"+({m:"meetings",o:"orgs",p:"people"})[k]);if(isMob()&&sec)sec.classList.remove("detail");   /* 휴대폰: 열려 있던 상세 대신 걸러진 목록 */
     if(k==="m"){mResetFilters();$("#mq").value=v;mSel=ms[0].id;setTab("meetings")}
     else if(k==="o"){oStarOnly=false;$("#oType").value="";$("#oq").value=v;oSel=null;setTab("orgs")}
     else{$("#pOrg").value="";pOrg="";$("#pq").value=v;pSel=null;setTab("people")}}))}
