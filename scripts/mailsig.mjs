@@ -137,6 +137,8 @@ for (const m of input.mails || []) {
       if (elsewhere.length) ask.push(`${tag} 다른 기관에 같은 이름(${elsewhere.map((x) => x.org).join(', ')}) — 같은 사람(이동)이면 알려 줄 것. ${org.name} 에 새로 넣음`);
     }
     if (q.sigAt && q.sigAt > m.date) { log.push(`${tag} ${org.name} ${q.name}: 더 최근 메일 서명(${q.sigAt})으로 이미 고침 — 건너뜀`); continue; }
+    // 앱에 휴직·퇴사·이동으로 적힌 사람의 새 서명 — 돌아왔을 수 있다. 상태는 사람이 정한다(연락처 등은 그대로 반영)
+    if (q.status && m.date >= (q.statusAt || '')) ask.push(`${tag} ${org.name} ${q.name}: 앱에는 '${q.status}'(${q.statusAt || '날짜 없음'})인데 새 메일 서명 — 돌아왔으면 재직으로 바꿀지(upsert 패치 status: "")`);
     const dc = canon(org.name, 'dept', s.dept, fresh ? '' : q.dept);
     const tc = canon(org.name, 'team', s.team, !fresh && (!dc.v || !q.dept || base(dc.v) === base(q.dept)) ? q.team : '', dc.v || (fresh ? '' : q.dept));
     for (const [w, c] of [['부서', dc], ['팀', tc]]) {

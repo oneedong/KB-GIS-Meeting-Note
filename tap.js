@@ -115,7 +115,7 @@ const Tap = (() => {
   }
   function metPeople(o, n = 3) {   // 최근 미팅 참석자 중 인물에 있는 사람(최근 것 먼저, 같은 기관 인물만 — app.js 참석자 ↔ 인물과 같은 규칙)
     if (!o || [meetingsOf, peopleOf, parseAtt, attPeople].some((f) => typeof f !== "function")) return [];
-    const ps = peopleOf(o); if (!ps.length) return [];
+    const ps = peopleOf(o).filter((p) => !p.status); if (!ps.length) return [];   // 휴직·퇴사·이동(재직 상태)은 연락할 사람에서 뺀다
     const out = [], seen = new Set();
     for (const m of meetingsOf(o).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))) {
       parseAtt(m.attendees).forEach((a) => attPeople(a.who, ps).forEach((p) => { if (!seen.has(p.id)) { seen.add(p.id); out.push({ p, d: m.date }); } }));

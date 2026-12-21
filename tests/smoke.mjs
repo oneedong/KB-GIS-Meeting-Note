@@ -130,6 +130,16 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
     execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, tmp('upsert-patch', { people: [{ name: '김가상', org: '샘플공제회', dept: '인프라팀', title: '과장', note: '인프라팀 담당' }, { name: '홍길동', org: '샘플공제회', note: '대체투자팀장 / 하반기 PD 검토' }] })], { stdio: 'pipe' });
     const ps = JSON.parse(readFileSync(f, 'utf8')).people;
     ok('인물 메모: 부서·직급만 되풀이한 조각은 저장하지 않음', ps.find((p) => p.name === '김가상').note === '' && ps.find((p) => p.name === '홍길동').note === '가상 인물 / 하반기 PD 검토'); }
+  { // 재직 상태('데이터가 덜 새게' 20번, docs/CONVERT.md '인물'): 휴직·퇴사·이동만, 빈칸 = 재직으로 돌림, 그 뒤 미팅에 나오면 경고
+    const f = tmp('upsert-db3', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
+    const up = (patch, dry) => { try { return { ok: true, out: execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, tmp('upsert-patch', patch), ...(dry ? ['--dry-run'] : [])], { encoding: 'utf8', stdio: 'pipe' }) }; } catch (e) { return { ok: false, out: String(e.stdout || '') + String(e.stderr || '') }; } };
+    const st = () => { const q = JSON.parse(readFileSync(f, 'utf8')).people.find((p) => p.name === '홍길동'); return `${q.status || ''}|${q.statusAt || ''}`; };
+    const a = up({ people: [{ name: '홍길동', org: '샘플공제회', status: '휴직', statusAt: '2026-03-02' }] }), s1 = st();
+    const b = up({ people: [{ name: '홍길동', org: '샘플공제회', status: '퇴직' }] }), s2 = st();
+    const c = up({ people: [{ name: '홍길동', org: '샘플공제회', lastSeen: '2026-04-01', note: '가상 후속' }] }, true);
+    const d = up({ people: [{ name: '홍길동', org: '샘플공제회', status: '' }] }), s3 = st();
+    ok('인물 재직 상태(upsert): 휴직·퇴사·이동만 저장(알게 된 날 함께), 다른 말은 거부, 그 뒤 미팅에 나오면 경고, 빈칸 = 재직으로', a.ok && s1 === '휴직|2026-03-02' && !b.ok && b.out.includes('휴직·퇴사·이동') && s2 === s1
+      && c.ok && c.out.includes("앱에는 '휴직'(2026-03-02)인데 그 뒤 미팅(2026-04-01)") && d.ok && s3 === '|', JSON.stringify({ a, b, c, d, s1, s2, s3 })); }
 }
 
 // 전략 신호 갱신 후보(scripts/signals.mjs): 신호보다 새 미팅에 나온 전략 = 갱신 후보, 신호 없는 전략 = 새 신호 후보, GP 는 빼고
@@ -244,6 +254,11 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
     ok('메일 서명: 비슷한 기존 부서가 여럿이면 서명 표기로 넣고 확인', /확인  .*서명 부서 '부동산' 가 기존 표기 여럿\('부동산투자부', '부동산금융부'\)/.test(run([sig2('한가상', '부동산', 'han')])));
     put(['서가상', '인프라투자실']);
     ok('메일 서명: 이미 갈라진 부서 표기는 하나로 맞출지 확인', /확인  기관 샘플공제회: 부서 표기 '인프라'\(2명\)·'인프라투자실'\(1명\)/.test(run([sig2('오가상', '기업금융부', 'oh')])));
+  }
+  { // '데이터가 덜 새게' 20번: 휴직·퇴사·이동으로 적힌 사람의 새 서명 → 돌아왔는지 확인(상태는 사람이 정한다)
+    const D = JSON.parse(readFileSync(db, 'utf8')), q = D.people.find((p) => p.name === '김가상'); q.status = '퇴사'; q.statusAt = '2026-12-01'; writeFileSync(db, JSON.stringify(D));
+    const o = run([{ ...mail(), id: 'm5', date: '2026-12-22' }], false);
+    ok('메일 서명: 퇴사·휴직으로 적힌 사람의 새 서명은 돌아왔는지 확인(상태는 그대로)', /확인  .*샘플공제회 김가상: 앱에는 '퇴사'\(2026-12-01\)인데 새 메일 서명/.test(o) && JSON.parse(readFileSync(db, 'utf8')).people.find((p) => p.name === '김가상').status === '퇴사', o);
   }
 }
 
@@ -448,6 +463,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       && r.pp.includes('홍길동 팀장') && r.pp.includes('대체투자팀') && r.tel === 'tel:01000000000' && r.cnt.includes('자산군 2개 이상 1곳') && r.sw <= 1, JSON.stringify(r));
     ok('콜 메모 복사 글: 자산군별 발언·다음 액션(당부서 제안)·최근 미팅·만난 사람·현재 신호', r.tx.startsWith('샘플공제회 (공제회) — 2027 태핑 플랜') && r.tx.includes('· PC 1 우선 태핑: DL') && r.tx.includes('· PE 2 2027 계획 확인: 가상 Buyout')
       && r.tx.includes('다음 액션(당부서 제안): 가상 액션') && r.tx.includes('최근 미팅: 2026-01-15') && r.tx.includes('홍길동 팀장 (대체투자팀, 010-0000-0000)') && r.tx.includes('현재 신호: PD·DL 진행'), r.tx);
+    ok('콜 리스트 만난 사람: 재직 상태(휴직·퇴사·이동)인 사람은 연락할 사람에서 뺌', await page.evaluate(() => { const p = P.find((x) => x.id === 'p-test1'), t = (s) => { p.status = s; const x = Tap.callText('sample'); delete p.status; return x; };
+      return !t('휴직').includes('홍길동') && !t('퇴사').includes('홍길동') && Tap.callText('sample').includes('홍길동 팀장'); }));
     await page.evaluate(() => { window.__cp = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__cp = t; } } }); });
     await page.locator('#tpMain [data-cp="sample"]').click();
     await page.locator('#toast', { hasText: '콜 메모를 복사했습니다' }).waitFor({ timeout: 3000 }).catch(() => {});
@@ -1160,6 +1177,22 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
         multi: rankOf({ title: '대표이사 사장' }) === 0 && rankOf({ title: '부사장 CIO' }) === 1 && rankOf({ title: 'Vice President' }) === 7 && rankOf({ title: '선임 매니저' }) === 7
           && rankOf({ title: 'Assistant Vice President' }) >= 7 && rankOf({ title: 'Managing Director' }) === 2 && rankOf({ title: '아시아 IR 대표' }) === 4 }; });
     ok('조직도 위계: CEO·CIO 맨 위, 실장 = 부서장, 선임매니저 > 매니저, 여러 낱말 직급(대표이사 사장·부사장 CIO)', r.sorted && r.x.join() === '가상e,가상d' && r.head === '가상c' && r.mem === '가상b' && r.d0 === '인프라' && r.multi); }
+  { const r = await page.evaluate(() => {   // 재직 상태(사용자 요청 2026-12-21 '데이터가 덜 새게' 20번): 퇴사·이동 = 부서 상자에서 빼고 맨 아래 '떠난 사람', 휴직 = 자리 그대로 + 표시
+      const mk = (id, title, dept, status) => ({ id: 'st-' + id, name: '가상재직' + id, org: '가상재직', title, dept, team: '', role: '', ext: '', phone: '', mobile: '', email: '', note: '', ...(status ? { status, statusAt: '2026-11-01' } : {}) });
+      const add = [mk('a', '팀장', '인프라'), mk('b', '과장', '인프라', '휴직'), mk('c', '대리', '인프라', '퇴사'), mk('d', '차장', '부동산', '이동')];
+      P.push(...add); const el = document.createElement('div'); el.innerHTML = chartHtml('가상재직');
+      const sel0 = pSel, q0 = $('#pq').value, o0 = $('#pOrg').value; $('#pq').value = '가상재직'; $('#pOrg').value = ''; renderPList();
+      const list = { gone: [...document.querySelectorAll('#pList .item.gone .ttl')].map((t) => t.textContent), tags: document.querySelectorAll('#pList .item .pst').length };
+      pSel = 'st-c'; pMode = 'view'; renderPMain();
+      const det = { h2: (document.querySelector('#pMain h2 .pst') || {}).textContent, kv: (document.querySelector('#pMain .kv') || {}).textContent || '' };
+      P.splice(P.length - add.length, add.length); $('#pq').value = q0; $('#pOrg').value = o0; pSel = sel0; renderPList(); renderPMain();
+      return { box: [...el.querySelectorAll('.oc-d .oc-m b, .oc-d .oc-head b, .oc-x b')].map((b) => b.textContent), gone: [...el.querySelectorAll('.oc-gone .oc-m b')].map((b) => b.textContent),
+        leave: (el.querySelector('.oc-d [data-pid="st-b"] .pst') || {}).textContent, depts: [...el.querySelectorAll('.oc-dt b')].map((b) => b.textContent),
+        root: el.querySelector('.oc-root div span').textContent, sum: el.querySelector('.oc-gone > summary').textContent, open: el.querySelector('.oc-gone').open, list, det }; });
+    ok('재직 상태: 퇴사·이동은 조직도 부서 상자에서 빼고 맨 아래 접힌 \'떠난 사람\'(그 사람만 있던 부서는 상자 없음), 휴직은 자리 그대로 + 표시', r.box.join() === '가상재직a,가상재직b' && r.gone.join() === '가상재직c,가상재직d'
+      && r.leave === '휴직' && r.depts.join() === '인프라' && r.root === '부서 1 · 팀 0 · 2명' && r.sum.includes('떠난 사람') && r.sum.includes('2명') && !r.open, JSON.stringify(r));
+    ok('재직 상태: 인물 목록은 떠난 사람을 기관 안 맨 뒤·흐리게 + 표시, 상세는 이름 옆 표시와 \'재직\' 줄(확인한 날)', r.list.gone.length === 2 && r.list.gone.some((t) => t.includes('가상재직c') && t.includes('퇴사')) && r.list.gone.some((t) => t.includes('가상재직d') && t.includes('이동'))
+      && r.list.tags === 3 && r.det.h2 === '퇴사' && r.det.kv.includes('재직퇴사 (2026-11-01 확인)') && r.det.kv.includes('떠난 사람'), JSON.stringify(r)); }
   ok('조직도 설명: 노란 네모 = 팀장·부서장', (await page.textContent('#pMain')).includes('노란 네모'));
   if (vp.width < 760) await page.goBack();
   await page.evaluate(() => gotoPerson('p-test1'));

@@ -154,6 +154,12 @@ for (const p of patch.people || []) {
     db.people.push(q); log.push(`인물 추가 ${org} ${p.name}`);
   } else log.push(`인물 수정 ${org} ${p.name}`);
   for (const f of ['dept', 'team', 'role', 'ext', 'phone', 'mobile', 'email']) if (p[f]) q[f] = p[f];
+  // 재직 상태(2026-12-21 '데이터가 덜 새게' 20번, docs/CONVERT.md '인물'): '휴직'·'퇴사'·'이동', 빈칸 = 재직으로 돌림. statusAt = 알게 된 날(없으면 lastSeen)
+  if ('status' in p) {
+    if (p.status && !['휴직', '퇴사', '이동'].includes(p.status)) errors.push(`인물 ${org} ${p.name}: status "${p.status}" — 휴직·퇴사·이동 또는 빈칸("")만`);
+    else if (p.status) { q.statusAt = p.statusAt || (q.status === p.status && q.statusAt) || p.lastSeen || ''; q.status = p.status; }
+    else { delete q.status; delete q.statusAt; }
+  } else if (q.status && p.lastSeen && p.lastSeen > (q.statusAt || '')) warns.push(`인물 ${org} ${p.name}: 앱에는 '${q.status}'(${q.statusAt || '날짜 없음'})인데 그 뒤 미팅(${p.lastSeen})에 나옴 — 돌아왔으면 status: "", 아니면 그대로`);
   // 같은 기관 안에서 같은 부서를 다르게 쓰지 않게(사용자 지적 2026-11-27: '대체투자부(기업)'·'대체투자부(기업금융)'이 조직도에 두 부서로 뜸).
   // 하위 담당·파트는 team 에. 괄호·공백만 다르거나 한쪽이 다른 쪽 + 꼬리말이면 경고
   if (p.dept) {
