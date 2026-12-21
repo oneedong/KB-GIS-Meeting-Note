@@ -2339,6 +2339,357 @@
      "secsum": 1
     }
    ]
+  },
+  {
+   "name": "가상 청구 일정",
+   "short": "가상 청구 일정",
+   "group": "③ 인보이스 청구",
+   "view": [
+    {
+     "t": "table",
+     "id": "cf",
+     "title": "월별 수취 일정 [가상]",
+     "sub": "전체 또는 연도를 골라 보기 · 금액은 펀드 통화",
+     "cols": [
+      {
+       "k": "sec",
+       "l": "구분",
+       "f": "tag"
+      },
+      {
+       "k": "gp",
+       "l": "운용사",
+       "f": "text"
+      },
+      {
+       "k": "fd",
+       "l": "펀드",
+       "f": "text"
+      },
+      {
+       "k": "ty",
+       "l": "보수 유형",
+       "f": "tag"
+      },
+      {
+       "k": "am",
+       "l": "금액",
+       "f": "amt2",
+       "ck": "cy",
+       "sum": 0
+      },
+      {
+       "k": "st",
+       "l": "상태",
+       "f": "tag",
+       "tone": {
+        "수취 완료": "ok",
+        "미수금 인식": "warn",
+        "진행중": "info",
+        "예상": "muted"
+       }
+      },
+      {
+       "k": "nt",
+       "l": "메모",
+       "f": "text"
+      }
+     ],
+     "pick": {
+      "l": "연도",
+      "opts": [
+       "전체",
+       "2025",
+       "2026"
+      ],
+      "def": "전체"
+     },
+     "card": {
+      "title": "fd",
+      "sub": [
+       "gp",
+       "ty"
+      ],
+      "amt": "am",
+      "chips": [
+       "st",
+       "sec"
+      ]
+     },
+     "filters": [
+      "st",
+      "sec"
+     ],
+     "secs": [
+      {
+       "h": "2025년 11월",
+       "p": "2025",
+       "s": "USD 3,000.00 · 원화 0.04억",
+       "rows": [
+        {
+         "c": {
+          "sec": "정기",
+          "gp": "Orbit Partners",
+          "fd": "Orbit Growth Fund I",
+          "ty": "관리보수",
+          "cy": "USD",
+          "am": 1000,
+          "st": "수취 완료"
+         }
+        },
+        {
+         "c": {
+          "sec": "일회성",
+          "gp": "Lattice Capital",
+          "fd": "Lattice Credit Fund II",
+          "ty": "판매보수",
+          "cy": "USD",
+          "am": 2000,
+          "st": "진행중",
+          "nt": "가상 지연 메모"
+         }
+        }
+       ]
+      },
+      {
+       "h": "2025년 12월",
+       "p": "2025",
+       "s": "USD 1,000.00 · 원화 0.01억",
+       "rows": [
+        {
+         "c": {
+          "sec": "정기",
+          "gp": "Orbit Partners",
+          "fd": "Orbit Growth Fund I",
+          "ty": "관리보수",
+          "cy": "USD",
+          "am": 1000,
+          "st": "수취 완료"
+         }
+        }
+       ]
+      },
+      {
+       "h": "2026년 1월",
+       "p": "2026",
+       "s": "USD 1,000.00 · EUR 500.00 · 원화 0.02억",
+       "rows": [
+        {
+         "c": {
+          "sec": "정기",
+          "gp": "Orbit Partners",
+          "fd": "Orbit Growth Fund I",
+          "ty": "관리보수",
+          "cy": "USD",
+          "am": 1000,
+          "st": "예상"
+         }
+        },
+        {
+         "c": {
+          "sec": "정기",
+          "gp": "Lattice Capital",
+          "fd": "Lattice Credit Fund II",
+          "ty": "관리보수",
+          "cy": "EUR",
+          "am": 500,
+          "st": "예상"
+         }
+        }
+       ]
+      },
+      {
+       "h": "2026년 2월",
+       "p": "2026",
+       "s": "USD 1,500.00 · 원화 0.02억",
+       "rows": [
+        {
+         "c": {
+          "sec": "일회성",
+          "gp": "Lattice Capital",
+          "fd": "Lattice Credit Fund II",
+          "ty": "판매보수",
+          "cy": "USD",
+          "am": 1500,
+          "st": "예상"
+         }
+        }
+       ]
+      },
+      {
+       "h": "2026년 3월",
+       "p": "2026",
+       "s": "USD 1,000.00 · 원화 0.01억",
+       "rows": [
+        {
+         "c": {
+          "sec": "정기",
+          "gp": "Orbit Partners",
+          "fd": "Orbit Growth Fund I",
+          "ty": "관리보수",
+          "cy": "USD",
+          "am": 1000,
+          "st": "예상"
+         }
+        }
+       ]
+      },
+      {
+       "h": "2026년 4월",
+       "p": "2026",
+       "s": "USD 2,500.00 · 원화 0.03억",
+       "rows": [
+        {
+         "c": {
+          "sec": "일회성",
+          "gp": "Lattice Capital",
+          "fd": "Lattice Credit Fund II",
+          "ty": "판매보수",
+          "cy": "USD",
+          "am": 2500,
+          "st": "예상"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": "notes",
+     "items": [
+      "가상 청구 일정 — 점검용 데이터"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "가상 수익 이력",
+   "short": "가상 수익 이력",
+   "group": "④ Cash 입금",
+   "view": [
+    {
+     "t": "table",
+     "id": "hist",
+     "title": "입금 내역 [가상]",
+     "cols": [
+      {
+       "k": "d",
+       "l": "일자",
+       "f": "date"
+      },
+      {
+       "k": "gp",
+       "l": "운용사",
+       "f": "text"
+      },
+      {
+       "k": "fd",
+       "l": "펀드",
+       "f": "text"
+      },
+      {
+       "k": "ty",
+       "l": "보수 유형",
+       "f": "tag"
+      },
+      {
+       "k": "k",
+       "l": "금액(원)",
+       "f": "won"
+      },
+      {
+       "k": "ko",
+       "l": "글로벌상품영업부 몫",
+       "f": "won"
+      },
+      {
+       "k": "y",
+       "l": "연도",
+       "f": "text"
+      }
+     ],
+     "card": {
+      "title": "fd",
+      "sub": [
+       "gp"
+      ],
+      "amt": "k",
+      "meta": [
+       "d"
+      ],
+      "chips": [
+       "ty"
+      ]
+     },
+     "secs": [
+      {
+       "h": "2025년",
+       "rows": [
+        {
+         "c": {
+          "d": "2024-12-28",
+          "gp": "Orbit Partners",
+          "fd": "Orbit Growth Fund I",
+          "ty": "관리보수",
+          "k": 60000000,
+          "ko": 50000000,
+          "y": "2025"
+         }
+        },
+        {
+         "c": {
+          "d": "2025-01-01",
+          "gp": "Lattice Capital",
+          "fd": "Lattice Credit Fund II",
+          "ty": "판매보수",
+          "k": 30000000,
+          "ko": 30000000,
+          "y": "2025"
+         }
+        },
+        {
+         "c": {
+          "d": "2025-02-10",
+          "gp": "Orbit Partners",
+          "fd": "Orbit Growth Fund I",
+          "ty": "관리보수",
+          "k": 250000000,
+          "ko": 200000000,
+          "y": "2025"
+         }
+        },
+        {
+         "c": {
+          "d": "2025-03-05",
+          "gp": "Lattice Capital",
+          "fd": "Lattice Credit Fund II",
+          "ty": "판매보수",
+          "k": 120000000,
+          "ko": 120000000,
+          "y": "2025"
+         }
+        }
+       ]
+      },
+      {
+       "h": "2024년",
+       "rows": [
+        {
+         "c": {
+          "d": "2024-06-30",
+          "gp": "Orbit Partners",
+          "fd": "Orbit Growth Fund I",
+          "ty": "관리보수",
+          "k": 90000000,
+          "ko": 90000000,
+          "y": "2024"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
   }
  ]
 }

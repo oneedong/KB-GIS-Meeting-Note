@@ -47,6 +47,15 @@ const HENC = join(ROOT, 'tests', '_hist.enc.json'), HPENC = join(ROOT, 'tests', 
 {
   const d = JSON.parse(readFileSync(join(ROOT, 'tests/dash-fixture.json'), 'utf8'));
   d.asof = '2025-12-31'; d.generatedAt = '2025-12-31 09:00';
+  { // 지난 월말 이후 바뀐 것(그 밖에 ④): 12월 말 보관본은 최신과 조금 다르게 — 약정 1건 없음(최신 '새로')·1건 상태 다름, 계약 1건 Fee 다름,
+    // 청구 일정 2월 1건 없음(최신 '새로')·12월 1건 상태 예상(최신 수취 완료)·3월 1건 더 있음(최신에서 '빠짐')
+    const tb = (id) => d.sheets.flatMap((x) => x.view || []).find((b) => b.id === id);
+    const cm = tb('cm'), cf = tb('cf');
+    cm.secs[0].rows = []; cm.secs[1].rows[0].c.st = '협의중';
+    tb('ct').rows[0].c.fe = '0.08%';
+    cf.secs[1].rows[0].c.st = '예상'; cf.secs[3].rows = [];
+    cf.secs[4].rows.push({ c: { sec: '일회성', gp: 'Lattice Capital', fd: 'Lattice Credit Fund II', ty: '판매보수', cy: 'USD', am: 700, st: '예상' } });
+  }
   const tj = join(ROOT, 'tests', '_hist-src.json'); writeFileSync(tj, JSON.stringify(d));
   execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', tj, HENC, '--salt-from', ENC],
     { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
@@ -525,7 +534,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzMain .kc').first().waitFor();
   ok('대시보드 요약 카드', (await page.locator('#dzMain .kc').count()) === 2 && (await page.textContent('#dzMain')).includes('12.30'));
   ok('대시보드 차트(2계열 범례 또는 값 표)', (await page.locator('#dzBody svg.ch path').count()) >= 5
-    && ((await page.locator('#dzBody .lg span').count()) === 2 || (await page.locator('#dzBody .dt.vt .sw').count()) === 2));
+    && ((await page.locator('#dzBody .lg span:not(.ln)').count()) === 2 || (await page.locator('#dzBody .dt.vt .sw:not(.ln)').count()) === 2));
   ok('순위 막대 + Top N 합계', (await page.locator('#dzBody .hb-r:not(.hb-f)').count()) === 3 && (await page.locator('#dzBody .hb-f').count()) === 1);
   if (vp.width >= 1000) {   // 빈 곳 없게(사용자 요청 2026-12-11): 맨 위 블록·줄은 모두 본문 폭 전체, 같은 줄 패널은 높이가 같음
     const lay = await page.evaluate(() => { const bd = document.querySelector('#dzBody'), W = bd.clientWidth;
@@ -538,7 +547,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   // 시트 고르기: PC·태블릿은 왼쪽 목록, 휴대폰은 묶음별 선택 상자
   const pickSheet = (name) => vp.width < 760 ? page.selectOption('#dzNav .dz-pick select', name) : page.locator(`.dz-item[data-s="${name}"]`).click();
   if (vp.width < 760) ok('휴대폰 시트 선택 상자(묶음별)', (await page.locator('#dzNav .dz-pick optgroup').count()) >= 1 && !(await page.locator('.dz-item').first().isVisible()));
-  ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 4);   // 앱에서 만든 쪽(계약 → 입금 흐름)은 빼고 엑셀 시트만
+  ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 6);   // 앱에서 만든 쪽(계약 → 입금 흐름)은 빼고 엑셀 시트만
   // 월말 대시보드: 기준 달 드롭다운('2026-09' 꼴, 맨 위 = 최신) → 노랑 줄·그 달 기준일 → 최신으로 (최신과 같은 달은 뺀다)
   const opt = page.locator('#dzAsof option'), pressed = async (i) => (await page.inputValue('#dzAsof')) === (i ? '' : '2025-12');
   ok('기준 달 드롭다운(YYYY-MM, 최신 + 지난 월말)', (await opt.count()) === 3 && (await opt.nth(0).textContent()).startsWith('2026-01 (최신') && (await opt.nth(1).textContent()) === '2025-12' && (await opt.nth(2).textContent()) === '2025-11' && await pressed(1));
@@ -557,6 +566,53 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzMain .kc-d').first().waitFor({ timeout: 5000 }).catch(() => {});
   ok('최신으로 돌아오기', (await page.locator('#dzMain .dz-past').count()) === 0 && (await page.textContent('#dzMain .eyebrow')).includes('2026-01-01') && await pressed(1));
   ok('지표 카드에 전월 말 대비', (await page.locator('#dzMain .kc-d').count()) >= 1 && (await page.textContent('#dzMain .kc-d')).includes('2025년 12월 말 대비'));
+  { // 그 밖에 ④(2026-12-21): 작년 같은 날까지 Cash(지표 카드·월별 수익 작년 선) · 지난 월말 이후 바뀐 것(요약 칩 → 목록 → 표에서 보기 = 새로·바뀜만) · 청구 일정 이번 달부터
+    const ly = await page.evaluate(() => [...document.querySelectorAll('#dzBody .kc-ly')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    ok(`지표 카드: 작년 같은 날까지 Cash 대비(수익 이력 몫)(${vp.name})`, ly.length === 1 && ly[0] === '+11.50억원 작년 같은 날(1/1)까지 0.80억원 대비', JSON.stringify(ly));
+    const ln = await page.evaluate(() => { const sv = document.querySelector('#dzBody svg.ch[data-ck="mo"]'), blk = sv && sv.closest('.blk');
+      return { path: sv ? sv.querySelectorAll('path.ln').length : -1, dots: sv ? sv.querySelectorAll('circle.lnd').length : -1,
+        lab: blk ? [...blk.querySelectorAll('.lg span.ln, .dt.vt tr.vt-ln th, .dt.vt th.vt-ln')].map((x) => x.textContent.trim()).join() : '', vals: blk ? [...blk.querySelectorAll('.dt.vt tr.vt-ln td')].map((x) => x.textContent).join() : '' }; });
+    ok(`월별 수익 차트에 작년 Cash 점선(범례 또는 값 표)(${vp.name})`, ln.path === 1 && ln.dots === 3 && ln.lab === '2025 Cash' && (vp.width >= 760 || ln.vals === '0.8,2.0,1.2,4.0'), JSON.stringify(ln));
+    const cg = await page.evaluate(() => [...document.querySelectorAll('#dzBody .chg .chg-c')].map((x) => x.querySelector('b').textContent + ':' + x.querySelector('span').textContent).join('|'));
+    ok(`지난 월말 이후 바뀐 것: 표별 새로·바뀜·빠짐(${vp.name})`, cg === '가상 계약 현황:바뀜 1|가상 기관별 약정:새로 1 · 바뀜 1|가상 청구 일정:새로 1 · 바뀜 1 · 빠짐 1', cg);
+    ok(`바뀐 것 패널 = 지표 카드 바로 아래 한 줄 전체(${vp.name})`, await page.evaluate(() => { const k = document.querySelector('#dzBody .kcards'), c = document.querySelector('#dzBody .chg');
+      return !!k && !!c && k.nextElementSibling === c && !c.closest('.prow') && c.getBoundingClientRect().width >= document.querySelector('#dzBody').clientWidth - 4; }));
+    await page.locator('#dzBody .chg .chg-c', { hasText: '가상 청구 일정' }).click();
+    const li = await page.evaluate(() => [...document.querySelectorAll('#dzBody .chg-l li')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    ok(`바뀐 것 목록: 새로·바뀜(전 → 지금)·빠짐(${vp.name})`, li.length === 3 && li[0].startsWith('새로Lattice Credit Fund II') && li[0].includes('2026년 2월')
+      && li[1].startsWith('바뀜Orbit Growth Fund I') && li[1].includes('상태 예상 → 수취 완료') && li[2].startsWith('빠짐Lattice Credit Fund II') && li[2].includes('2026년 3월'), JSON.stringify(li));
+    await page.locator('#dzBody .chg-go').click();
+    await page.locator('#dzMain h2', { hasText: '가상 청구 일정' }).waitFor();
+    const it = vp.width < 760 ? '#dzBody article.cd' : '#dzBody tr.r';
+    const t1 = await page.evaluate((sel) => ({ n: document.querySelector('#dzBody .tb-n').textContent.trim(), chg: (document.querySelector('#dzBody .tb-chg') || {}).getAttribute?.('aria-pressed'),
+      tags: [...document.querySelectorAll(sel)].map((x) => (x.querySelector('.chg-tg') || {}).textContent || '').join(), was: (document.querySelector('#dzBody .was, #dzBody .cd-was') || {}).textContent || '',
+      fold: document.querySelectorAll('#dzBody .fold-r').length }), it);
+    ok(`표에서 보기 → 새로·바뀜만(꼬리표·전 값)·접지 않음(${vp.name})`, t1.n.startsWith('2건') && t1.chg === 'true' && t1.tags === '바뀜,새로' && /전\s*예상/.test(t1.was) && t1.fold === 0, JSON.stringify(t1));
+    await page.locator('#dzBody .tb-x').click();
+    const t2 = await page.evaluate((sel) => ({ n: document.querySelector('#dzBody .tb-n').textContent.trim(), rows: document.querySelectorAll(sel).length,
+      fold: (document.querySelector('#dzBody .fold-r') || {}).textContent || '', late: [...document.querySelectorAll('#dzBody .late .late-b')].map((x) => x.textContent).join('|'),
+      heads: [...document.querySelectorAll('#dzBody [data-sh]')].map((x) => x.dataset.sh).join(), jump: [...document.querySelectorAll('#dzBody .tb-jump [data-jump]')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join('|'),
+      from: [...document.querySelectorAll('#dzBody .tb-from button')].map((x) => x.textContent + ':' + x.getAttribute('aria-pressed')).join(),
+      foot: [...document.querySelectorAll('#dzBody tfoot tr.tf, #dzBody .cd-ft.tf')].map((x) => x.textContent).join('|'), nw: document.querySelectorAll('#dzBody .cx-n').length }), it);
+    ok(`청구 일정 이번 달부터: 지난 달 접음·완료 아닌 지난 행은 위에·바로 가기·보이는 합계(${vp.name})`, t2.n.startsWith('6건') && t2.rows === 6 && t2.fold.includes('지난 달 2건 접음')
+      && t2.fold.includes('2025년 11월 ~ 2025년 12월') && t2.fold.includes('수취 완료 2') && t2.late === '기준월 전 · 수취 완료 아님 1건' && t2.heads === '2025-11,2026-01,2026-02,2026-03,2026-04'
+      && t2.jump === '1월 2건 · 0.02억|2월 1건 · 0.02억|3월 1건 · 0.01억|4월 1건 · 0.03억' && t2.from === '이번 달부터:true,전체 기간:false' && t2.foot.includes('보이는 6건 합계') && t2.nw === 1, JSON.stringify(t2));
+    await page.locator('#dzBody .tb-jump [data-jump="2026-04"]').click();
+    const jp = await page.evaluate(() => { const e = document.querySelector('#dzBody [data-sh="2026-04"]'), r = e.getBoundingClientRect(); return { hit: e.classList.contains('hit'), vis: r.top >= 0 && r.bottom <= innerHeight }; });
+    ok(`이번 달·다음 달 바로 가기 → 그 달 머리로(${vp.name})`, jp.hit && jp.vis, JSON.stringify(jp));
+    await page.locator('#dzBody [data-unfold]').click();
+    const t3 = await page.evaluate((sel) => ({ n: document.querySelector('#dzBody .tb-n').textContent.trim(), fold: document.querySelectorAll('#dzBody .fold-r').length, rows: document.querySelectorAll(sel).length,
+      all: (document.querySelector('#dzBody .tb-from [data-from="0"]') || {}).getAttribute?.('aria-pressed'), late: document.querySelectorAll('#dzBody .late').length }), it);
+    ok(`접은 지난 달 펼치기 → 전체 기간(${vp.name})`, t3.n.startsWith('8건') && t3.fold === 0 && t3.rows === 8 && t3.all === 'true' && t3.late === 0, JSON.stringify(t3));
+    await page.locator('#dzBody .tb-from [data-from="1"]').click();
+    ok(`이번 달부터 다시 접기(${vp.name})`, (await page.locator('#dzBody .fold-r').count()) === 1);
+    await page.locator('#dzBody .tb-pick [data-p="2025"]').click();
+    ok(`지난 연도만 고르면 접지 않음(${vp.name})`, (await page.locator('#dzBody .fold-r').count()) === 0 && (await page.locator('#dzBody .tb-from').count()) === 0 && (await page.textContent('#dzBody .tb-n')).startsWith('3건'));
+    await page.locator('#dzBody .tb-pick [data-p="전체"]').click();
+    await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-dash-cf.png`), fullPage: vp.width < 760 });
+    await pickSheet('__sum');
+    await page.locator('#dzBody .chg').waitFor();
+  }
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-dash.png`), fullPage: vp.width < 760 });
   await page.fill('#gq', 'Demo Partners'); await page.waitForTimeout(400);
   ok('전체 찾기', (await page.locator('#dzBody .gres li').count()) >= 6 && (await page.textContent('#dzBody .gres')).includes('샘플 수익표'));

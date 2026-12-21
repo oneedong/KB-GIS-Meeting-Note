@@ -340,6 +340,126 @@ const Dash = (() => {
   }
   let KCTX = null;
 
+  // ── 지난 월말 이후 바뀐 것(그 밖에 ④, 2026-12-21) ─────────────
+  // 지금 보는 달(D)과 바로 앞 월말 보관본(prevData)에서 같은 시트·같은 id 의 표를 행 키로 맞춰 새로 생긴 행·값이 바뀐 행·빠진 행을 센다.
+  // 표마다 k = 행 키('@h' = 묶음 머리 — 월별 표의 달), v = 비교 칸. 환율로만 바뀌는 칸(억원·USD 환산)과 해마다 쌓이는 수수료 합계는 비교하지 않는다.
+  // 같은 키가 여럿이면 나온 차례로 맞춘다. 키 칸이 없거나 맞는 행이 30%도 안 되면(표 짜임이 바뀜) 그 표는 건너뛴다. 해가 바뀌어 시트 이름이 달라져도 건너뜀.
+  // 요약 정리 화면 = 지표 카드 아래 '지난 월말 이후 바뀐 것'(표별 칩 → 누르면 목록·표에서 보기), 표·카드 = '새로'·'바뀜' 꼬리표와 바뀐 칸의 '전 …'.
+  const CHG = {
+    ct: { k: ["cp", "fd"], v: ["ty", "st", "dt", "fe"] },
+    cm: { k: ["gp", "ab", "lp", "ym"], v: ["am", "st"] },
+    mon: { k: ["@h", "gp", "fd", "lp"], v: ["fu", "ca"] },
+    cf: { k: ["@h", "gp", "fd", "ty", "sec"], v: ["am", "st"] },
+    cash: { k: ["b", "gp", "fd", "ty"], v: ["a", "k", "h", "st"] },
+    rf: { k: ["kd", "lp1", "sr", "dl"], v: ["sel", "sb"] },
+  };
+  const nv = (v) => (typeof v === "number" ? Math.round(v * 100) / 100 : String(v ?? "").replace(/\s+/g, " ").trim());
+  let CHX = null, pendingChg = "";
+  function chx() {
+    const P = prevData(); if (!P) return null;
+    if (CHX && CHX.d === D && CHX.p === P.d) return CHX;
+    const map = new WeakMap(), tabs = [];
+    const find = (d) => { const m = new Map(); d.sheets.forEach((s, si) => { if (s.app) return; walk(s.view || [], (b) => { if (b.t === "table" && CHG[b.id] && !m.has(b.id)) m.set(b.id, { b, s, si }); }); }); return m; };
+    const rowsOf = (b) => (b.secs || [{ rows: b.rows || [] }]).flatMap((s) => s.rows.map((r) => ({ r, h: s.h || "" })));
+    const ta = find(P.d), tb = find(D);
+    Object.keys(CHG).forEach((id) => {
+      const a = ta.get(id), c = tb.get(id); if (!a || !c || a.s.name !== c.s.name) return;
+      const sp = CHG[id], has = (b, k) => (k === "@h" ? !!b.secs : (b.cols || []).some((x) => x.k === k));
+      if (!sp.k.every((k) => has(c.b, k) && has(a.b, k))) return;
+      const vk = sp.v.filter((k) => has(c.b, k) && has(a.b, k));
+      const key = (x) => sp.k.map((k) => nv(k === "@h" ? x.h : x.r.c[k])).join("\u0001");
+      const ra = rowsOf(a.b), rb = rowsOf(c.b), pm = new Map();
+      ra.forEach((x) => { const k = key(x); if (!pm.has(k)) pm.set(k, []); pm.get(k).push(x); });
+      const seen = new Map(), nw = [], ch = []; let same = 0;
+      rb.forEach((x) => {
+        const k = key(x), n = seen.get(k) || 0; seen.set(k, n + 1);
+        const p = (pm.get(k) || [])[n];
+        if (!p) { nw.push(x); return; }
+        const ks = vk.filter((v) => nv(p.r.c[v]) !== nv(x.r.c[v]));
+        if (ks.length) ch.push({ x, p, ks }); else same++;
+      });
+      if (ra.length >= 5 && rb.length && same + ch.length < Math.min(ra.length, rb.length) * 0.3) return;
+      const gone = []; pm.forEach((arr, k) => arr.slice(seen.get(k) || 0).forEach((x) => gone.push(x)));
+      nw.forEach((x) => map.set(x.r, { n: 1 })); ch.forEach((y) => map.set(y.x.r, { p: y.p.r.c, ks: y.ks }));
+      tabs.push({ id, b: c.b, s: c.s, si: c.si, nw, ch, gone });
+    });
+    tabs.sort((x, y) => x.si - y.si);
+    CHX = { d: D, p: P.d, x: P.x, map, tabs };
+    return CHX;
+  }
+  const chgRow = (r) => (CHX && CHX.d === D && CHX.map.get(r)) || null;
+  // 바뀐 칸 값(글자) — 금액은 통화를 붙여서
+  const vtx = (c, k, r) => { const v = r[k]; if (v == null || v === "") return "(빈칸)"; return typeof v === "number" && c ? fmt(v, c.f, r, true) : String(v); };
+  const chgTag = (b, cx, r) => (cx.n ? `<span class="chg-tg n" title="${h(monTag(CHX.x))} 대시보드에 없던 행">새로</span>`
+    : `<span class="chg-tg c" title="${h(cx.ks.map((k) => { const c = b.cols.find((x) => x.k === k); return `${c ? c.l : k}: ${vtx(c, k, cx.p)} → ${vtx(c, k, r.c)}`; }).join(" · "))}">바뀜</span>`);
+  function chgHtml(id) {
+    const cx = CHX; if (!cx || !cx.tabs.length) return "";
+    const tot = (t) => t.nw.length + t.ch.length + t.gone.length;
+    const chips = cx.tabs.map((t, i) => {
+      const n = tot(t), nm = h(t.s.short || t.s.name);
+      const txt = n ? [t.nw.length && `새로 ${t.nw.length}`, t.ch.length && `바뀜 ${t.ch.length}`, t.gone.length && `빠짐 ${t.gone.length}`].filter(Boolean).join(" · ") : "변동 없음";
+      return n ? `<button type="button" class="chg-c" data-i="${i}" aria-expanded="false"><b>${nm}</b><span>${txt}</span></button>` : `<span class="chg-c none"><b>${nm}</b><span>${txt}</span></span>`;
+    }).join("");
+    return `<section class="blk pnl chg" id="${id}"><div class="bh"><h3>지난 월말 이후 바뀐 것</h3><small class="bu">${h(monTag(cx.x))} 대시보드 대비 · 행 단위${cx.tabs.some(tot) ? " · 누르면 목록" : ""}</small></div>
+      <div class="chg-g">${chips}</div><div class="chg-l" hidden></div></section>`;
+  }
+  function chgLine(b, x) {   // 목록 한 줄: 카드 제목 칸(굵게) + 달(묶음 머리)·부제 칸
+    const cd = b.card || {}, ok = (k) => k && k[0] !== "@" && b.cols.some((c) => c.k === k);
+    const tk = ok(cd.title) ? cd.title : b.cols[0].k, t = x.r.c[tk];
+    const s = (x.h && !String(t ?? "").includes(x.h) ? [x.h] : []).concat((cd.sub || []).filter(ok).map((k) => x.r.c[k])).filter((v) => v != null && v !== "").map(String).join(" · ");
+    return `<b>${h(t ?? "-")}</b>${s ? `<small>${h(s)}</small>` : ""}`;
+  }
+  function chgList(t) {
+    const b = t.b, col = (k) => b.cols.find((c) => c.k === k), li = [];
+    t.nw.forEach((x) => li.push(`<li><span class="chg-tg n">새로</span>${chgLine(b, x)}</li>`));
+    t.ch.forEach((y) => li.push(`<li><span class="chg-tg c">바뀜</span>${chgLine(b, y.x)}<span class="chg-v">${y.ks.map((k) => { const c = col(k);
+      return `${h(c ? c.l : k)} <s>${h(vtx(c, k, y.p.r.c))}</s> → <b>${h(vtx(c, k, y.x.r.c))}</b>`; }).join(" · ")}</span></li>`));
+    t.gone.forEach((x) => li.push(`<li class="gone"><span class="chg-tg g">빠짐</span>${chgLine(b, x)}</li>`));
+    const CAP = 30, more = li.length - CAP;
+    return `<ul>${li.slice(0, CAP).join("")}</ul><div class="chg-f">${more > 0 ? `<span>외 ${more}건</span>` : ""}<button type="button" class="dz-link chg-go">${h(t.s.short || t.s.name)}에서 보기 →</button></div>`;
+  }
+  function mountChg(id) {
+    const el = document.getElementById(id), cx = CHX; if (!el || !cx) return;
+    const L = $(".chg-l", el), bs = $$(".chg-c[data-i]", el);
+    bs.forEach((b) => b.onclick = () => {
+      const on = b.getAttribute("aria-expanded") === "true";
+      bs.forEach((x) => x.setAttribute("aria-expanded", "false"));
+      if (on) { L.hidden = true; L.innerHTML = ""; return; }
+      b.setAttribute("aria-expanded", "true");
+      const t = cx.tabs[+b.dataset.i];
+      L.innerHTML = chgList(t); L.hidden = false;
+      $(".chg-go", L).onclick = () => { if (t.nw.length + t.ch.length) pendingChg = t.s.name + "\u0001" + t.id; go(t.s.name); };   // 표에서 '새로·바뀜'만 거른 채로
+    });
+  }
+
+  // ── 작년 같은 날까지 Cash(그 밖에 ④, 2026-12-21) ─────────────
+  // 수익 이력 표(id hist)의 작년 행 — 글로벌상품영업부 몫(ko)이 있는 해는 몫(엑셀 '연도별 수익' Cash 와 같은 값), 없는 해(2021년 이전)는 금액(k).
+  // 해는 '연도' 칸(y), 날짜는 '일자'(d). 작년 같은 날 = 기준일의 월·일을 작년으로(그날까지 일자인 행). 달별 값은 일자의 달 —
+  // 그 해 몫인데 일자가 전년(12월 등)이면 1월, 다음 해면 12월로. 요약 지표 카드(Cash·억원)에 한 줄, 월별 수익 차트에 작년 Cash 선.
+  let LYC = null;
+  function lyCash() {
+    if (!tbl("hist")) return null;
+    const Y = +String(D.asof || "").slice(0, 4), mmdd = String(D.asof || "").slice(5, 10);
+    if (!Y || !/^\d\d-\d\d$/.test(mmdd)) return null;
+    const ly = String(Y - 1), cut = `${ly}-${mmdd}`;
+    const rows = trows("hist").filter((c) => (c.y != null && c.y !== "" ? String(c.y).slice(0, 4) === ly : String(c.d || "").startsWith(ly)));
+    if (!rows.length) return null;
+    const useKo = rows.some((c) => typeof c.ko === "number" && c.ko);
+    let upto = 0; const mon = Array(12).fill(0);
+    rows.forEach((c) => {
+      const x = useKo ? c.ko : c.k, v = typeof x === "number" ? x : 0, d = String(c.d || ""), m = /^(\d{4})-(\d{2})/.exec(d);
+      if (!m) return;
+      if (d <= cut) upto += v;
+      mon[m[1] < ly ? 0 : m[1] > ly ? 11 : +m[2] - 1] += v;
+    });
+    return { y: ly, md: md(D.asof), upto: upto / 1e8, mon: mon.map((v) => v / 1e8) };
+  }
+  // 요약 월별 수익 차트(달 항목·Cash 계열·억 단위)에 작년 Cash 선
+  const lyLine = (b) => (b.t === "col" && LYC && b.cats.length && b.cats.every((c) => /^\d{1,2}월$/.test(c)) && b.series.some((x) => /cash/i.test(x.n || "")) && (/^eok/.test(b.f || "") || /억/.test(b.sub || ""))
+    ? Object.assign({}, b, { ln: { n: `${LYC.y} Cash`, v: b.cats.map((c) => LYC.mon[parseInt(c, 10) - 1] ?? null) } }) : b);
+  const mapBlocks = (bs, fn) => bs.map((b) => (b.t === "row" ? Object.assign({}, b, { blocks: mapBlocks(b.blocks, fn) })
+    : b.t === "tabs" ? Object.assign({}, b, { items: b.items.map((x) => Object.assign({}, x, { blocks: mapBlocks(x.blocks, fn) })) }) : fn(b)));
+
   // ── 쪽(요약 / 시트) ─────────────────────────────────────
   function paintPage() {
     const isSum = sel === SUM, s = isSum ? sheetBy(DEMO) : sheetBy(sel);
@@ -372,10 +492,16 @@ const Dash = (() => {
     const body = $("#dzBody");
     if (m === "g") { paintGrid(s, body); return; }
     if (m === "a") { paintA3(s, body); return; }
-    const blocks = s.view.slice();
-    if (isSum) blocks.push({ t: "links" }, { t: "basis" });
+    let blocks = s.view.slice();
+    chx();   // 지난 월말 대비(표의 '새로'·'바뀜') — 앞 달 보관본을 아직 안 열었으면 열고 다시 그린다
+    LYC = isSum && !D.partial ? lyCash() : null;
+    if (isSum) {
+      if (CHX && CHX.d === D && CHX.tabs.length) { const i = blocks.findIndex((b) => b.t === "kpis"); blocks.splice(i + 1, 0, { t: "chg" }); }
+      if (LYC) blocks = mapBlocks(blocks, lyLine);
+      blocks.push({ t: "links" }, { t: "basis" });
+    }
     KCTX = kpiCtx(isSum ? DEMO : s.name); DRILL = isSum && !D.partial;   // 요약 정리 화면의 숫자 → 근거 서랍(2단계 11번)
-    try { renderBlocks(blocks, body, sel); } finally { KCTX = null; DRILL = false; }
+    try { renderBlocks(blocks, body, sel); } finally { KCTX = null; DRILL = false; LYC = null; }
     if (pendingQ) {   // 전체 찾기·통합 검색·기관 상세에서 넘어왔으면 찾은 것이 있는 첫 표로(머리줄에 가리지 않게)
       pendingQ = "";
       const n = $$("#dzBody .tb-n").find((x) => !/^0건/.test(x.textContent.trim())), blk = n && n.closest(".blk");
@@ -519,6 +645,7 @@ const Dash = (() => {
     if (b.t === "kpis") { if (DRILL) mounts.push(() => wireKpis(id, b)); return kpisHtml(b, id); }
     if (b.t === "notes") return `<section class="blk notes">${b.title ? `<h3>${h(b.title)}</h3>` : ""}<ul>${b.items.map((x) => `<li>${h(x)}</li>`).join("")}</ul></section>`;
     if (b.t === "links") return linksHtml();
+    if (b.t === "chg") { mounts.push(() => mountChg(id)); return chgHtml(id); }
     if (b.t === "basis") return `<p class="basis">원본: ${h(D.source)} · 엑셀에 저장된 값을 그대로 보여주는 읽기 전용 화면입니다. 숫자를 고치려면 엑셀을 고친 뒤 Claude에 대시보드 업데이트를 요청하세요.</p>`;
     if (b.t === "col") {
       if (vt === undefined && mob() && b.cats.length <= 6 && valsH(b)) vt = "h";   // 휴대폰: 항목이 적으면 값 표를 아래에
@@ -567,12 +694,14 @@ const Dash = (() => {
       const mt = isMo && sumOK;
       const th = `<tr><th></th>${b.cats.map((c) => `<th class="n${isY(c) ? " cy" : ""}">${h(c)}</th>`).join("")}${mt ? `<th class="n cy">합계</th>` : ""}</tr>`;
       const tr = S.map((x, j) => `<tr><th>${sw(j)}${h(x.n)}</th>${b.cats.map((c, i) => `<td class="n${isY(c) ? " cy" : ""}">${cv(x.v[i])}</td>`).join("")}${mt ? `<td class="n cy">${cv(sumv(x.v))}</td>` : ""}</tr>`).join("")
-        + (totOK ? `<tr class="vt-t"><th>합계</th>${b.cats.map((c, i) => `<td class="n${isY(c) ? " cy" : ""}">${cv(tv(i))}</td>`).join("")}${mt ? `<td class="n cy">${cv(b.cats.reduce((a, c, i) => a + tv(i), 0))}</td>` : ""}</tr>` : "");
+        + (totOK ? `<tr class="vt-t"><th>합계</th>${b.cats.map((c, i) => `<td class="n${isY(c) ? " cy" : ""}">${cv(tv(i))}</td>`).join("")}${mt ? `<td class="n cy">${cv(b.cats.reduce((a, c, i) => a + tv(i), 0))}</td>` : ""}</tr>` : "")
+        + (b.ln ? `<tr class="vt-ln"><th><i class="sw ln"></i>${h(b.ln.n)}</th>${b.cats.map((c, i) => `<td class="n">${cv(b.ln.v[i])}</td>`).join("")}${mt ? `<td class="n">${cv(sumv(b.ln.v))}</td>` : ""}</tr>` : "");
       return `<div class="dtw"><table class="dt vt"><thead>${th}</thead><tbody>${tr}</tbody></table></div>`;
     }
-    const th = `<tr><th></th>${S.map((x, j) => `<th class="n">${S.length > 1 ? sw(j) : ""}${h(x.n || b.title || "")}</th>`).join("")}${totOK ? `<th class="n">합계</th>` : ""}</tr>`;
-    const tr = b.cats.map((c, i) => `<tr${isY(c) ? ' class="cyr"' : ""}><th>${h(c)}</th>${S.map((x) => `<td class="n">${cv(x.v[i])}</td>`).join("")}${totOK ? `<td class="n"><b>${cv(tv(i))}</b></td>` : ""}</tr>`).join("");
-    const ft = sumOK && isMo && b.cats.length > 1 ? `<tfoot><tr><td>합계</td>${S.map((x) => `<td class="n">${cv(sumv(x.v))}</td>`).join("")}${totOK ? `<td class="n">${cv(b.cats.reduce((a, c, i) => a + tv(i), 0))}</td>` : ""}</tr></tfoot>` : "";
+    const L = b.ln;   // 작년 Cash 선 — 맨 오른쪽 열
+    const th = `<tr><th></th>${S.map((x, j) => `<th class="n">${S.length > 1 || L ? sw(j) : ""}${h(x.n || b.title || "")}</th>`).join("")}${totOK ? `<th class="n">합계</th>` : ""}${L ? `<th class="n vt-ln"><i class="sw ln"></i>${h(L.n)}</th>` : ""}</tr>`;
+    const tr = b.cats.map((c, i) => `<tr${isY(c) ? ' class="cyr"' : ""}><th>${h(c)}</th>${S.map((x) => `<td class="n">${cv(x.v[i])}</td>`).join("")}${totOK ? `<td class="n"><b>${cv(tv(i))}</b></td>` : ""}${L ? `<td class="n vt-ln">${cv(L.v[i])}</td>` : ""}</tr>`).join("");
+    const ft = sumOK && isMo && b.cats.length > 1 ? `<tfoot><tr><td>합계</td>${S.map((x) => `<td class="n">${cv(sumv(x.v))}</td>`).join("")}${totOK ? `<td class="n">${cv(b.cats.reduce((a, c, i) => a + tv(i), 0))}</td>` : ""}${L ? `<td class="n vt-ln">${cv(sumv(L.v))}</td>` : ""}</tr></tfoot>` : "";
     return `<div class="dtw"><table class="dt vt"><thead>${th}</thead><tbody>${tr}</tbody>${ft}</table></div>`;
   }
 
@@ -581,9 +710,11 @@ const Dash = (() => {
       const p = k.pct == null ? null : Math.max(0, Math.min(1, k.pct));
       const v = typeof k.v === "number" ? fmt(k.v, k.f || "n0") : h(k.v ?? "-");
       const dl = KCTX ? kDelta(k, KCTX.get(b.id, k.l)) : null;
+      const ly = LYC && typeof k.v === "number" && /cash/i.test(k.l || "") && /억원/.test(k.u || "") ? k.v - LYC.upto : null;   // 작년 같은 날까지 Cash 대비
       return `<div class="kc${k.tone ? " t-" + k.tone : ""}"><div class="kc-l">${h(k.l)}</div>
         <div class="kc-v">${v}${k.u ? `<span>${h(k.u)}</span>` : ""}</div>${k.cu && typeof k.v === "number" ? `<div class="kc-k">≈ ${krw(k.v, k.cu)}원</div>` : ""}
         ${dl ? `<div class="kc-d${dl.s > 0 ? " up" : dl.s < 0 ? " dn" : ""}"><b>${h(dl.t)}</b> ${h(KCTX.tag)} 대비</div>` : ""}
+        ${ly == null ? "" : `<div class="kc-d kc-ly${ly > 0.004 ? " up" : ly < -0.004 ? " dn" : ""}"><b>${Math.abs(ly) < 0.005 ? "같음" : `${ly > 0 ? "+" : "−"}${num(Math.abs(ly), 2)}억원`}</b> 작년 같은 날(${h(LYC.md)})까지 ${num(LYC.upto, 2)}억원 대비</div>`}
         ${k.s ? `<div class="kc-s">${h(k.s)}</div>` : ""}
         ${p == null ? "" : `<div class="kc-bar" role="img" aria-label="${h(k.s || "")}"><i style="width:${(p * 100).toFixed(1)}%"></i></div>`}
         ${k.note ? `<div class="kc-n">${h(k.note)}</div>` : ""}</div>`;
@@ -743,6 +874,8 @@ const Dash = (() => {
       if (stack) { let p = 0, q = 0; S.forEach((s) => { const v = s.v[i] || 0; if (v >= 0) p += v; else q += v; }); hi = Math.max(hi, p); lo = Math.min(lo, q); }
       else S.forEach((s) => { hi = Math.max(hi, s.v[i] || 0); lo = Math.min(lo, s.v[i] || 0); });
     }
+    const ln = b.ln && Array.isArray(b.ln.v) && b.ln.v.some((v) => typeof v === "number") ? b.ln : null;   // 작년 Cash 선(요약 월별 수익)
+    if (ln) ln.v.forEach((v) => { if (typeof v === "number") { hi = Math.max(hi, v); lo = Math.min(lo, v); } });
     const tk = ticks(lo, hi * 1.08); lo = Math.min(lo, tk[0]); hi = Math.max(hi, tk[tk.length - 1]);
     const y = (v) => T + (hi - v) / (hi - lo || 1) * (H - T - B), z = y(0);
     const bw = (W - L - R) / n, gw = bw * (stack || S.length === 1 ? 0.56 : 0.74), sw = stack ? gw : gw / S.length;
@@ -770,7 +903,13 @@ const Dash = (() => {
       }
       g += `<g class="cg" data-i="${i}">${segs}<rect class="hit" x="${L + bw * i}" y="${T}" width="${bw}" height="${H - T - B}"/>${!thin || i % 2 === 0 ? `<text class="xl" x="${(L + bw * i + bw / 2).toFixed(1)}" y="${H - 8}">${h(b.cats[i])}</text>` : ""}</g>`;
     }
-    const lg = S.length > 1 && !noLg ? `<div class="lg">${S.map((s, j) => `<span><i style="background:${col[j]}"></i>${h(s.n)}</span>`).join("")}</div>` : "";
+    if (ln) {   // 점선 + 점(막대를 가리지 않게 누르기·말풍선은 막대 칸이 받음)
+      const pts = b.cats.map((c, i) => (typeof ln.v[i] === "number" ? [L + bw * i + bw / 2, y(ln.v[i])] : null));
+      let d = "", pen = false;
+      pts.forEach((p) => { if (!p) { pen = false; return; } d += `${pen ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`; pen = true; });
+      g += `<path class="ln" d="${d}"/>${pts.map((p) => (p ? `<circle class="lnd" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6"/>` : "")).join("")}`;
+    }
+    const lg = (S.length > 1 || ln) && !noLg ? `<div class="lg">${S.map((s, j) => `<span><i style="background:${col[j]}"></i>${h(s.n)}</span>`).join("")}${ln ? `<span class="ln"><i></i>${h(ln.n)}</span>` : ""}</div>` : "";
     return `${lg}<div class="chw"><svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(b.title || "")}" data-ck="${h(b.id || b.title || "")}">${g}</svg><div class="tip" hidden></div></div>`;
   }
   let charts = [];
@@ -793,8 +932,9 @@ const Dash = (() => {
       const rows = b.series.map((s, j) => `<div><i style="background:${col[j]}"></i>${h(s.n)}<b>${fmt(s.v[i] || 0, f)}${kw(s.v[i] || 0)}</b>${touch && chartCan(b, i, j) ? `<button type="button" class="tip-go" data-j="${j}" aria-label="${h(s.n)} ${h(b.cats[i])} 근거 보기">근거 ›</button>` : ""}</div>`).join("");
       const tv = b.tot ? b.tot[i] : b.series.reduce((a, s) => a + (s.v[i] || 0), 0);
       const tot = b.stack && b.series.length > 1 ? `<div class="tt"><span>합계</span><b>${fmt(tv, f)}${kw(tv)}</b></div>` : "";
+      const lnv = b.ln && typeof b.ln.v[i] === "number" ? `<div class="ly"><i class="lnsw"></i>${h(b.ln.n)}<b>${fmt(b.ln.v[i], f)}</b></div>` : "";
       const can = dr && b.series.some((s, j) => chartCan(b, i, j));
-      tip.innerHTML = `<div class="th">${h(b.cats[i])}${b.sub ? ` <small>${h(b.sub.split("·")[0])}</small>` : ""}</div>${rows}${tot}${can && !touch ? `<div class="tip-h">누르면 근거(원본 행)</div>` : ""}`;
+      tip.innerHTML = `<div class="th">${h(b.cats[i])}${b.sub ? ` <small>${h(b.sub.split("·")[0])}</small>` : ""}</div>${rows}${tot}${lnv}${can && !touch ? `<div class="tip-h">누르면 근거(원본 행)</div>` : ""}`;
       tip.classList.toggle("act", touch && can);
       tip.hidden = false;
       const wr = wrap.getBoundingClientRect(), gr = g.getBoundingClientRect();
@@ -885,9 +1025,10 @@ const Dash = (() => {
     const ws = (st.q || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
     const fk = Object.keys(st.f || {}).filter((k) => st.f[k] != null);
     const sk = st.sort && st.sort.k, sd = st.sort ? st.sort.d : 1;
+    const only = st.chg && CHX && CHX.d === D ? CHX.map : null;   // 지난 월말 이후 새로·바뀐 행만
     return secs.map((s) => {
       const sh = String(s.h || "").toLowerCase();   // 묶음 머리(기관별 약정의 '1. NPS' 등)도 찾기에 넣는다
-      let rows = s.rows.filter((r) => fk.every((k) => String(r.c[k] ?? "(없음)") === st.f[k]) && ws.every((w) => sh.includes(w) || hay(r).includes(w)));
+      let rows = s.rows.filter((r) => (!only || only.has(r)) && fk.every((k) => String(r.c[k] ?? "(없음)") === st.f[k]) && ws.every((w) => sh.includes(w) || hay(r).includes(w)));
       if (sk) rows = rows.slice().sort((a, b2) => {
         const x = a.c[sk], y = b2.c[sk], ex = x == null || x === "", ey = y == null || y === "";
         if (ex || ey) return ex === ey ? 0 : (ex ? 1 : -1);   // 빈 값은 방향과 상관없이 맨 뒤
@@ -920,14 +1061,20 @@ const Dash = (() => {
     const el = b.fold ? $(".fold-in", host) : host;
     const total = (b.secs || [{ rows: b.rows || [] }]).reduce((a, s) => a + s.rows.length, 0);
     const tools = !b.compact && (total > 12 || b.pick || (b.filters || []).length);
-    if (b.fold && st.q) host.open = true;
+    if (pendingChg && pendingChg === sel + "\u0001" + b.id) { pendingChg = ""; st.chg = true; st.q = ""; st.f = {}; if (b.pick) st.pick = b.pick.opts.includes("전체") ? "전체" : st.pick; }   // 요약 '지난 월말 이후 바뀐 것' → 표에서 보기
+    if (b.fold && (st.q || st.chg)) host.open = true;
     el.innerHTML = `${b.fold ? "" : head(b)}${tools ? `<div class="tb"></div>` : ""}<div class="tb-body"></div>${(b.notes || []).length ? `<ul class="bnotes">${b.notes.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}`;
     const tb = $(".tb", el), body = $(".tb-body", el);
     const draw = () => {
+      chx();
+      if (st.chg && !(CHX && CHX.d === D)) st.chg = false;
       if (st.sort && st.sort.k && st.sort.k[0] === "@") st.sort.k = resolve(st.sort.k, b, st);
-      const base = baseRows(b, st), secs = applyRows(b, st, base);
+      const base = baseRows(b, st), secs0 = applyRows(b, st, base);
+      // 이번 달부터(그 밖에 ④): 지난 달 묶음을 한 줄로 접음 — 찾기·'새로·바뀜만'일 때는 다 보임
+      const can = canFrom(b, base), fd = can && st.from !== false && !st.q && !st.chg ? foldPast(b, secs0) : null;
+      const secs = fd ? fd.secs : secs0;
       const shown = secs.reduce((a, s) => a + s.rows.length, 0);
-      if (tb) drawTools(tb, b, st, base, shown, draw);
+      if (tb) drawTools(tb, b, st, base, shown, draw, { can, secs });
       curLabels = b.mlabels || null;
       body.innerHTML = shown || !total ? (useCards(b, st, body) ? cardsHtml(b, st, secs) : tableHtml(b, st, secs)) : `<div class="empty">조건에 맞는 항목이 없습니다.</div>`;
       hintX(body);
@@ -948,8 +1095,12 @@ const Dash = (() => {
     const w = visCols(b, st).reduce((a, c) => a + (COLW[c.f] || 100), 0);
     return w > (el.clientWidth || 1000) * 1.25;
   }
-  function drawTools(tb, b, st, base, shown, draw) {
+  function drawTools(tb, b, st, base, shown, draw, fx) {
     const all = base.flatMap((s) => s.rows);
+    const nC = CHX && CHX.d === D ? all.filter((r) => CHX.map.has(r)).length : 0;   // 지난 월말 이후 새로·바뀐 행
+    const chg = nC ? `<div class="tb-chips" role="group" aria-label="지난 월말 대비"><button type="button" class="fchip tb-chg" aria-pressed="${!!st.chg}">${h(monTag(CHX.x))} 이후 새로·바뀜 <small>${nC}</small></button></div>` : "";
+    const from = fx && fx.can ? `<div class="seg sm tb-from" role="group" aria-label="기간"><button type="button" data-from="1" aria-pressed="${st.from !== false}">이번 달부터</button><button type="button" data-from="0" aria-pressed="${st.from === false}">전체 기간</button></div>` : "";
+    const jump = fx && fx.can && st.from !== false && !st.q && !st.chg ? jumpHtml(fx.secs, !filtered(st)) : "";
     const filt = (b.filters || []).map((k) => {
       const c = b.cols.find((x) => x.k === k); if (!c) return "";
       const cnt = new Map(); all.forEach((r) => { const v = r.c[k]; if (v == null || v === "") return; cnt.set(String(v), (cnt.get(String(v)) || 0) + 1); });
@@ -964,9 +1115,9 @@ const Dash = (() => {
     const pick = b.pick ? `<div class="seg sm tb-pick" role="group" aria-label="${h(b.pick.l)}">${b.pick.opts.map((o) => `<button type="button" data-p="${h(o)}" aria-pressed="${o === st.pick}">${h(o)}</button>`).join("")}</div>` : "";
     const sortable = visCols(b, st).filter((c) => c.f !== "months" && c.f !== "long");
     const sortSel = !b.compact && useCards(b, st, tb) ? `<label class="tb-sel"><span>정렬</span><select data-sort>${[`<option value="">엑셀 순서</option>`].concat(sortable.map((c) => [1, -1].map((d) => `<option value="${h(c.k)}|${d}"${st.sort && st.sort.k === c.k && st.sort.d === d ? " selected" : ""}>${h(c.l)} ${isNum(c) ? (d < 0 ? "큰 순" : "작은 순") : (d < 0 ? "역순" : "순")}</option>`).join(""))).join("")}</select></label>` : "";
-    const active = st.q || Object.values(st.f).some((v) => v);
+    const active = st.q || st.chg || Object.values(st.f).some((v) => v);
     const keepFocus = document.activeElement && document.activeElement.classList.contains("tb-q") && tb.contains(document.activeElement);
-    tb.innerHTML = `<div class="tb-1"><input type="search" class="tb-q" placeholder="이 표에서 찾기" aria-label="이 표에서 찾기" value="${h(st.q)}">${pick}<span class="tb-n">${shown}건${active ? ` <button type="button" class="tb-x">조건 지우기</button>` : ""}</span></div>${filt || sortSel ? `<div class="tb-2">${filt}${sortSel}</div>` : ""}`;
+    tb.innerHTML = `<div class="tb-1"><input type="search" class="tb-q" placeholder="이 표에서 찾기" aria-label="이 표에서 찾기" value="${h(st.q)}">${pick}${from}<span class="tb-n">${shown}건${active ? ` <button type="button" class="tb-x">조건 지우기</button>` : ""}</span></div>${chg || filt || sortSel ? `<div class="tb-2">${chg}${filt}${sortSel}</div>` : ""}${jump}`;
     const q = $(".tb-q", tb);
     if (keepFocus) { q.focus(); const n = q.value.length; q.setSelectionRange(n, n); }
     let t = 0; q.oninput = () => { clearTimeout(t); t = setTimeout(() => { st.q = q.value; draw(); }, 180); };
@@ -974,7 +1125,61 @@ const Dash = (() => {
     $$(".fchip", tb).forEach((x) => x.onclick = () => { st.f[x.dataset.f] = x.dataset.v || null; draw(); });
     $$("select[data-f]", tb).forEach((x) => x.onchange = () => { st.f[x.dataset.f] = x.value || null; draw(); });
     const ss = $("select[data-sort]", tb); if (ss) ss.onchange = () => { const [k, d] = ss.value.split("|"); st.sort = k ? { k, d: +d } : null; draw(); };
-    const xb = $(".tb-x", tb); if (xb) xb.onclick = () => { st.q = ""; st.f = {}; draw(); };
+    const xb = $(".tb-x", tb); if (xb) xb.onclick = () => { st.q = ""; st.f = {}; st.chg = false; draw(); };
+    const cb = $(".tb-chg", tb); if (cb) cb.onclick = () => { st.chg = !st.chg; draw(); };
+    $$("[data-from]", tb).forEach((x) => x.onclick = () => { st.from = x.dataset.from === "1"; draw(); });
+    $$("[data-jump]", tb).forEach((x) => x.onclick = () => jumpTo(tb.parentElement, x.dataset.jump));
+  }
+  // ── 이번 달부터(그 밖에 ④, 2026-12-21) ───────────────────
+  // 묶음이 모두 'YYYY년 M월'이고 기준일 달 뒤 묶음이 있는 표(연도별 CF 의 월별 수취 일정): 처음엔 기준일 달부터 — 지난 달 묶음은 한 줄로 접고(누르면 펼침),
+  // 지난 달 행 중 상태가 있는데 '완료'가 아닌 것(미수금·진행중·예상)은 접지 않고 맨 위에 '기준월 전 · … 아님'으로 남긴다.
+  // 도구줄 '이번 달부터 | 전체 기간' + 이번 달·다음 달 바로 가기(4개까지). 고른 범위(연도)에 지난 달과 이번 달 뒤가 함께 있을 때만.
+  const SECYM = /^(\d{4})년\s*(\d{1,2})월/;
+  const secYm = (t) => { const m = SECYM.exec(String(t || "")); return m ? `${m[1]}-${m[2].padStart(2, "0")}` : ""; };
+  const asofYm = () => String(D.asof || "").slice(0, 7);
+  function canFrom(b, base) {
+    if (b._mt === undefined) { const ss = b.secs || []; b._mt = ss.length > 1 && ss.every((x) => secYm(x.h)); }
+    if (!b._mt) return false;
+    const am = asofYm();
+    return base.some((x) => x.rows.length && secYm(x.h) < am) && base.some((x) => x.rows.length && secYm(x.h) >= am);
+  }
+  function foldPast(b, secs) {
+    const am = asofYm(), sk = b.cols.some((c) => c.k === "st") ? "st" : null, stv = (r) => (sk ? String(r.c[sk] ?? "").trim() : "");
+    const past = secs.filter((x) => secYm(x.h) < am), rest = secs.filter((x) => secYm(x.h) >= am);
+    if (!rest.some((x) => x.rows.length)) return null;   // 지난 달만 남으면(찾기·필터) 접지 않음
+    const late = (r) => !!stv(r) && !/완료/.test(stv(r));
+    const by = new Map(), hs = [], keep = []; let n = 0;
+    past.forEach((x) => {
+      const fr = x.rows.filter((r) => !late(r)), lr = x.rows.filter(late);
+      if (fr.length) { n += fr.length; hs.push(x.h); fr.forEach((r) => { const v = stv(r) || "상태 없음"; by.set(v, (by.get(v) || 0) + 1); }); }
+      if (lr.length) keep.push(Object.assign({}, x, { rows: lr, late: lr.length, s: "" }));
+    });
+    if (!n) return null;
+    const done = [...by.keys()].filter((v) => /완료/.test(v)).sort((p, q) => by.get(q) - by.get(p))[0] || "완료";
+    const fold = { fold: 1, n, from: hs[0], to: hs[hs.length - 1], st: [...by].sort((p, q) => q[1] - p[1]).slice(0, 3).map(([v, k]) => `${v} ${k}`).join(" · "), rows: [] };
+    keep.forEach((x) => { x.lateL = `기준월 전 · ${done} 아님 ${x.late}건`; });
+    return { secs: [fold].concat(keep, rest) };
+  }
+  const foldBtn = (x) => `<button type="button" class="unfold" data-unfold="1"><span>지난 달 <b>${x.n}건</b> 접음 · ${h(x.from)}${x.to !== x.from ? ` ~ ${h(x.to)}` : ""}${x.st ? ` · ${h(x.st)}` : ""}</span><em>펼치기 ▾</em></button>`;
+  function jumpHtml(secs, amt) {
+    const am = asofYm(), Y = am.slice(0, 4);
+    const ss = secs.filter((x) => !x.fold && !x.late && x.rows.length && secYm(x.h) >= am).slice(0, 4);
+    if (!ss.length) return "";
+    return `<div class="tb-3 tb-jump" role="group" aria-label="이번 달·다음 달로 가기"><span class="tb-l">이번 달·다음 달</span>${ss.map((x) => {
+      const ym = secYm(x.h), [y, m] = ym.split("-"), won = amt ? /원화\s*(-?[\d.,]+)\s*억/.exec(x.s || "") : null;
+      return `<button type="button" class="fchip" data-jump="${ym}">${y === Y ? "" : `${y.slice(2)}년 `}${+m}월 <small>${x.rows.length}건${won ? ` · ${h(won[1])}억` : ""}</small></button>`;
+    }).join("")}</div>`;
+  }
+  function jumpTo(root, ym) {   // 그 달 묶음 머리로 — 긴 표는 표 틀 안에서 넘기고, 틀이 화면 밖이면 화면도
+    const el = root && root.querySelector(`.tb-body [data-sh="${ym}"]`); if (!el) return;
+    const band = document.querySelector(".band"), bh = band ? band.offsetHeight : 0, w = el.closest(".dtw");
+    if (w && w.scrollHeight > w.clientHeight + 2) {
+      const th = $("thead", w);
+      w.scrollTop += el.getBoundingClientRect().top - w.getBoundingClientRect().top - (th ? th.offsetHeight : 0);
+      const r = el.getBoundingClientRect();
+      if (r.top < bh || r.bottom > innerHeight - 8) window.scrollTo({ top: w.getBoundingClientRect().top + scrollY - bh - 8 });
+    } else window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - bh - 8 });
+    el.classList.add("hit"); setTimeout(() => el.classList.remove("hit"), 1400);
   }
   function sums(b, st, secs, cols, label) {
     const rows = secs.flatMap((s) => s.rows), txt = {};
@@ -1006,6 +1211,7 @@ const Dash = (() => {
     ac.forEach((x) => {
       if (/^amt2?$/.test(x.f)) {
         const by = new Map(); rows.forEach((r) => { const v = val(r, x.k); if (typeof v === "number") { const cy = (r.c || r).cy || ""; by.set(cy, (by.get(cy) || 0) + v); } });
+        if (by.size > 1 && by.has("") && !by.get("")) by.delete("");   // 통화 없는 0 은 빼고(' 0.00' 조각)
         if (by.size === 1) { const [[cy, v]] = [...by]; c[x.k] = v; c.cy = cy; hit = true; }
         else if (by.size > 1) { txt[x.k] = [...by].map(([cy, v]) => `${cy} ${num(v, 2)}`).join(" · "); hit = true; }
         return;
@@ -1023,7 +1229,7 @@ const Dash = (() => {
     return hit ? { l: label || `합계 (${rows.length}건)`, c, txt, calc: 1 } : null;
   }
   const fcell = (c, f, unit) => f.txt && f.txt[c.k] ? h(f.txt[c.k]) : cell(c, f.c, unit);   // 합계 줄 칸(여러 통화 글자 포함)
-  const filtered = (st) => !!(st.q || Object.values(st.f || {}).some((v) => v));
+  const filtered = (st) => !!(st.q || st.chg || Object.values(st.f || {}).some((v) => v));
   const expandable = (b, st, r) => !r.c._fl && ((r.x && r.x.length) || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== ""));
   const flAttr = (r) => (r.c._fl ? ` data-fl="${h(r.c._fl)}" tabindex="0" role="button" title="계약 → 약정 → 청구 → 입금 보기"` : "");
 
@@ -1040,25 +1246,28 @@ const Dash = (() => {
     const ccls = (c) => (isNum(c) ? "n" : "") + (c.k === cyk ? " cy" : "");
     const th = cols.map((c, i) => `<th class="${ccls(c)}${c.f === "months" ? " mo" : ""}" data-k="${h(c.k)}"${c.f !== "months" && c.f !== "long" ? ` data-sort="1" aria-sort="${sk === c.k ? (st.sort.d > 0 ? "ascending" : "descending") : "none"}"` : ""}>${c.f === "months" ? monthHead(b) : h(c.l)}${sk === c.k ? `<i class="so">${st.sort.d > 0 ? "▲" : "▼"}</i>` : ""}</th>`).join("");
     const row = (r) => {
-      const ex = expandable(b, st, r), open = st.open.has(r._i);
-      const tds = cols.map((c, i) => `<td class="${ccls(c)}${c.f === "long" ? " lg" : c.f === "text" && !c.nw ? " tx" : ""}${c.nw ? " nw" : ""}">${i === 0 && ex ? `<span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>` : ""}${cell(c, r.c)}</td>`).join("");
-      let out = `<tr class="r${ex ? " ex" : ""}${r.c._fl ? " fl" : ""}${r.st ? " st-" + r.st : ""}${open ? " open" : ""}" data-i="${r._i}"${ex ? ` tabindex="0" aria-expanded="${open}"` : ""}${flAttr(r)}>${tds}</tr>`;
+      const ex = expandable(b, st, r), open = st.open.has(r._i), cx = chgRow(r);   // cx = 지난 월말 대비 새로({n})·바뀜({p, ks})
+      const was = (c) => (cx && cx.ks && cx.ks.includes(c.k) ? `<small class="was">전 ${h(vtx(c, c.k, cx.p))}</small>` : "");
+      const tds = cols.map((c, i) => `<td class="${ccls(c)}${c.f === "long" ? " lg" : c.f === "text" && !c.nw ? " tx" : ""}${c.nw ? " nw" : ""}">${i === 0 && ex ? `<span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>` : ""}${i === 0 && cx ? chgTag(b, cx, r) : ""}${cell(c, r.c)}${was(c)}</td>`).join("");
+      let out = `<tr class="r${ex ? " ex" : ""}${r.c._fl ? " fl" : ""}${r.st ? " st-" + r.st : ""}${open ? " open" : ""}${cx ? (cx.n ? " cx-n" : " cx-c") : ""}" data-i="${r._i}"${ex ? ` tabindex="0" aria-expanded="${open}"` : ""}${flAttr(r)}>${tds}</tr>`;
       if (ex && open) out += `<tr class="xrow"><td colspan="${nc}"><div class="xin">${detailHtml(b, st, r, dc)}</div></td></tr>`;   // .xin = 표 틀의 보이는 폭(--xw)에 맞춰 옆으로 넘겨도 제자리
       return out;
     };
     const footRow = (f, cls) => `<tr class="${cls}">${cols.map((c, i) => `<td class="${ccls(c)}">${i === 0 ? (f.l != null ? h(f.l) : cell(c, f.c)) : ((f.c[c.k] != null && f.c[c.k] !== "" || f.txt && f.txt[c.k]) && (c.f !== "tag" || c.k === "cy") ? fcell(c, f) : (c.f === "months" && f.c.mo ? months(f.c.mo) : ""))}</td>`).join("")}</tr>`;
-    const fl = filtered(st);
+    const fl = filtered(st), fo = secs.some((s) => s.fold), N = secs.reduce((a, s) => a + s.rows.length, 0);   // fo = 지난 달을 접음(보이는 행만 합계)
     let body = "";
     secs.forEach((s) => {
-      if (!s.rows.length && (fl || !s.h || b.secsum)) return;
-      if (s.h) body += `<tr class="sec"><th colspan="${nc}"><b>${secHead(b, s.h)}</b>${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</th></tr>`;
+      if (s.fold) { body += `<tr class="sec fold-r"><th colspan="${nc}">${foldBtn(s)}</th></tr>`; return; }
+      if (!s.rows.length && (fl || fo || !s.h || b.secsum)) return;
+      const ym = secYm(s.h);
+      if (s.h) body += `<tr class="sec${s.late ? " late" : ""}"${ym ? ` data-sh="${ym}"` : ""}><th colspan="${nc}"><b>${secHead(b, s.h)}</b>${s.late ? `<em class="tg t-warn late-b">${h(s.lateL)}</em>` : ""}${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</th></tr>`;
       body += s.rows.map(row).join("");
       if (b.secsum && s.rows.length > 1) body += footRow(sums(b, st, [s], cols, `${s.h} 합계`), "sf ss");   // 펀드별 합계(보이는 행)
-      else if (!fl && !sk) (s.foot || []).forEach((f) => { body += footRow(f, "sf"); });
+      else if (!fl && !fo && !sk) (s.foot || []).forEach((f) => { body += footRow(f, "sf"); });
     });
-    let tf = b.secsum ? [sums(b, st, secs, cols, `${fl ? "선택한" : "전체"} ${secs.reduce((a, s) => a + s.rows.length, 0)}건 합계`)]
-      : fl ? (cols.some((c) => c.sum) ? [sums(b, st, secs, cols)] : []) : (b.foot || []);
-    if (!tf.length && !b.nosum) { const all = secs.flatMap((x) => x.rows), af = autoFoot(cols, all, `${fl ? "선택한 " : ""}합계 (${all.length}건)`); if (af) tf = [af]; }
+    let tf = b.secsum ? [sums(b, st, secs, cols, `${fo ? "보이는" : fl ? "선택한" : "전체"} ${N}건 합계`)]
+      : fl || fo ? (cols.some((c) => c.sum) ? [sums(b, st, secs, cols, fo ? `보이는 ${N}건 합계` : undefined)] : []) : (b.foot || []);
+    if (!tf.length && !b.nosum) { const all = secs.flatMap((x) => x.rows), af = autoFoot(cols, all, fo ? `보이는 ${all.length}건 합계` : `${fl ? "선택한 " : ""}합계 (${all.length}건)`); if (af) tf = [af]; }
     const tall = secs.reduce((a, s) => a + s.rows.length, 0) > 24;
     return `<div class="dtw${tall ? " tall" : ""}"><table class="dt"><thead><tr>${th}</tr></thead><tbody>${body}</tbody>${tf.length ? `<tfoot>${tf.map((f) => footRow(f, "tf")).join("")}</tfoot>` : ""}</table></div>`;
   }
@@ -1105,7 +1314,7 @@ const Dash = (() => {
     const card = (r) => {
       const leftover = cols.filter((c) => !skip.has(c.k) && !c.d && r.c[c.k] != null && r.c[c.k] !== "");
       const ex = !r.c._fl && ((r.x && r.x.length) || leftover.length || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== ""));
-      const open = st.open.has(r._i);
+      const open = st.open.has(r._i), cx = chgRow(r);
       const sub = subs.filter((k) => r.c[k] != null && r.c[k] !== "").map((k) => { const c = byK[k], v = r.c[k];
         return c && orgCol(c) && typeof v === "string" ? orgCell(v) : c && c.f !== "text" && c.f !== "tag" ? fv(k, r) : h(v); }).join(" · ");
       const amt = ak && r.c[ak] != null ? fv(ak, r) : "";
@@ -1114,28 +1323,31 @@ const Dash = (() => {
       const bar = bk && typeof r.c[bk] === "number" ? `<div class="cd-bar"><span class="pbar"><i style="width:${Math.max(0, Math.min(100, r.c[bk] * 100)).toFixed(1)}%"></i></span><span>${h(byK[bk].l)} ${fmt(r.c[bk], "pct")}</span></div>` : "";
       const sg = stats.length ? `<dl class="cd-st">${stats.filter((k) => r.c[k] != null).map((k) => `<div><dt>${h(byK[k].l.replace(/\((억원|원|USD)\)/, "").trim())}</dt><dd>${fv(k, r)}</dd></div>`).join("")}</dl>` : "";
       const wide = wk && r.c[wk] ? `<div class="cd-w">${cell(byK[wk], r.c)}</div>` : "";
-      return `<article class="cd${ex ? " ex" : ""}${r.c._fl ? " fl" : ""}${open ? " open" : ""}${r.st ? " st-" + r.st : ""}" data-i="${r._i}"${ex ? ` tabindex="0" role="button" aria-expanded="${open}"` : ""}${flAttr(r)}>
-        <div class="cd-1"><b class="cd-t">${fv(tk, r, false) || "-"}</b>${amt ? `<span class="cd-a">${amt}</span>` : ""}</div>
-        ${sub ? `<div class="cd-2">${sub}</div>` : ""}${ch || meta ? `<div class="cd-3">${ch}${meta ? `<span class="cd-m">${meta}</span>` : ""}</div>` : ""}${bar}${sg}${wide}
+      const was = cx && cx.ks ? `<div class="cd-was">${cx.ks.map((k) => `${h(byK[k] ? byK[k].l : k)} <span>전 ${h(vtx(byK[k], k, cx.p))}</span>`).join(" · ")}</div>` : "";
+      return `<article class="cd${ex ? " ex" : ""}${r.c._fl ? " fl" : ""}${open ? " open" : ""}${r.st ? " st-" + r.st : ""}${cx ? (cx.n ? " cx-n" : " cx-c") : ""}" data-i="${r._i}"${ex ? ` tabindex="0" role="button" aria-expanded="${open}"` : ""}${flAttr(r)}>
+        <div class="cd-1"><b class="cd-t">${cx ? chgTag(b, cx, r) : ""}${fv(tk, r, false) || "-"}</b>${amt ? `<span class="cd-a">${amt}</span>` : ""}</div>
+        ${sub ? `<div class="cd-2">${sub}</div>` : ""}${ch || meta ? `<div class="cd-3">${ch}${meta ? `<span class="cd-m">${meta}</span>` : ""}</div>` : ""}${was}${bar}${sg}${wide}
         ${ex && open ? `<div class="cd-x">${detailHtml(b, st, r, detCols(b, st), skip)}</div>` : ""}${ex ? `<span class="cd-more">${open ? "접기" : "자세히"}</span>` : ""}</article>`;
     };
     const footCard = (f, cls) => {
       const vs = cols.filter((c) => ((f.c[c.k] != null && f.c[c.k] !== "") || (f.txt && f.txt[c.k])) && c.f !== "tag" && (c.f !== "text" || (f.txt && f.txt[c.k])) && c.k !== tk && (!f.calc || vc.has(c.k))).map((c) => `<div${c.f === "months" ? ' class="w"' : ""}><dt>${h(c.l)}</dt><dd class="n">${fcell(c, f, true)}</dd></div>`).join("");
       return `<div class="cd-ft ${cls}"><b>${f.l != null ? h(f.l) : h(f.c[tk] ?? "합계")}</b>${vs ? `<dl>${vs}</dl>` : ""}</div>`;
     };
-    const fl = filtered(st), sk = st.sort && st.sort.k;
+    const fl = filtered(st), sk = st.sort && st.sort.k, fo = secs.some((s) => s.fold), N = secs.reduce((a, s) => a + s.rows.length, 0);
     let out = "";
     const sc = b.cols.filter((c) => vc.has(c.k));
     secs.forEach((s) => {
-      if (!s.rows.length && (fl || !s.h || b.secsum)) return;
-      if (s.h) out += `<div class="sec-h"><b>${secHead(b, s.h)}</b>${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</div>`;
+      if (s.fold) { out += `<div class="sec-h fold-r">${foldBtn(s)}</div>`; return; }
+      if (!s.rows.length && (fl || fo || !s.h || b.secsum)) return;
+      const ym = secYm(s.h);
+      if (s.h) out += `<div class="sec-h${s.late ? " late" : ""}"${ym ? ` data-sh="${ym}"` : ""}><b>${secHead(b, s.h)}</b>${s.late ? `<em class="tg t-warn late-b">${h(s.lateL)}</em>` : ""}${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</div>`;
       out += s.rows.map(card).join("");
       if (b.secsum && s.rows.length > 1) out += footCard(sums(b, st, [s], sc, `${s.h} 합계`), "sf ss");   // 펀드별 합계(보이는 행)
-      else if (!fl && !sk) (s.foot || []).forEach((f) => { out += footCard(f, "sf"); });
+      else if (!fl && !fo && !sk) (s.foot || []).forEach((f) => { out += footCard(f, "sf"); });
     });
-    let tf = b.secsum ? [sums(b, st, secs, sc, `${fl ? "선택한" : "전체"} ${secs.reduce((a, s) => a + s.rows.length, 0)}건 합계`)]
-      : fl ? (cols.some((c) => c.sum) ? [sums(b, st, secs, visCols(b, st))] : []) : (b.foot || []);
-    if (!tf.length && !b.nosum) { const all = secs.flatMap((x) => x.rows), af = autoFoot(visCols(b, st), all, `${fl ? "선택한 " : ""}합계 (${all.length}건)`); if (af) tf = [af]; }
+    let tf = b.secsum ? [sums(b, st, secs, sc, `${fo ? "보이는" : fl ? "선택한" : "전체"} ${N}건 합계`)]
+      : fl || fo ? (cols.some((c) => c.sum) ? [sums(b, st, secs, visCols(b, st), fo ? `보이는 ${N}건 합계` : undefined)] : []) : (b.foot || []);
+    if (!tf.length && !b.nosum) { const all = secs.flatMap((x) => x.rows), af = autoFoot(visCols(b, st), all, fo ? `보이는 ${all.length}건 합계` : `${fl ? "선택한 " : ""}합계 (${all.length}건)`); if (af) tf = [af]; }
     out += tf.map((f) => footCard(f, "tf")).join("");
     return `<div class="cards">${out}</div>`;
   }
@@ -1152,6 +1364,7 @@ const Dash = (() => {
       el.onclick = (e) => { if (e.target.closest("a,button,select,input")) return; go(); };
       el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
     });
+    $$("[data-unfold]", body).forEach((x) => x.onclick = (e) => { e.stopPropagation(); st.from = false; draw(); });   // 접은 지난 달 펼치기
     $$("th[data-sort]", body).forEach((th) => th.onclick = () => {
       const k = th.dataset.k, c = b.cols.find((x) => x.k === k), first = isNum(c) || c.f === "date" ? -1 : 1;
       if (!st.sort || st.sort.k !== k) st.sort = { k, d: first };
