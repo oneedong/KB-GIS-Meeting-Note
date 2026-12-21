@@ -664,9 +664,26 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#rsMain .rs-seg button').first().waitFor();
   ok('리서치: 자산군 단추·지표 카드·표', (await page.locator('#rsMain .rs-seg button').count()) === 2 && (await page.locator('#rsKpi .kc').count()) === 2
     && (await page.textContent('#rsMain .rs-hl')).includes('가상 종합 헤드라인') && (await page.locator('#rsMain .rs-tbl tbody tr').count()) === 1);
+  ok('리서치 한눈에 표: 휴대폰은 줄마다 카드(칸 이름 = data-l), PC 는 표', vp.width < 760
+    ? (await page.locator('#rsMain .rs-tbl thead').isHidden()) && (await page.locator('#rsMain .rs-tbl td[data-l]').count()) > 0 && (await page.locator('#rsMain .rs-tbl tr').first().evaluate((e) => getComputedStyle(e).display)) === 'block'
+    : await page.locator('#rsMain .rs-tbl thead').isVisible());
   await page.locator('#rsMain .rs-seg button[data-k="fa"]').click();
   ok('리서치: 자산군 바꾸기·차트·시사점·국내 LP 수요', (await page.textContent('#rsMain .rs-hl')).includes('가상 자산군 헤드라인') && (await page.locator('#rsCh svg rect').count()) === 2
     && (await page.textContent('#rsMain .rs-ins')).includes('가상 시사점 둘') && (await page.locator('#rsMain .rs-st[data-strat="PE Buyout"]').count()) === 1);
+  { // 그 밖에 ③: 국내 LP 수요는 최근 6개월 신호만(샘플공제회 PD/DL 진행 2026-01-15 = 6개월 넘음 → 흐리게 따로), 라인업 펀드 = 이 자산군 전략과 맞는 모집 중·상시 모집
+    const r = await page.evaluate(async () => { for (let i = 0; i < 50 && !document.querySelector('#rsLu:not([hidden]) .rs-luf'); i++) await new Promise((res) => setTimeout(res, 100));
+      return { dm: document.querySelector('#rsMain .rs-dmh span').textContent,
+        st: [...document.querySelectorAll('#rsMain .rs-st')].map((b) => b.dataset.strat + ':' + [...b.querySelectorAll('.sg')].map((x) => x.textContent + (x.classList.contains('old') ? '(흐림)' : '')).join(',')),
+        lu: [...document.querySelectorAll('#rsLu .rs-luf')].map((b) => b.dataset.lu + ':' + b.querySelector('b').textContent + ':' + b.querySelector('small').textContent + ':' + b.querySelector('.lu-pill').textContent) }; });
+    ok('리서치 국내 LP 수요: 최근 6개월 신호만 세고 6개월 넘은 신호는 흐리게 따로', r.dm.includes('최근 6개월 관심 이상 0개 기관') && r.dm.includes('6개월 넘은 신호만 1개 기관')
+      && r.st.join('|') === 'PE Buyout:진행 0,관심 0,약정 0|PD/DL:진행 0,관심 0,약정 0,6개월 넘음 1(흐림)', JSON.stringify(r));
+    ok('리서치 라인업 펀드: 이 자산군 전략과 맞는 모집 중·상시 모집(모집 완료·다른 자산군 제외)', r.lu.length === 2 && r.lu[0].startsWith('1:Sample Fund I:') && r.lu[0].endsWith(':모집 중')
+      && r.lu[1].startsWith('2:Demo Fund II:') && r.lu[1].endsWith(':상시 모집') && r.lu.every((x) => x.includes('PD/DL')), JSON.stringify(r.lu));
+    await page.locator('#rsLu [data-lu="1"]').click();
+    const t = await page.locator('#luDd:not([hidden]) #luDdT').textContent({ timeout: 5000 }).catch(() => '');
+    await page.locator('#luDd .dd-h [data-x]').click();
+    ok('리서치 라인업 펀드 → 펀드 연동 서랍(닫으면 리서치 그대로)', t === 'Sample Fund I' && await page.locator('#luDd').isHidden() && !(await page.locator('#p-research').evaluate((e) => e.hidden)));
+  }
   ok('리서치 화면 가로 넘침 없음', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   {
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#rsPdf')]);
@@ -685,7 +702,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator(`${tabSel}[data-tab="reports"]`).click();
   await page.locator('#rpBody .rp-stat').first().waitFor();
   ok('운용보고서: 요약 지표 줄·펀드 현황 표', (await page.locator('#rpBody .rp-stat').count()) === 6 && (await page.locator('#rpBody .rp-ovr').count()) === 2
-    && (await page.textContent('#rpTop .rp-head')).includes('펀드 2개') && (await page.locator('#rpTop .rp-tabs [data-v]').count()) === 5);
+    && (await page.textContent('#rpTop .rp-head')).includes('펀드 2개') && (await page.locator('#rpTop .rp-tabs [data-v]').count()) === 6);
   ok('운용보고서: 요약의 분기 변동(방향별 펀드)', (await page.locator('#rpBody .rp-tb-d > div').count()) === 2 && (await page.textContent('#rpBody .rp-tb')).includes('가상 펀드 2개'));
   ok('운용보고서: 주의 사항(Non-accrual·높음·여러 펀드 공통 차주)·기준일 차이 안내', (await page.locator('#rpBody .rp-att-r').count()) === 3
     && (await page.textContent('#rpBody .rp-att')).includes('Shared Borrower') && (await page.locator('#rpBody .rp-asof').count()) === 1);
@@ -762,6 +779,35 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#rpTop [data-v="disc"]').click();
   await page.locator('#rpBody .rp-dc').first().waitFor();
   ok('운용보고서: 공시·확인(펀드 단위 이슈·누락·확인)', (await page.locator('#rpBody .rp-fl').count()) === 1 && (await page.locator('#rpBody .rp-dc').count()) === 2 && (await page.textContent('#rpBody')).includes('가상 공시 누락 하나'));
+  { // 확인 요청(그 밖에 ③): 운용사 → 펀드 → 요청(LP 확인 질문 높음부터 · 펀드 단위 · 공시 누락 · 수치 확인), '답 받음' 체크는 이 기기에만, 운용사별 복사는 답 받지 않은 것만
+    await page.evaluate(() => { try { localStorage.removeItem('kbnote-rpask'); localStorage.removeItem('kbnote-rpaskall'); } catch (e) {} Reports._reset(); });
+    await page.locator('#rpTop [data-v="ask"]').click();
+    await page.locator('#rpBody .rp-askg').first().waitFor();
+    const st = () => page.evaluate(() => ({ g: [...document.querySelectorAll('#rpBody .rp-askg h3')].map((x) => x.textContent), badge: document.querySelector('#rpTop [data-v="ask"] span').textContent,
+      it: [...document.querySelectorAll('#rpBody .rp-aski')].map((li) => li.querySelector('.rp-askk').textContent + ':' + ((li.querySelector('.rp-lv') || {}).className || '').replace(/.*rp-lv--/, '') + (li.classList.contains('done') ? ':done' : '')),
+      rs: (document.querySelector('#rpBody .rp-askr summary') || {}).textContent || '', all: !!document.querySelector('#rpAskAll') }));
+    const a = await st();
+    ok('운용보고서 확인 요청: 운용사별 묶음 · 질문 높음부터 → 공시 누락 → 수치 확인 · 지난 요청 중 해소 · 탭 건수', a.g.length === 1 && a.g[0].startsWith('샘플자산운용')
+      && a.it.join('|') === '이슈자산:high|이슈자산:mid|펀드 단위:mid|공시 누락:|수치 확인:' && a.badge === '5' && a.rs === '지난 요청 중 해소 1' && !a.all, JSON.stringify(a));
+    await page.locator('#rpBody .rp-aski input >> nth=0').click();   // check() 는 다시 그린 뒤 '첫 칸'이 다음 항목이 되어 계속 누름 — click 하고 건수로 기다린다
+    await page.waitForFunction(() => document.querySelectorAll('#rpBody .rp-aski').length === 4, null, { timeout: 3000 }).catch(() => {});
+    const b = await st(), saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kbnote-rpask') || '[]').length);
+    ok('확인 요청: 답 받음 체크 → 목록에서 빠지고 건수 줄어듦(이 기기에 저장)', b.it.length === 4 && b.badge === '4' && b.all && saved === 1 && b.g[0].includes('4건'), JSON.stringify(b));
+    await page.locator('#rpAskAll').click();
+    await page.waitForFunction(() => document.querySelectorAll('#rpBody .rp-aski').length === 5, null, { timeout: 3000 }).catch(() => {});
+    const c = await st();
+    ok('확인 요청: 답 받은 것도 보기(체크된 채 흐리게)', c.it.length === 5 && c.it[0] === '이슈자산:high:done' && (await page.locator('#rpBody .rp-aski.done input:checked').count()) === 1, JSON.stringify(c));
+    const cp = await page.evaluate(async () => { let got = ''; const w = navigator.clipboard.writeText, sh = navigator.share; navigator.clipboard.writeText = async (t) => { got = t; }; navigator.share = undefined;
+      document.querySelector('#rpBody [data-askcp="0"]').click(); await new Promise((res) => setTimeout(res, 150)); navigator.clipboard.writeText = w; navigator.share = sh; return got; });
+    const cl = cp.split('\n');
+    ok('확인 요청: 운용사별 복사(답 받지 않은 것만 — 펀드·기준일·번호·구분)', /^샘플자산운용 — 운용보고서 확인 요청 \(\d{4}-\d{2}-\d{2}\)$/.test(cl[0]) && cl.includes('■ 가상 재간접 1호 (1Q26 · 기준일 2026-03-31)')
+      && cl.filter((l) => /^\d+\. /.test(l)).length === 4 && cl.some((l) => /^1\. \[이슈자산 · Shared Borrower LLC\] /.test(l)) && cl.some((l) => l.startsWith('2. [펀드 단위 · 가상 펀드 단위 이슈] '))
+      && cl.some((l) => l.startsWith('3. [공시 누락] ')) && cl.some((l) => l.startsWith('4. [수치 확인] ')), cp);
+    ok('운용보고서 확인 요청 가로 넘침 없음', await noX());
+    await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reports-ask.png`), fullPage: vp.width < 760 });
+    await page.evaluate(() => { try { localStorage.removeItem('kbnote-rpask'); localStorage.removeItem('kbnote-rpaskall'); } catch (e) {} Reports._reset(); });
+    await page.locator('#rpTop [data-v="disc"]').click();
+  }
   await page.click('#gsq');
   await page.fill('#gsq', 'Shared Borrower');
   await page.locator('#gsBody [data-grp]').first().waitFor({ timeout: 5000 });
@@ -1266,6 +1312,50 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       const out = { rows: [...document.querySelectorAll('#oLuf .fitrow')].map((b) => b.dataset.lu + ':' + b.querySelector('.f b').textContent + ':' + b.querySelector('.k').textContent), jump: [...document.querySelectorAll('#oMain .o-jump [data-oj]')].map((b) => b.dataset.oj) };
       O.pop(); oSel = 'sample'; renderOMain(); return out; });
     ok('운용사 기관 상세: 이 운용사 라인업 펀드(이름·모집 상태 → 연동 서랍)·바로가기', g.rows.join('|') === '1:Sample Fund I:모집 중' && g.jump.includes('luf'), JSON.stringify(g));
+  }
+  { // 기관 상세 '운용보고서' ↔ 운용보고서 '보유 기관'(그 밖에 ③, 2026-12-21): 가상 재간접 1호의 피투자펀드(Fake Credit Fund · GP Demo Partners) 약정내역 행을 잠깐 넣으면
+    //   샘공(이 보고서 운용사 샘플자산운용 경유) = 보유 기관, KB증권 PI(보고서 hold.vi 의 다른 표기 '샘플에이엠' 경유) = 당사, 가상기관B(직접투자) = 다른 경로 · 그 GP 와 한 미팅 = 관련 미팅
+    await page.evaluate(async () => {
+      const dz = await Dash.data(), cm = dz.sheets.flatMap((x) => x.view || []).find((v) => v.id === 'cm');
+      const row = (lp, vi, am, ym) => ({ c: { lp, vi, ab: 'Fake Credit Fund', fn: 'Fake Credit Fund LP', gp: 'Demo Partners', cy: 'USD', am, ym, st: '수취완료' } });
+      cm.secs.push({ h: 'Fake Credit Fund', s: 'Demo Partners', rows: [row('샘공', '샘플자산운용', 4e6, '2025-06'), row('가상기관B', '직접투자', 1e6, '2025-07'), row('KB증권 PI', '샘플에이엠', 2e5, '')] });
+      M.push({ id: 'smk-rp', date: '2026-02-01', org: 'Demo Partners', category: 'GP', attendees: '', body: '- 가상 분기 보고 설명', raw: '' });
+      DZ = null; Reports._reset(); Lineup._reset(); oSel = 'sample'; oMode = 'view'; renderOMain();
+    });
+    await page.locator('#oDash .dzb[data-rpf]').first().waitFor({ timeout: 8000 }).catch(() => {});
+    await page.locator('#oRp:not([hidden]) .rprow').first().waitFor({ timeout: 8000 }).catch(() => {});
+    const r = await page.evaluate(() => ({ rp: [...document.querySelectorAll('#oRp .rprow')].map((b) => b.dataset.rpf + ':' + b.querySelector('small').textContent + ':' + b.querySelector('.k').textContent),
+      h: (document.querySelector('#oRp .h-sub') || {}).textContent || '', jump: [...document.querySelectorAll('#oMain .o-jump [data-oj]')].map((b) => b.dataset.oj),
+      btn: [...document.querySelectorAll('#oDash .dzr')].map((e) => e.querySelector('.m b').textContent + '=' + [...e.querySelectorAll('.dzb')].map((b) => (b.dataset.fl ? 'fl' : b.dataset.lu ? 'lu' + b.dataset.lu : 'rp:' + b.dataset.rpf + ':' + b.textContent)).join('+')) }));
+    ok("기관 상세 '운용보고서': 약정한 피투자펀드의 보고서(경유·약정연월·금액·기준일·부실 건수) · 바로가기 약정 다음", r.rp.length === 1
+      && r.rp[0] === 'fake-feeder-1q26:약정 · 샘플자산운용 경유 · 2025-06 USD 4M · 1Q26 · 기준일 2026-03-31:Non-accrual 1높음 1중간 2' && r.h.startsWith('약정한 펀드 1개 · 보고서 1개')
+      && r.jump.indexOf('rp') === r.jump.indexOf('dz') + 1, JSON.stringify(r));
+    ok("약정 행 '운용보고서 ›'(그 피투자펀드 행에만, 다른 행 단추는 그대로)", r.btn.join('|') === 'Sample Capital · Test Fund III=fl|Demo Partners · Demo Fund II=fl+lu2|Demo Partners · Fake Credit Fund=rp:fake-feeder-1q26:운용보고서 ›|Sample Capital · Sample Fund I=fl+lu1', r.btn.join('|'));
+    await page.locator('#oRp .rprow').first().click();
+    await page.locator('#rpj-lk:not([aria-busy])').waitFor({ timeout: 8000 }).catch(() => {});
+    const f = await page.evaluate(() => ({ h2: document.querySelector('#rpMain h2').textContent, hash: location.hash, cnt: document.querySelector('#rpj-lk h3').textContent,
+      ho: [...document.querySelectorAll('#rpj-lk > .rp-hos .rp-ho')].map((b) => b.textContent + (b.dataset.oid ? '@' + b.dataset.oid : '')),
+      hx: [...document.querySelectorAll('#rpj-lk .rp-hx .rp-ho')].map((b) => b.textContent + (b.dataset.oid ? '@' + b.dataset.oid : '')),
+      mt: [...document.querySelectorAll('#rpj-lk .lu-mi')].map((b) => b.dataset.mid + ':' + b.querySelector('.lu-mk').textContent),
+      j0: document.querySelector('#rpMain .rp-jump button').textContent, sub: document.querySelector('#rpj-lk .rp-bh-s').textContent }));
+    ok("운용보고서 '보유 기관': 이 운용사(hold.vi 다른 표기 포함) 경유 약정 기관(당사는 뒤·점선) · 직접투자는 다른 경로 · GP 미팅 · 바로가기 맨 앞",
+      f.h2 === '가상 재간접 1호' && f.hash === '#reports/fake-feeder-1q26' && f.cnt === '보유 기관 1곳 · 당사 1' && f.ho.join('|') === '샘플공제회공제회2025-06 USD 4M@sample|KB증권 PI당사USD 0.2M'
+      && f.hx.join('|') === '가상기관B2025-07 USD 1M · 직접투자' && f.mt.join('|') === 'smk-rp:GP 미팅' && f.j0 === '보유 기관 2' && f.sub.includes('샘플자산운용 · 샘플에이엠 경유') && await noX(), JSON.stringify(f));
+    if (vp.width === 1280) await page.locator('#rpj-lk').screenshot({ path: join(ROOT, 'tests', '_1280-reports-holders.png') });
+    await page.locator('#rpj-lk .rp-ho[data-oid="sample"]').click();
+    await page.locator('#p-orgs:not([hidden]) #oMain h2').waitFor({ timeout: 5000 }).catch(() => {});
+    const o1 = await page.evaluate(() => [location.hash, document.querySelector('#oMain h2').textContent].join(' '));
+    await page.goBack(); await page.locator('#p-reports:not([hidden]) #rpMain h2').waitFor({ timeout: 5000 }).catch(() => {});
+    const b1 = await page.evaluate(() => [location.hash, document.querySelector('#rpMain h2').textContent].join(' '));
+    await page.goBack(); await page.locator('#p-orgs:not([hidden]) #oMain h2').waitFor({ timeout: 5000 }).catch(() => {});
+    const b2 = await page.evaluate(() => [location.hash, document.querySelector('#oMain h2').textContent].join(' '));
+    ok('보유 기관 → 기관 상세, 뒤로 → 그 보고서 → 처음 기관 상세', o1 === '#orgs/sample 샘플공제회' && b1 === '#reports/fake-feeder-1q26 가상 재간접 1호' && b2 === '#orgs/sample 샘플공제회', [o1, b1, b2].join(' | '));
+    const c = await page.evaluate(async () => { const dz = await Dash.data(), cm = dz.sheets.flatMap((x) => x.view || []).find((v) => v.id === 'cm');
+      cm.secs.splice(cm.secs.findIndex((x) => x.h === 'Fake Credit Fund'), 1); M.splice(M.findIndex((m) => m.id === 'smk-rp'), 1);
+      DZ = null; Reports._reset(); Lineup._reset(); oSel = 'sample'; oMode = 'view'; renderOMain();
+      for (let i = 0; i < 40 && !document.querySelector('#oDash .dzb[data-lu]'); i++) await new Promise((res) => setTimeout(res, 100));
+      return document.querySelectorAll('#oDash .dzr').length + ':' + document.querySelectorAll('#oDash .dzb[data-rpf]').length; });
+    ok('넣었던 가상 행·미팅 빼면 원래대로', c === '3:0' && await page.locator('#oMain .actions [data-sk]').isVisible(), c);
   }
   { // 기관 목록 정리: 업권 '개인'(기관이 아닌 사람)은 기관 목록·건수에서 빼고, 업권 '개인'·검색으로만
     const r = await page.evaluate(() => { O.push({ id: 'p-solo', name: '가상 개인 (전 가상운용)', type: '개인', aliases: [], signals: {} }); renderOList();

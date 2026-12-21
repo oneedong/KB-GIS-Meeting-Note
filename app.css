@@ -883,7 +883,7 @@ body.gs-on .band{z-index:31}
 :root[data-fs="l"] .o-jump{top:calc(var(--stick,0px)/1.1)}
 :root[data-fs="xl"] .o-jump{top:calc(var(--stick,0px)/1.22)}
 .obody .o-rc{order:1}.obody .o-luf{order:4}
-.o-rc .h-sub,.o-luf .h-sub{font:500 11.5px var(--f-body);color:var(--muted);margin-left:2px}
+.o-rc .h-sub,.o-luf .h-sub,.o-rp .h-sub{font:500 11.5px var(--f-body);color:var(--muted);margin-left:2px}
 .o-rc .tl .s{-webkit-line-clamp:1}
 .o-rcall{margin-top:6px}
 /* 논의한 라인업 펀드(그 밖에 ②, 2026-12-21 — 미팅 funds): 미팅 상세 옆칸·기관 상세 칸·미팅 이력 줄. 반응 표시 .fr·추정 .fq 는 lineup.css */
@@ -905,5 +905,7 @@ body.gs-on .band{z-index:31}
 .dzgo:empty{display:none}
 .dzb{font:600 12px var(--f-body);padding:3px 9px;border:1px solid var(--line);border-radius:2px;background:var(--panel);color:var(--fg);cursor:pointer}
 .dzb:hover{border-color:var(--muted)}
+.dzb[data-fl]{order:1}.dzb[data-lu]{order:2}.dzb[data-rpf]{order:3}   /* 흐름 · 라인업 · 운용보고서(늦게 오는 것과 상관없이 같은 순서) */
+.obody .o-rp{order:5}   /* 기관 상세 운용보고서(그 밖에 ③) — 휴대폰은 약정 다음 */
 @media (max-width:760px),(pointer:coarse){.o-jump{padding:0 8px}.o-jump button{padding:12px 10px 10px}.dzb{padding:7px 12px;min-height:34px;font-size:12.5px}}
 @media (max-width:560px){.o-ppl .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.o-ppl .pcard{padding:9px 10px}}

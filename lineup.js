@@ -916,7 +916,27 @@ const Lineup = (() => {
       ${old.length ? `<ul class="lu-ml lu-old" hidden>${old.map(row).join("")}</ul><button type="button" class="btn sm lu-fmore">6개월 넘은 신호 ${old.length}곳 더 보기</button>` : ""}</section>`;
   }
 
+  // 운용보고서 펀드 → 라인업(그 밖에 ③, 2026-12-21 — 개선 점검 25번): 피투자펀드와 같은 펀드(back 0)·다음 호수(back 1~3 = 라인업 펀드 번호를 그만큼 낮춘 이름)
+  //   texts = 피투자펀드 약칭·전체 펀드명들, gp = 보고서의 GP 칸(있으면 라인업 운용사 열쇠와도 맞아야). 이름은 점수 2 이상(prevOf 와 같은 기준 — 이름에 없는 낱말이 섞인 자매 펀드는 빠짐)
+  function nextOf(texts, gp) {
+    const T = (texts || []).map((t) => String(t || "").trim()).filter(Boolean);
+    return data().then((d) => {
+      if (!d || !T.length) return [];
+      const fit = (P) => (!gp || LuLink.keyHit(P.main, gp)) && T.some((t) => LuLink.score(P, t) >= 2), out = [];
+      d.funds.forEach((f) => {
+        const P0 = LuLink.prep(f);
+        if (fit(P0)) { out.push({ f, back: 0 }); return; }
+        const num = [...P0.v[0].num]; if (num.length !== 1) return;
+        const n = RNU.indexOf(num[0].toUpperCase()); if (n < 2) return;
+        for (let b = 1; b <= Math.min(3, n - 1); b++) if (fit(LuLink.prep({ no: f.no, fund: lowerName(f.fund, n, n - b), gp: f.gp }))) { out.push({ f, back: b }); return; }
+      });
+      return out.sort((a, b) => a.back - b.back || a.f.no - b.f.no);
+    });
+  }
+  // 운용보고서 펀드의 '관련 기사'(그 밖에 ③): 판매 펀드 기사 중 보유 행(운용사|약칭) 키가 맞는 것 — 줄 모양은 라인업과 같게(newsLi)
+  function newsFor(keys) { return news().then((N) => (N.items || []).filter((x) => (x.funds || []).some((f) => keys.has(f.key)))); }
+
   // 점검(tests/smoke.mjs)에서 가상 펀드를 넣고 뺀 뒤 연동 캐시를 비운다
   function _reset() { LK = null; lkP = null; lkErr = false; PV = null; FB = null; TK = null; PREP = null; }
-  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag, byGp, rowFunds, pill, when, tags, nextCl, fundBy, talksOf, frTag, FR, _reset };
+  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag, byGp, rowFunds, pill, when, tags, nextCl, fundBy, talksOf, frTag, FR, nextOf, newsFor, newsLi, _reset };
 })();

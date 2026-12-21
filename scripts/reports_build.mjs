@@ -66,6 +66,22 @@ const clean = funds.map((f, i) => {
     return { level: x.level, title: str(x.title), target: str(x.target), detail: str(x.detail), response: str(x.response), question: str(x.question) };
   });
   for (const k of ['gaps', 'checks', 'derived']) o[k] = arr(f[k]).map(str).filter(Boolean);
+  // 보유 기관 맞춤 보정(그 밖에 ③ — docs/REPORTS.md '보유 기관'): ab = 대시보드 약정내역 약칭(보고서 표기와 달라 안 맞을 때), vi = '국내재간접 운용사' 칸 표기(manager 와 다를 때)
+  if (f.hold != null) {
+    if (typeof f.hold !== 'object' || Array.isArray(f.hold)) e('hold 는 { ab: [..], vi: [..] }');
+    else {
+      const ab = arr(f.hold.ab).map(str).filter(Boolean), vi = arr(f.hold.vi).map(str).filter(Boolean);
+      Object.keys(f.hold).filter((k) => k !== 'ab' && k !== 'vi').forEach((k) => e(`hold.${k} 는 쓰지 않습니다(ab·vi 만)`));
+      if (ab.length || vi.length) o.hold = { ...(ab.length ? { ab } : {}), ...(vi.length ? { vi } : {}) };
+    }
+  }
+  // 지난 확인 요청 중 이번 보고서에서 풀린 것 — '확인 요청' 보기의 '지난 요청 중 해소'(t = 요청 글, by = 풀린 보고서 분기, note = 한 줄)
+  const rs = arr(f.resolved).map((x, j) => {
+    const t = str(typeof x === 'string' ? x : x && x.t);
+    if (!t) { e(`resolved[${j}] t(요청 글)가 비었습니다`); return null; }
+    return typeof x === 'string' ? { t } : { t, by: str(x.by), note: str(x.note) };
+  }).filter(Boolean);
+  if (rs.length) o.resolved = rs;
   // 변동 추이: q[] = 분기별 수치(보고서 그대로 — 숫자 칸은 숫자, 그 밖은 글자), cols = 펀드 한 장 표의 칸 [키, 이름, 단위]
   if (f.trend && typeof f.trend === 'object') {
     const t = f.trend, dir = t.dir || '비교불가';

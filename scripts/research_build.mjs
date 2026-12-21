@@ -33,15 +33,20 @@ const STATES = ['진행', '관심', '약정'];
 if (dataPath) {
   const db = JSON.parse(readFileSync(resolve(dataPath), 'utf8'));
   const orgs = (db.orgs || []).filter((o) => o.signals && Object.keys(o.signals).length);
+  // 앱 리서치 탭과 같은 규칙(그 밖에 ③): 최근 6개월(180일 — app.js SIG_OLD) 신호만 세고, 6개월 넘은 진행·관심·약정은 old 로 따로
+  const day = now.slice(0, 10), oldSig = (v) => !!(v && v.date && (Date.parse(day) - Date.parse(v.date)) / 864e5 > 180);
+  const on = (o, k, s) => { const v = o.signals[k]; return !!v && (s ? v.s === s : STATES.includes(v.s)); };
   const count = (ks) => {
-    const rows = ks.map((k) => { const n = { k }; STATES.forEach((s) => { n[s] = orgs.filter((o) => (o.signals[k] || {}).s === s).length; }); return n; });
-    const lp = orgs.filter((o) => ks.some((k) => STATES.includes((o.signals[k] || {}).s))).length;
-    return { rows, lp };
+    const rows = ks.map((k) => { const n = { k }; STATES.forEach((s) => { n[s] = orgs.filter((o) => on(o, k, s) && !oldSig(o.signals[k])).length; });
+      n.old = orgs.filter((o) => on(o, k) && oldSig(o.signals[k])).length; return n; });
+    const lp = orgs.filter((o) => ks.some((k) => on(o, k) && !oldSig(o.signals[k]))).length;
+    const lpOld = orgs.filter((o) => ks.some((k) => on(o, k)) && !ks.some((k) => on(o, k) && !oldSig(o.signals[k]))).length;
+    return { rows, lp, lpOld };
   };
   const asof = String(db.generatedAt || '').slice(0, 10);
   for (const r of R.reports) if ((r.strats || []).length) r.demand = { asof, ...count(r.strats) };
   const all = R.reports.find((r) => r.id === 'all');
-  if (all) all.demand = { asof, groups: R.reports.filter((r) => r.demand && r.id !== 'all').map((r) => ({ k: r.short || r.name, lp: r.demand.lp, ...Object.fromEntries(STATES.map((s) => [s, r.demand.rows.reduce((a, x) => a + x[s], 0)])) })) };
+  if (all) all.demand = { asof, groups: R.reports.filter((r) => r.demand && r.id !== 'all').map((r) => ({ k: r.short || r.name, lp: r.demand.lp, old: r.demand.rows.reduce((a, x) => a + x.old, 0), ...Object.fromEntries(STATES.map((s) => [s, r.demand.rows.reduce((a, x) => a + x[s], 0)])) })) };
 }
 
 // ── A4 1쪽 HTML ───────────────────────────────────────────────────────
@@ -113,8 +118,9 @@ const sec = (s) => `<section><h2>${esc(s.h)}</h2>${ul(s.items)}</section>`;
 
 function demandHtml(r) {
   const d = r.demand; if (!d) return '';
-  if (d.groups) return `<div class="dm"><b>국내 LP 수요(전략 수요판 ${esc(d.asof)})</b>${d.groups.map((g) => `<span>${esc(g.k)} <i>기관</i> ${g.lp} · <i>진행</i> ${g['진행']} · <i>관심</i> ${g['관심']} · <i>약정</i> ${g['약정']}</span>`).join('')}</div>`;
-  return `<div class="dm"><b>국내 LP 수요(전략 수요판 ${esc(d.asof)}) — 관심 이상 ${d.lp}개 기관</b>${d.rows.map((x) => `<span>${esc(x.k)} <i>진행</i> ${x['진행']} · <i>관심</i> ${x['관심']} · <i>약정</i> ${x['약정']}</span>`).join('')}</div>`;
+  const old = (n) => (n ? ` · <i>6개월 넘음</i> ${n}` : '');   // 앱과 같이 최근 6개월 신호만 세고 넘은 것은 따로
+  if (d.groups) return `<div class="dm"><b>국내 LP 수요(전략 수요판 ${esc(d.asof)} · 최근 6개월)</b>${d.groups.map((g) => `<span>${esc(g.k)} <i>기관</i> ${g.lp} · <i>진행</i> ${g['진행']} · <i>관심</i> ${g['관심']} · <i>약정</i> ${g['약정']}${old(g.old)}</span>`).join('')}</div>`;
+  return `<div class="dm"><b>국내 LP 수요(전략 수요판 ${esc(d.asof)}) — 최근 6개월 관심 이상 ${d.lp}개 기관${d.lpOld ? ` · 6개월 넘은 신호만 ${d.lpOld}개 기관` : ''}</b>${d.rows.map((x) => `<span>${esc(x.k)} <i>진행</i> ${x['진행']} · <i>관심</i> ${x['관심']} · <i>약정</i> ${x['약정']}${old(x.old)}</span>`).join('')}</div>`;
 }
 
 function pageHtml(r, k) {

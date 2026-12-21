@@ -38,6 +38,16 @@
 .rs-st .sg{font-size:11.5px}
 .rs-tbl .dt td{white-space:normal;min-width:120px;line-height:1.5}
 .rs-tbl .dt td.rs-k{font-weight:700;white-space:nowrap;min-width:0}
+/* 라인업 펀드(그 밖에 ③): 이 자산군 전략과 맞는 모집 중·상시·예정 펀드 — 누르면 펀드 연동 서랍 */
+.rs-lu{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.rs-lus{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.rs-luf{appearance:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;align-items:center;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:2px;padding:7px 10px;font:inherit;text-align:left;cursor:pointer;min-height:38px}
+.rs-luf:hover{border-color:var(--muted)}
+.rs-luf>b{font:700 13px/1.4 var(--f-body);overflow-wrap:anywhere}
+.rs-luf>small{grid-column:1;font-size:11.5px;color:var(--muted)}
+.rs-luf>.lu-pill,.rs-luf>.lu-na{grid-column:2;grid-row:1/span 2}
+.rs-lum{margin-top:8px}
+.rs-st .sg.old{font-weight:500}
 @media (max-width:760px){
   .rs-head h2{font-size:19px}
   .rs-pdf{width:100%;justify-content:center;min-height:44px}
@@ -46,4 +56,13 @@
   .rs-secs{grid-template-columns:minmax(0,1fr)}
   #rsCh{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.rs-c{padding:10px 10px 6px}
   .rs-st{width:100%}
+  /* '한눈에' 표 = 줄마다 카드(첫 칸이 제목, 나머지는 칸 이름 위·값 아래 — 그 밖에 ③) */
+  .rs-tbl .dtw{overflow:visible;border:0;background:none}
+  .rs-tbl .dt,.rs-tbl .dt tbody,.rs-tbl .dt tr,.rs-tbl .dt td{display:block;width:auto}
+  .rs-tbl .dt thead{display:none}
+  .rs-tbl .dt tr{border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:8px 12px 10px}
+  .rs-tbl .dt tr+tr{margin-top:8px}
+  .rs-tbl .dt td{border:0;padding:4px 0;min-width:0;white-space:normal}
+  .rs-tbl .dt td.rs-k{font:700 14.5px/1.4 var(--f-display);padding:2px 0 7px;margin-bottom:3px;border-bottom:1px solid var(--line);white-space:normal}
+  .rs-tbl .dt td[data-l]::before{content:attr(data-l);display:block;font:600 11.5px/1.5 var(--f-body);color:var(--muted)}
 }

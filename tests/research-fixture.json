@@ -24,7 +24,7 @@
    "sections": [{"h": "가상 절", "items": ["가상 항목 하나", "가상 항목 둘"]}, {"h": "가상 절 2", "items": ["가상 항목 셋"]}],
    "outlook": ["가상 전망"],
    "insights": ["가상 시사점 하나", "가상 시사점 둘"],
-   "strats": ["PE Buyout"]
+   "strats": ["PE Buyout", "PD/DL"]
   }
  ]
 }

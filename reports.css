@@ -379,6 +379,60 @@ body.rpmode .page{max-width:var(--page-max)}
 .rp-dd summary{cursor:pointer;font:600 12px var(--f-body);color:var(--muted)}
 .rp-dd ul{margin-top:6px}
 
+/* ── 보유 기관 · 관련(그 밖에 ③): 기관 칩 · 다른 경로(접힘) · 관련 미팅·기사·라인업 ── */
+.rp-lk[aria-busy="true"] .rp-bh{margin:0}
+.rp-lk[aria-busy="true"] .rp-bh-s::after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;border-radius:50%;background:var(--kb-yellow);vertical-align:1px;animation:rpBusy 1s ease-in-out infinite alternate}
+@keyframes rpBusy{from{opacity:.25}to{opacity:1}}
+.rp-hos{display:flex;flex-wrap:wrap;gap:6px}
+.rp-ho{appearance:none;display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:1px 8px;max-width:100%;min-width:0;border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:6px 10px;font:500 13px/1.45 var(--f-body);color:var(--fg);text-align:left}
+button.rp-ho{cursor:pointer}
+button.rp-ho:hover,button.rp-ho:focus-visible{border-color:var(--kb-yellow)}
+.rp-ho>b{font-weight:700;overflow-wrap:anywhere}
+.rp-ho>small{font:600 11px var(--f-body);color:var(--muted)}
+.rp-ho>span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.rp-ho.self{border-style:dashed}
+.rp-hx{margin-top:10px}
+.rp-hx>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font:600 12.5px/1.5 var(--f-body);color:var(--fg);padding:4px 0;list-style:none}
+.rp-hx>summary::-webkit-details-marker{display:none}
+.rp-hx>summary::before{content:"▸";color:var(--muted)}
+.rp-hx[open]>summary::before{content:"▾"}
+.rp-hx>summary small{font-weight:500;color:var(--muted)}
+.rp-hx>.rp-hos{margin-top:6px}
+.rp-lkg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 28px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.rp-lkc{min-width:0}
+.rp-lkc>.rp-lab{margin-bottom:2px}
+.rp-lkc>.rp-lab small{margin-left:4px}
+.rp-lkm{display:block;margin:6px 0 0}
+.rp-lus{display:grid;gap:6px;margin-top:6px}
+.rp-lu{appearance:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:7px 10px;font:inherit;color:var(--fg);text-align:left;cursor:pointer}
+.rp-lu:hover,.rp-lu:focus-visible{border-color:var(--kb-yellow)}
+.rp-lu>b{font:700 13px/1.4 var(--f-body);overflow-wrap:anywhere}
+.rp-lu>span{grid-column:1;font-size:12px;color:var(--muted)}
+.rp-lu>.lu-pill,.rp-lu>.lu-na{grid-column:2;grid-row:1/span 2}
+
+/* ── 확인 요청(그 밖에 ③): 운용사 → 펀드 → 요청(체크 = 답 받음, 이 기기에만) ── */
+.rp-askh .rp-bh{margin-bottom:2px}
+.rp-askall{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;font:600 12.5px var(--f-body);color:var(--muted);cursor:pointer;min-height:38px}
+.rp-askg{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:14px 18px 4px}
+.rp-askg>.rp-bh{align-items:center;margin-bottom:8px}
+.rp-askcp{margin-left:auto}
+.rp-askf{border-top:1px solid var(--line)}
+.rp-askf>.rp-dc-h{padding:11px 0 4px;border-bottom:0;justify-content:flex-start}
+.rp-askf>.rp-none{padding:0 0 12px;font-size:13px}
+.rp-askl{list-style:none;margin:0;padding:0 0 8px}
+.rp-aski>label{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:start;cursor:pointer;padding:3px 0;border-radius:2px}
+.rp-aski>label:hover{background:var(--r-hover)}
+.rp-aski input{width:18px;height:18px;margin:10px 10px 10px 2px;cursor:pointer}
+.rp-askt{display:grid;gap:2px;padding:7px 4px 7px 0;min-width:0}
+.rp-askm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+.rp-askm>b{font:600 13px/1.45 var(--f-body);overflow-wrap:anywhere}
+.rp-askk{font:600 11.5px/1.5 var(--f-body);font-style:normal;color:var(--muted)}
+.rp-askk.k-gap{color:var(--warn)}
+.rp-askq{font-size:13.5px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere}
+.rp-aski.done .rp-askt{opacity:.55}
+.rp-aski.done .rp-askq{text-decoration:line-through;text-decoration-color:var(--muted)}
+.rp-askr{padding:0 0 12px}
+
 /* ── 본문 폭에 따라(사이드 목록·글자 크기와 상관없이 실제 폭) ── */
 @container rpb (max-width:1100px){
   .rp-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -410,6 +464,8 @@ body.rpmode .page{max-width:var(--page-max)}
   .rp-aj{columns:1}
   .rp-dl>div{grid-template-columns:104px minmax(0,1fr);gap:10px}
   .rp-dg{grid-template-columns:minmax(0,1fr)}
+  .rp-askg{padding:12px 12px 2px}
+  .rp-lkg{grid-template-columns:minmax(0,1fr)}
 }
 
 /* ── 휴대폰 ── */

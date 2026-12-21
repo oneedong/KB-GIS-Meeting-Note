@@ -13,6 +13,10 @@
 - `node scripts/research_build.mjs <SP>/research.src.json <SP>/research.json --data <SP>/data.json --font-dir <Pretendard>` → 리포트마다 '1쪽' 확인
   → `node scripts/vault.mjs encrypt <SP>/research.json research.enc.json --salt-from data.enc.json` → 커밋(`research: …`, 수치 쓰지 말 것) → push.
 - 화면은 `research.js`·`research.css`(지표 카드는 `Dash.blocks`, 차트는 작은 SVG 막대). '국내 LP 수요'는 `O`(기관 시그널)에서 그때그때 세고, 누르면 전략 수요판으로.
+- **2026-12-21(사용자 요청 '그 밖에 … 다 순서대로' — 개선 점검 27번)**: '국내 LP 수요'는 **최근 6개월(180일) 신호만** 세고(전략 수요판·기관 상세의 '6개월 넘음'과 같은 `sigOld`),
+  마지막 근거가 6개월 넘은 진행·관심·약정은 칩 끝에 흐리게 '6개월 넘음 N'·머리에 '6개월 넘은 신호만 N개 기관'으로 따로. PDF 도 만든 날 기준 같은 규칙(`research_build.mjs` — 다음 리서치 업데이트부터).
+  그 아래 '라인업 펀드' = 라인업 중 이 자산군 `strats` 와 전략이 맞는 모집 중·상시 모집·모집 예정 펀드(Open-end/BDC 칸만 맞는 것은 빼고, 상태 → 번호 순 8개 + 더 보기 · 누르면 펀드 연동 서랍).
+  휴대폰(760px 아래)에서 '한눈에' 표는 줄마다 카드(칸 이름은 `td[data-l]`). 분기 고르기(제안 27-4)는 아직 분기가 하나뿐이라 두 번째 분기가 들어올 때.
 - PDF 받기: 브라우저는 Blob 내려받기(파일 이름 영문), 안드로이드 앱은 `window.KBApp.savePdf`(→ 다운로드 폴더). 2026-11-10 첫 반영: Preqin Q3 2026 5종.
 
 ## 정리 원칙

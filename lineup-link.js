@@ -141,7 +141,9 @@ const LuLink = (() => {
 
   // ── 연결 표 만들기 ─────────────────────────────────────
   // L = 라인업, dz = 대시보드 데이터(Dash.data(), 없으면 null), MT = 미팅 목록. 돌려주는 값: Map(no → { 출처 id: [{ r, h, p? }] , mt, mg })
-  function build(L, dz, MT) {
+  // only = 맞출 대시보드 표 id(Set, 없으면 전부) — 운용보고서 '보유 기관'은 약정내역(cm·hi)만(reports.js)
+  function build(L, dz, MT, only) {
+    const want = (src) => !only || only.has(src);
     const FS = L.funds.map(prep);
     const out = new Map(FS.map((F) => [F.no, {}]));
     const put = (F, src, item) => { const o = out.get(F.no); (o[src] = o[src] || []).push(item); };
@@ -160,12 +162,12 @@ const LuLink = (() => {
       who.forEach((F) => { put(F, src, item); if (done) done.add(F.no); });
       return who;
     };
-    ["og", "cm", "hi"].forEach((src) => rows(src).forEach((it) => { const c = it.r.c; assign(src, it, [c.ab, c.fn].filter(Boolean), (F) => gpOk(F, c.gp)); }));
-    ["ct", "cth"].forEach((src) => rows(src).forEach((it) => {
+    ["og", "cm", "hi"].filter(want).forEach((src) => rows(src).forEach((it) => { const c = it.r.c; assign(src, it, [c.ab, c.fn].filter(Boolean), (F) => gpOk(F, c.gp)); }));
+    ["ct", "cth"].filter(want).forEach((src) => rows(src).forEach((it) => {
       const c = it.r.c, done = new Set();
       parts(c.fd || c.cp).forEach((p) => assign(src, Object.assign({ p }, it), [p], (F) => textBrand(F, p + " " + (c.cp || "")), done));
     }));
-    rows("rf").forEach((it) => {   // 제출기관: '1. 운용사' 줄 아래 ' - [표시] 펀드' 줄
+    if (want("rf")) rows("rf").forEach((it) => {   // 제출기관: '1. 운용사' 줄 아래 ' - [표시] 펀드' 줄
       let g = ""; const done = new Set();
       String(it.r.c.sb || "").split("\n").forEach((ln) => {
         const m = /^\s*\d+\.\s*(.+)$/.exec(ln); if (m) { g = m[1].trim(); return; }
@@ -174,18 +176,18 @@ const LuLink = (() => {
         assign("rf", Object.assign({ p, g: gg }, it), [p], (F) => gpOk(F, gg) || textBrand(F, p + " " + gg), done);
       });
     });
-    ["mk", "cash", "hist", "mon", "cf"].forEach((src) => rows(src).forEach((it) => { const c = it.r.c; assign(src, it, parts(c.fd), (F) => gpOk(F, c.gp) || textBrand(F, c.fd)); }));
-    rows("led").forEach((it) => {
+    ["mk", "cash", "hist", "mon", "cf"].filter(want).forEach((src) => rows(src).forEach((it) => { const c = it.r.c; assign(src, it, parts(c.fd), (F) => gpOk(F, c.gp) || textBrand(F, c.fd)); }));
+    if (want("led")) rows("led").forEach((it) => {
       const c = it.r.c, texts = parts(c.cfd).concat(parts(c.fd).map((x) => x.replace(/\s+—.*$/, "")));
       assign("led", it, texts, (F) => gpOk(F, c.gp) || textBrand(F, `${c.fd || ""} ${c.pay || ""}`));
     });
     const si = rows("si");
-    rows("sd").forEach((it) => {   // 시딩: 당사 펀드가 투자한 해외 펀드(투자대상) 이름으로
+    if (want("sd")) rows("sd").forEach((it) => {   // 시딩: 당사 펀드가 투자한 해외 펀드(투자대상) 이름으로
       const c = it.r.c, tg = String(c.tg1 || ""), texts = [c.fd].concat(parts(tg));
       const x = si.find((y) => (c.no != null && y.r.c.no === c.no) || y.r.c.fd === c.fd);
       assign("sd", it, texts, (F) => textBrand(F, `${c.fd || ""} ${tg}`)).forEach((F) => { if (x) put(F, "si", x); });
     });
-    rows("rs").forEach((it) => FS.forEach((F) => { if (keyHit(F.main, it.r.c.gp)) put(F, "rs", it); }));   // 로드쇼는 운용사 기준
+    if (want("rs")) rows("rs").forEach((it) => FS.forEach((F) => { if (keyHit(F.main, it.r.c.gp)) put(F, "rs", it); }));   // 로드쇼는 운용사 기준
     // 미팅: 펀드 이름·약칭이 나온 미팅(mt) + 그 운용사와 한 미팅·운용사 이름이 나온 미팅(mg — 모회사 괄호 이름은 빼고)
     const PH = new Map(FS.map((F) => [F.no, phrases(F)]));
     (MT || []).forEach((m) => {
