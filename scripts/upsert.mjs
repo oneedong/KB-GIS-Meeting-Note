@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // 평문 DB(data.json)에 새 미팅·인물·기관 레코드를 넣거나 고친다. 규칙은 docs/CONVERT.md.
 //
-//   node scripts/upsert.mjs <평문 data.json> <patch.json> [--dry-run] [--allow-edits]
+//   node scripts/upsert.mjs <평문 data.json> <patch.json> [--dry-run] [--allow-edits] [--lineup <평문 lineup.json>]
 //
 // 근거 검사: 이번 patch 가 body(요약정리)를 준 미팅에 raw(원문)가 있으면
 //   - body 의 숫자가 모두 raw 에 있는지 → 없으면 오류(요약에 숫자를 지어내지 않게). 사용자가 직접 고쳐 달라고 한 때만 --allow-edits
 //   - body 의 영문 단어(3자 이상)가 raw 에 있는지 → 없으면 경고(GP명·용어를 잘못 옮겼는지 확인)
+// 논의한 펀드(funds, docs/CONVERT.md): [{fund, r, q?}] 꼴·반응 값 검사. --lineup 을 주면 fund 가 라인업 펀드 이름 그대로인지도(아니면 가까운 이름 제안)
 //
 // patch.json 형식 (셋 다 선택):
 //   { "meetings": [ {id, date, org, …전체 필드} ],          id 같으면 덮어쓰기(준 필드만), 없으면 추가
@@ -18,21 +19,50 @@ import { createHash } from 'node:crypto';
 import { deptNear } from './dept.mjs';
 import { stratHints } from './strat.mjs';
 import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
 
 const STRATS = ["PE Buyout","PE Secondary","Co-invest","Growth/VC","PD/DL","Opp Credit/SS","Credit Secondary","인프라 Debt","인프라 Equity","인프라 Secondary","부동산 Debt","부동산 Equity","항공기","Open-end/BDC","헤지펀드","ABF/CLO/구조화","GP Financing"];
 const TYPES = ["연기금","공제회","보험","운용사","은행","증권","캐피탈","저축은행","기타","개인","GP","내부"];   // 개인 = 기관이 아닌 사람(기관 목록에는 안 보임)
 const CATS = ["LP","GP","시장정보","내부"];
 const STATES = ["약정","진행","관심","보류","불가"];
+const FREACT = ["제안","관심","검토","자료 요청","보류","패스","약정","언급"];   // 미팅 funds[].r (lineup.js FR 와 같게)
 const M_FIELDS = ["id","date","org","orgType","dept","category","attendees","kbAttendees","assets","body","nextAction","tags","flags","source"];
 
-const [dataPath, patchPath] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const DRY = process.argv.includes('--dry-run'), ALLOW_EDITS = process.argv.includes('--allow-edits');
+const AV = process.argv.slice(2), LUP = AV.includes('--lineup') ? AV[AV.indexOf('--lineup') + 1] : '';
+const [dataPath, patchPath] = AV.filter((a, i) => !a.startsWith('--') && AV[i - 1] !== '--lineup');
+const DRY = AV.includes('--dry-run'), ALLOW_EDITS = AV.includes('--allow-edits');
 if (!dataPath || !patchPath) { console.error('사용법: node scripts/upsert.mjs <평문 data.json> <patch.json> [--dry-run]'); process.exit(2); }
 const db = JSON.parse(readFileSync(resolve(dataPath), 'utf8'));
 const patch = JSON.parse(readFileSync(resolve(patchPath), 'utf8'));
 const now = new Date().toISOString();
 const errors = [], warns = [], log = [];
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+// 라인업(선택): 논의한 펀드 이름 대조 — 이름이 같아야 앱이 바로 그 펀드에 붙인다(바뀐 이름은 연결 규칙으로 하나만 맞을 때만)
+let LU = null, LuLink = null;
+if (LUP) {
+  LU = JSON.parse(readFileSync(resolve(LUP), 'utf8'));
+  LuLink = createRequire(import.meta.url)('../lineup-link.js');
+  LU.P = LU.funds.map(LuLink.prep);
+}
+const nkey = (s) => String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]+/g, '');
+function checkFunds(m) {
+  if (!Array.isArray(m.funds)) return errors.push(`미팅 ${m.id}: funds 는 [{fund, r, q?}] 목록`);
+  const seen = new Set();
+  m.funds.forEach((x, i) => {
+    const at = `미팅 ${m.id}: funds[${i}]`;
+    if (!x || typeof x !== 'object' || typeof x.fund !== 'string' || !x.fund.trim()) return errors.push(`${at} fund(라인업 펀드 이름) 없음`);
+    const bad = Object.keys(x).filter((k) => !['fund', 'r', 'q'].includes(k));
+    if (bad.length) errors.push(`${at} 모르는 칸 ${bad.join(',')} — fund·r·q 만`);
+    if (!('r' in x)) x.r = '언급';
+    if (!FREACT.includes(x.r)) errors.push(`${at} r "${x.r}" — ${FREACT.join('·')} 중 하나(원문에 적힌 반응만, 없으면 언급)`);
+    if ('q' in x && (typeof x.q !== 'string' || !x.q.trim())) errors.push(`${at} q 는 원문 표기·고른 근거(글자) — 펀드 이름이 원문에 있으면 q 를 빼기`);
+    const k = nkey(x.fund); if (seen.has(k)) errors.push(`${at} 같은 펀드 두 번 "${x.fund}"`); seen.add(k);
+    if (LU && !LU.funds.some((f) => nkey(f.fund) === k)) {
+      const sc = LU.P.map((F) => [F.f.fund, LuLink.score(F, x.fund)]).filter((y) => y[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      warns.push(`${at} "${x.fund}" — 라인업에 같은 이름 없음${sc.length ? ` (가까운 이름: ${sc.map((y) => `"${y[0]}"`).join(', ')})` : ''} — 라인업 펀드 이름(lineup.json funds[].fund) 그대로`);
+    }
+  });
+}
 // body 에서 raw 에 없는 숫자·영문 단어
 function unsupported(m) {
   if (!m.raw) return { nums: [], words: [] };
@@ -114,8 +144,8 @@ for (const p of patch.meetings || []) {
     m = { truncated: false, truncAt: '', createdAt: now };
     db.meetings.push(m); log.push(`미팅 추가 ${p.id}`);
   } else log.push(`미팅 수정 ${p.id}`);
-  // 원문·표시용 필드만 바뀌면(raw 붙이기 등) 수정 시각을 그대로 둔다 → 앱에 '수정' 표시가 뜨지 않게
-  const META = new Set(['id', 'raw', 'rawShared', 'legacyBody']);
+  // 원문·표시용 필드만 바뀌면(raw 붙이기, 논의한 펀드 소급 등) 수정 시각을 그대로 둔다 → 앱에 '수정' 표시가 뜨지 않게
+  const META = new Set(['id', 'raw', 'rawShared', 'legacyBody', 'funds']);
   const changed = Object.keys(p).some((k) => !META.has(k) && JSON.stringify(m[k]) !== JSON.stringify(p[k]));
   Object.assign(m, p, changed || !m.updatedAt ? { updatedAt: now } : {});
   if (!isDate(m.date)) errors.push(`미팅 ${m.id}: date "${m.date}"`);
@@ -123,6 +153,7 @@ for (const p of patch.meetings || []) {
   if (!TYPES.includes(m.orgType)) errors.push(`미팅 ${m.id}: orgType "${m.orgType}"`);
   const bad = (m.assets || []).filter((a) => !STRATS.includes(a));
   if (bad.length) errors.push(`미팅 ${m.id}: 전략 키 ${bad.join(',')}`);
+  if ('funds' in p) { if (p.funds === null || (Array.isArray(p.funds) && !p.funds.length)) delete m.funds; else checkFunds(m); }
   // 전략 칸이 빈 LP 미팅은 전략 수요판·신호 갱신 후보에서 빠진다('데이터가 덜 새게' 21번) — 요약정리에 전략 말이 있으면 확인(scripts/strat.mjs)
   if (m.category === 'LP' && !(m.assets || []).length && ('body' in p || 'assets' in p)) {
     const h = stratHints(m.body);
@@ -189,5 +220,6 @@ log.forEach((l) => console.log('  ' + l));
 warns.forEach((w) => console.log('경고  ' + w));
 if (errors.length) { errors.forEach((e) => console.error('오류  ' + e)); console.error('오류가 있어 저장하지 않았습니다.'); process.exit(1); }
 console.log(`미팅 ${db.meetings.length} · 기관 ${db.orgs.length} · 인물 ${db.people.length} (${db.generatedAt})`);
+if ((patch.meetings || []).some((p) => Array.isArray(p.funds) && p.funds.length) && !LU) console.log('알림  논의한 펀드(funds) 이름은 대조하지 않았습니다 — --lineup <SP>/lineup.json 을 주면 라인업 이름 그대로인지 봅니다');
 if (DRY) console.log('(dry-run — 저장 안 함)');
 else writeFileSync(resolve(dataPath), JSON.stringify(db, null, 1) + '\n');

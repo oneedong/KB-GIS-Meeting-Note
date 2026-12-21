@@ -16,6 +16,7 @@
    ],
    "body": "- 테스트용 가상 데이터임\n- 올해 PD 2건 검토 중 (건당 USD 30mn)\n--> 하반기 재접촉 필요",
    "nextAction": "자료 송부",
+   "funds": [{"fund": "Sample Fund I", "r": "관심"}, {"fund": "Demo Fund II", "r": "자료 요청", "q": "가상 — 원문에 운용사·전략만"}],
    "tags": [
     "테스트"
    ],

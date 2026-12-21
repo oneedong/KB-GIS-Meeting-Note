@@ -39,17 +39,85 @@ const Lineup = (() => {
     return ensure().catch(() => null);
   }
   // 다른 화면(통합 검색 등)에서 펀드 하나로 바로 가게 한다
-  function open(no) { ac = ""; st = ""; q = ""; recent = false; focus = Number(no); }
+  function open(no) { ac = ""; st = ""; q = ""; recent = false; cy = ""; geo = ""; sr = ""; focus = Number(no); }
   function render() { if (!D && state !== "loading" && state !== "error") ensure(); paint(); }
 
   const dot = (iso) => (iso ? iso.replace(/-/g, ".") : "");
   // 최근 수정 = 가장 최근 수정일과 같은 주(6일 안)에 고친 펀드 — 이번 업데이트에서 바뀐 펀드(주 1회 갱신이면 지난번 것은 빠진다)
   function recentSet() {
+    if (D.diff) return new Set(D.funds.filter((f) => f.chg || f.nw).map((f) => f.no));   // 이번 갱신에서 칸이 바뀌었거나 새로 들어온 펀드(scripts/lineup_diff.mjs)
     const last = D.funds.map((f) => f.lm).filter(Boolean).sort().pop();
     if (!last) return new Set();
     const t = new Date(last + "T00:00:00").getTime() - 6 * 864e5;
     return new Set(D.funds.filter((f) => f.lm && new Date(f.lm + "T00:00:00").getTime() >= t).map((f) => f.no));
   }
+  // ── 거르기·정렬 꼬리표(사용자 요청 2026-12-21 '그 밖에' — 통화·지역 필터와 클로징 일정 순 정렬) ─────────────
+  // 셀 글자는 그대로 두고 칸 글자에서 읽기만 한다: 통화(목표규모·모집 일정·구조의 €·$ 등), 지역(투자지역 — 비중이 10% 미만으로만 나온 지역·'제외'는 빼고),
+  // 구조(Closed-end / Open-end·Evergreen·Perpetual·BDC), 클로징(모집 일정의 'Final close …'·'다음/추가 클로징·1st close …' 뒤 첫 날짜).
+  const CUR = [["USD", /US\$|USD|(^|[^A-Za-z])\$/], ["EUR", /€|\bEUR\b/], ["GBP", /£|\bGBP\b/], ["JPY", /¥|\bJPY\b/], ["CAD", /C\$|\bCAD\b/], ["AUD", /A\$|\bAUD\b/]];
+  const GEO = [["북미", /북미|미국|캐나다|North America/gi], ["유럽", /유럽|영국|독일|프랑스|네덜란드|베네룩스|스페인|이탈리아|폴란드|스웨덴|스위스|아일랜드|노르딕|Europe/gi],
+    ["아시아·태평양", /아시아|태평양|일본|호주|한국|싱가포르|뉴질랜드|중국|홍콩|인도|APAC|Asia/gi], ["중남미·기타", /라틴|중남미|남미|브라질|멕시코|콜롬비아|성장시장|신흥|중동|아프리카/gi],
+    ["글로벌·OECD", /글로벌|Global|OECD|전\s?세계/gi]];
+  const STRS = ["Closed-end", "Open-end·Evergreen"];
+  const pad2 = (n) => String(n).padStart(2, "0");
+  // 날짜 조각('27.03 · '26.12.31 · '27.H1 · '26.Q4 · '26말 · '27 중순 · '26년 내) → 정렬용 날짜(달만 있으면 그 달 말일, 해만 있으면 초 2월·중순 6월·그 밖 12월)
+  const TOK = /'(\d{2})(?:\.(H[12]|Q[1-4]|[1-4]Q|\d{1,2})(?:\.(\d{1,2}))?)?(?:\s*년)?(?:\s*(말|초|중순|중반|상반기|하반기|내|중)(?![가-힣]))?/i;
+  function when(s) {
+    const m = TOK.exec(String(s || "")); if (!m) return null;
+    const y = 2000 + +m[1], p = (m[2] || "").toUpperCase(), q = m[4] || "";
+    let mo = /^H[12]$/.test(p) ? (p === "H1" ? 6 : 12) : /Q/.test(p) ? 3 * +p.replace(/\D/g, "") : p ? +p : 0;
+    if (mo > 12) return null;
+    const byMonth = !!mo;
+    if (!mo) mo = q === "초" ? 2 : /^(중순|중반|중|상반기)$/.test(q) ? 6 : 12;
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const day = m[3] ? +m[3] : byMonth && !/[HQ]/.test(p) && q === "초" ? 5 : byMonth && q === "중순" ? 15 : last;
+    let raw = m[0].trim();
+    const r2 = /^\s*~\s*/.exec(String(s).slice(m.index + m[0].length)), m2 = r2 && TOK.exec(String(s).slice(m.index + m[0].length + r2[0].length));
+    if (m2 && m2.index === 0) raw += "~" + m2[0].trim();   // '26말~'27초 — 글자는 범위 그대로, 정렬은 앞 날짜
+    return { raw, d: `${y}-${pad2(mo)}-${pad2(day)}`, ym: `${y}-${pad2(mo)}`, exact: !!m[3] };
+  }
+  function closes(f) {
+    let fc = null; const nx = [];
+    String(f.timeline || "").split(/\n|\s\/\s/).forEach((sg) => {
+      const fm = /final\s*close/i.exec(sg);
+      if (fm) { const rest = sg.slice(fm.index + fm[0].length); if (!/^\s*(미발표|미정)/.test(rest)) { const w = when(rest); if (w && !fc) fc = w; } }
+      const re = /(다음\s*클로징|추가\s*클로징|closing\s+[0-9a-z]+|(?:1st|first|initial|2nd|second|3rd|third|\d+th)\s*close)/gi; let m;
+      while ((m = re.exec(sg.slice(0, fm ? fm.index : undefined)))) {
+        const rest = sg.slice(m.index + m[0].length); if (/^\s*(미실시|미발표|미정)/.test(rest)) continue;
+        const w = when(rest.split(/final\s*close/i)[0]); if (w) nx.push(w);
+      }
+    });
+    return { fc, nx };
+  }
+  const TG = new WeakMap();
+  function tags(f) {
+    let t = TG.get(f); if (t) return t;
+    const money = [f.size, f.timeline, f.structure].join("\n"), g = String(f.geo || "");
+    const geo = GEO.filter(([, re]) => {   // 그 지역 말 바로 뒤 비중(%)이 모두 10% 미만이면 뺀다 · '…제외'도 뺀다
+      let any = false, pc = [], m; re.lastIndex = 0;
+      while ((m = re.exec(g))) {
+        const after = g.slice(m.index + m[0].length, m.index + m[0].length + 24);
+        if (/^(?:·[가-힣]+)*\s*제외/.test(after)) continue;
+        any = true; const p = /^[가-힣A-Za-z]*\s*(?:약\s*)?(\d+(?:\.\d+)?)\s*%/.exec(after); if (p) pc.push(+p[1]);
+      }
+      return any && (!pc.length || Math.max(...pc) >= 10);
+    }).map(([k]) => k);
+    const s = String(f.structure || ""), sv = `${f.strategy || ""} ${f.type || ""}`;
+    const str = /open-?end|evergreen|perpetual|\bBDC\b|개방형/i.test(s) ? STRS[1] : /closed-?end|폐쇄형/i.test(s) ? STRS[0] : /\bBDC\b|evergreen|open-?end|perpetual/i.test(sv) ? STRS[1] : "";
+    t = { cur: CUR.filter(([, re]) => re.test(money)).map(([k]) => k), geo, str, cl: closes(f) };
+    TG.set(f, t); return t;
+  }
+  const todayIso = () => (typeof today === "function" ? today() : new Date().toISOString().slice(0, 10));
+  const ahead = (w, now) => !!w && (w.exact ? w.d >= now : w.ym >= now.slice(0, 7));   // 아직 안 지난 일정(달만 있으면 그 달까지)
+  // 카드에 보일 다가오는 클로징: 다음 클로징(가장 이른 것) · Final close — 모집 완료 펀드는 빼고
+  function nextCl(f) {
+    if (f.status === "모집 완료") return null;
+    const { fc, nx } = tags(f).cl, now = todayIso(), n = nx.filter((w) => ahead(w, now)).sort((a, b) => a.d.localeCompare(b.d))[0] || null, F = ahead(fc, now) ? fc : null;
+    if (!n && !F) return null;
+    return { n: n && (!F || n.d < F.d) ? n : null, F, key: [n, F].filter(Boolean).map((w) => w.d).sort()[0] };
+  }
+  let cy = "", geo = "", sr = "", sort = "";
+  const SORTS = [["", "라인업 순"], ["close", "클로징 가까운 순"], ["lm", "최근 수정 순"]];
   const words = () => q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hay = (f) => FIELDS.map((k) => f[k] || "").join("\n").toLowerCase();
   function mark(s) {   // 검색어 표시(글자는 그대로, 이스케이프 뒤에 감싼다)
@@ -59,10 +127,14 @@ const Lineup = (() => {
   }
   const val = (s) => (s && s !== "-" ? mark(s) : `<span class="lu-na">-</span>`);
 
+  const tagOk = (v, list) => !v || (v === "-" ? !list.length : list.includes(v));
   function filtered(base) {
     const ws = words(), rs = recent ? recentSet() : null;
-    return D.funds.filter((f) => (!base || !ac || f.ac === ac) && (!st || f.status === st) && (!rs || rs.has(f.no)) && ws.every((w) => hay(f).includes(w)));
+    return D.funds.filter((f) => { const t = tags(f);
+      return (!base || !ac || f.ac === ac) && (!st || f.status === st) && (!rs || rs.has(f.no)) && tagOk(cy, t.cur) && tagOk(geo, t.geo) && tagOk(sr, t.str ? [t.str] : [])
+        && ws.every((w) => hay(f).includes(w)); });
   }
+  const anyF = () => !!(q || st || recent || cy || geo || sr);
 
   function paint() {
     const el = $("#luMain"), sec = $("#p-lineup"); if (!el || (sec && sec.hidden)) { if (sec && typeof tabStale === "function") tabStale("lineup"); return; }   // 라인업 탭이 보일 때만(못 그린 것은 app.js 에 알림)
@@ -77,30 +149,48 @@ const Lineup = (() => {
     }
     const n = (s) => D.funds.filter((f) => f.status === s).length;
     const sts = STATUS.filter((s) => n(s)).concat(D.funds.some((f) => !STATUS.includes(f.status)) ? ["-"] : []);
-    const rc = recentSet().size;
+    const rc = recentSet().size, nNa = D.funds.filter((f) => !STATUS.includes(f.status)).length;
+    // 거르기 선택(전체 펀드 기준 개수) — 값이 없는 펀드는 '미기재'
+    const opt = (cur, all, lab) => { const cnt = (v) => D.funds.filter((f) => tagOk(v, lab(f))).length;
+      return all.filter((v) => cnt(v)).concat(cnt("-") ? ["-"] : []).map((v) => `<option value="${h(v)}"${v === cur ? " selected" : ""}>${h(v === "-" ? "미기재" : v)} ${cnt(v)}</option>`).join(""); };
     el.innerHTML = `
       <div class="lu-head"><div class="t"><div class="eyebrow">펀드 라인업 · 기준일 ${h(dot(D.asof))}</div>
         <h2>해외대체 펀드 라인업 <small>${D.funds.length}개 펀드 · ${D.acs.length}개 자산군</small></h2></div></div>
       <div id="luKpi"></div>
+      <div id="luChg"></div>
       <div id="luNews"></div>
       <div class="lu-tools">
         <input id="luq" type="search" placeholder="펀드명·운용사·전략·지역·일정 검색" value="${h(q)}" aria-label="라인업 검색">
         <select id="luSt" aria-label="모집 상태"><option value="">상태 전체</option>${sts.map((s) => `<option${s === st ? " selected" : ""}>${h(s)}</option>`).join("")}</select>
-        <button class="qbtn" id="luNew" type="button" aria-pressed="${recent}" title="이번 업데이트(가장 최근 수정일에서 6일 안)에 고친 펀드만">최근 수정 <span>${rc}</span></button>
+        <select id="luCur" aria-label="통화" title="목표규모·모집 일정·구조 칸의 통화 표기(€·$ 등)"><option value="">통화 전체</option>${opt(cy, CUR.map(([k]) => k), (f) => tags(f).cur)}</select>
+        <select id="luGeo" aria-label="투자지역" title="투자지역 칸 — 비중 10% 미만으로만 나온 지역은 뺌"><option value="">지역 전체</option>${opt(geo, GEO.map(([k]) => k), (f) => tags(f).geo)}</select>
+        <select id="luStr" aria-label="펀드구조" title="펀드구조 칸 — Open-end·Evergreen·Perpetual·BDC / Closed-end"><option value="">구조 전체</option>${opt(sr, STRS, (f) => (tags(f).str ? [tags(f).str] : []))}</select>
+        <select id="luSort" aria-label="정렬">${SORTS.map(([v, l]) => `<option value="${v}"${v === sort ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <button class="qbtn" id="luNew" type="button" aria-pressed="${recent}" title="${D.diff ? `이번 갱신(${h(dot(D.diff.from))} → ${h(dot(D.diff.to))})에서 칸이 바뀌었거나 새로 들어온 펀드만` : "이번 업데이트(가장 최근 수정일에서 6일 안)에 고친 펀드만"}">${D.diff ? "이번 갱신" : "최근 수정"} <span>${rc}</span></button>
       </div>
       <div class="utabs lu-seg" role="group" aria-label="자산군"></div>
       <div class="lu-cnt" id="luCnt"></div>
       <div id="luBody"></div>
-      <p class="basis">${D.notice.map(h).join("<br>")}<br>원본: ${h(D.source || "")} · ${h(D.generatedAt || "")} 정리 · 엑셀 셀 글자를 그대로 보여주는 읽기 전용 화면입니다.</p>`;
+      <div id="luCart" class="lu-cart" role="region" aria-label="담은 펀드" hidden></div>
+      <p class="basis">${D.notice.map(h).join("<br>")}<br>원본: ${h(D.source || "")} · ${h(D.generatedAt || "")} 정리 · 엑셀 셀 글자를 그대로 보여주는 읽기 전용 화면입니다.
+        통화·지역·구조·클로징 일정은 칸 글자에서 읽은 거르기용 표시입니다(셀은 그대로).</p>`;
     Dash.blocks([{ t: "kpis", id: "k", items: [
       { l: "전체 펀드", v: D.funds.length, f: "n0", u: "개", s: D.acs.map((a) => `${SHORT[a] || a} ${D.funds.filter((f) => f.ac === a).length}`).join(" · ") },
       { l: "모집 중", v: n("모집 중"), f: "n0", u: "개", s: "Closed-end 펀드레이징 진행" },
       { l: "상시 모집", v: n("상시 모집"), f: "n0", u: "개", s: "Evergreen·BDC 등" },
+      ...(n("모집 예정") ? [{ l: "모집 예정", v: n("모집 예정"), f: "n0", u: "개", s: "모집 개시 전" }] : []),
       { l: "모집 완료", v: n("모집 완료"), f: "n0", u: "개", s: "Final close 완료" },
+      ...(nNa ? [{ l: "상태 미기재", v: nNa, f: "n0", u: "개", s: "엑셀 상태 칸이 '-'" }] : []),
     ] }], $("#luKpi"), "lu");
+    paintChg();
     paintNews();
+    paintCart();
     $("#luq").oninput = (e) => { q = e.target.value; paintBody(); };
     $("#luSt").onchange = (e) => { st = e.target.value; paintBody(); };
+    $("#luCur").onchange = (e) => { cy = e.target.value; paintBody(); };
+    $("#luGeo").onchange = (e) => { geo = e.target.value; paintBody(); };
+    $("#luStr").onchange = (e) => { sr = e.target.value; paintBody(); };
+    $("#luSort").onchange = (e) => { sort = e.target.value; paintBody(); };
     $("#luNew").onclick = (e) => { recent = !recent; e.currentTarget.setAttribute("aria-pressed", String(recent)); paintBody(); };
     paintBody();
   }
@@ -111,24 +201,147 @@ const Lineup = (() => {
     seg.innerHTML = [""].concat(D.acs).map((a) => `<button type="button" data-ac="${h(a)}" aria-pressed="${a === ac}">${h(a ? SHORT[a] || a : "전체")} <span>${a ? pool.filter((f) => f.ac === a).length : pool.length}</span></button>`).join("");
     $$("button", seg).forEach((b) => b.onclick = () => { ac = b.dataset.ac; LS.set("kbnote-lac", ac); paintBody(); });
     const list = filtered(true);
-    $("#luCnt").textContent = `${list.length}개 펀드${q || st || recent || ac ? ` (전체 ${D.funds.length}개 중)` : ""}`;
+    const cnt = $("#luCnt");
+    cnt.innerHTML = `${list.length}개 펀드${anyF() || ac ? ` (전체 ${D.funds.length}개 중)` : ""}${anyF() ? ` <button type="button" class="lu-clr" id="luClr">조건 지우기</button>` : ""}`;
+    const clr = $("#luClr", cnt); if (clr) clr.onclick = () => { q = ""; st = ""; recent = false; cy = ""; geo = ""; sr = ""; paint(); };
     if (!list.length) { body.innerHTML = `<div class="empty">조건에 맞는 펀드가 없습니다.</div>`; return; }
     const head = `<div class="lu-hd" aria-hidden="true"><span>No</span>${COLS.map(([, l]) => `<span>${l}</span>`).join("")}</div>`;
-    body.innerHTML = D.acs.filter((a) => list.some((f) => f.ac === a)).map((a) => {
-      const fs = list.filter((f) => f.ac === a);
-      return `<section class="lu-sec"><h3>${h(a)} <small>${fs.length}개</small></h3>${head}${fs.map(card).join("")}</section>`;
-    }).join("");
+    const sec = (title, fs, flat, cls) => `<section class="lu-sec${cls ? " " + cls : ""}"><h3>${title} <small>${fs.length}개</small></h3>${head}${fs.map((f) => card(f, flat)).join("")}</section>`;
+    if (sort === "close") {   // 다가오는 클로징(다음 클로징·Final close 중 이른 것) 가까운 순 — 일정이 없거나 지난 펀드는 아래(모집 중·상시·예정 → 번호 순)
+      const ord = (f) => { const i = OPEN.indexOf(f.status); return i < 0 ? 9 : i; };
+      const soon = list.filter((f) => nextCl(f)).sort((a, b) => nextCl(a).key.localeCompare(nextCl(b).key) || a.no - b.no);
+      const rest = list.filter((f) => !nextCl(f)).sort((a, b) => ord(a) - ord(b) || a.no - b.no);
+      body.innerHTML = (soon.length ? sec("다가오는 클로징 가까운 순", soon, 1, "lu-flat") : "") + (rest.length ? sec("클로징 일정 없음·지남", rest, 1, "lu-flat") : "");
+    } else if (sort === "lm") {
+      body.innerHTML = sec("최근 수정 순", list.slice().sort((a, b) => String(b.lm || "").localeCompare(String(a.lm || "")) || a.no - b.no), 1, "lu-flat");
+    } else {
+      body.innerHTML = D.acs.filter((a) => list.some((f) => f.ac === a)).map((a) => sec(h(a), list.filter((f) => f.ac === a), 0)).join("");
+    }
     const hit = focus && $(`.lu-f[data-no="${focus}"]`, body);
     focus = 0;
     if (hit) { hit.classList.add("lu-hit"); hit.scrollIntoView({ block: "center" }); setTimeout(() => hit.classList.remove("lu-hit"), 2600); }
     // 펀드(카드·줄)를 누르면 연동 정보 — 글자를 끌어서 고르는 중이면 열지 않는다(단추는 늘 연다)
     body.onclick = (e) => {
+      const pb = e.target.closest(".lu-pv");
+      if (pb) { const x = pb.nextElementSibling, on = pb.getAttribute("aria-expanded") !== "true"; x.hidden = !on; pb.setAttribute("aria-expanded", String(on)); pb.textContent = on ? "이전 글자 닫기" : "이전 글자"; return; }
+      if (e.target.closest(".lu-pvb")) return;
+      const ad = e.target.closest(".lu-add"); if (ad) { const f = D.funds.find((x) => x.no === +ad.dataset.add); if (f) toggleCart(f); return; }
       const a = e.target.closest(".lu-f"); if (!a || e.target.closest("a,input,select,textarea")) return;
       const sel = window.getSelection && getSelection(); if (sel && String(sel).trim() && !e.target.closest(".lu-lk")) return;
       openLink(+a.dataset.no);
     };
     if (!LK && !lkP && !lkErr) links();
   }
+
+  // ── 이번 갱신 변동(사용자 요청 2026-12-21 '그 밖에' — 이번 갱신에서 바뀐 칸 보기) ─────────────
+  // scripts/lineup_diff.mjs 가 직전 갱신(기준일이 다른 lineup.enc.json)과 비교해 넣은 diff·chg(바뀐 칸 키·이전 글자)·nw(새 펀드). 없으면 숨김.
+  const LBL = { fund: "펀드명", note: "펀드명 보조", gp: "운용사", ac: "자산군", type: "투자유형", strategy: "전략", target: "투자대상", geo: "투자지역", structure: "펀드구조",
+    size: "목표규모", ret: "목표수익률", status: "상태", timeline: "모집 일정·현황", overview: "개요", details: "비고", track: "주요 실적" };
+  let chgAll = false;
+  function paintChg() {
+    const el = $("#luChg"); if (!el) return;
+    const df = D && D.diff; if (!df) { el.innerHTML = ""; return; }
+    const fs = D.funds.filter((f) => f.chg || f.nw), del = df.del || [];
+    if (!fs.length && !del.length) { el.innerHTML = `<p class="lu-chg0">이번 갱신(${h(dot(df.from))} → ${h(dot(df.to))})에서 바뀐 칸이 없습니다.</p>`; return; }
+    const rank = (f) => (f.nw ? 0 : (f.chg || []).some((c) => c.k === "status") ? 1 : 2);   // 새 펀드·상태 변경 먼저, 그다음 바뀐 칸 많은 순
+    fs.sort((a, b) => rank(a) - rank(b) || (b.chg || []).length - (a.chg || []).length || a.no - b.no);
+    const N = 5, show = chgAll ? fs : fs.slice(0, N);
+    const row = (f) => {
+      const what = f.nw ? `<span class="lu-cxt nw">새 펀드</span>` : (f.chg || []).map((c) => c.k === "status"
+        ? `<span class="lu-ck on">상태 ${h(c.a || "-")} → ${h(f.status || "-")}</span>` : `<span class="lu-ck">${h(LBL[c.k] || c.k)}</span>`).join("");
+      return `<li><button type="button" class="lu-cr" data-cgo="${f.no}"><span class="n">${f.no}</span><span class="o"><b>${h(f.fund)}</b><small>${h(f.gp)}</small></span><span class="k">${what}</span></button></li>`;
+    };
+    el.innerHTML = `<section class="blk pnl lu-chgs"><div class="bh"><h3>이번 갱신 변동 <small>${h(dot(df.from))} → ${h(dot(df.to))}</small></h3>
+      <small class="bu">바뀐 펀드 ${df.n}개 · 칸 ${df.cells}개${df.add ? ` · 새 펀드 ${df.add}개` : ""}${del.length ? ` · 빠진 펀드 ${del.length}개` : ""} · 누르면 그 펀드로(바뀐 칸에 '변경' — '이전 글자'로 전 내용)</small></div>
+      ${fs.length ? `<ul class="lu-ml">${show.map(row).join("")}</ul>` : ""}
+      ${fs.length > N ? `<button type="button" class="btn sm lu-mmore" id="luCMore">${chgAll ? "접기" : `${fs.length - N}개 더 보기`}</button>` : ""}
+      ${del.length ? `<p class="lu-del"><b>빠진 펀드</b>${del.map((d) => `<span>${h(d.fund)} <small>${h(d.gp)}</small></span>`).join("")}</p>` : ""}</section>`;
+    const mb = $("#luCMore", el); if (mb) mb.onclick = () => { chgAll = !chgAll; paintChg(); };
+    $$("[data-cgo]", el).forEach((b) => b.onclick = () => { open(+b.dataset.cgo); paint(); });
+  }
+
+  // ── 담기 → LP용 요약(사용자 요청 2026-12-21 '그 밖에' — 개선 점검 24번: 'A 기관에 펀드 3개'를 골라 카톡·메일로) ─────────────
+  // 카드·서랍의 '담기'로 모은 펀드(이 기기에만 기억 — 펀드명으로, 주간 갱신 뒤에도 같은 펀드) → 요약 복사(카톡·메일 글) · 인쇄용 보기(A4, 인쇄 화면의 'PDF로 저장').
+  // LP 배포용: 칸 글자 그대로 + 엑셀 각주만. 원본 파일 이름·비고·최종 수정일·연동 정보는 넣지 않는다(docs/LINEUP.md '출처를 쓰지 않는다').
+  const CART_K = "kbnote-lucart";
+  let cart = (() => { try { const a = JSON.parse(LS.get(CART_K, "[]")); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch (e) { return []; } })();
+  const cartKey = (f) => String(f.fund || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const inCart = (f) => cart.includes(cartKey(f));
+  const cartFunds = () => (D ? cart.map((k) => D.funds.find((f) => cartKey(f) === k)).filter(Boolean) : []);
+  const addLabel = (on) => (on ? "담음 ✓" : "+ 담기");
+  function toggleCart(f) {
+    const k = cartKey(f); cart = inCart(f) ? cart.filter((x) => x !== k) : cart.concat(k);
+    LS.set(CART_K, JSON.stringify(cart)); syncCart();
+  }
+  function syncCart() {
+    $$(".lu-add[data-add]").forEach((b) => { const f = D && D.funds.find((x) => x.no === +b.dataset.add), on = !!f && inCart(f); b.setAttribute("aria-pressed", String(on)); b.textContent = addLabel(on); });
+    paintCart();
+  }
+  function paintCart() {
+    const el = $("#luCart"), main = $("#luMain"); if (!el) return;
+    const fs = cartFunds();
+    if (main) main.classList.toggle("has-cart", !!fs.length);
+    el.hidden = !fs.length;
+    if (!fs.length) { el.innerHTML = ""; return; }
+    el.innerHTML = `<b>담은 펀드 ${fs.length}</b><span class="nm">${h(fs.map((f) => f.fund).join(" · "))}</span>
+      <span class="bt"><button type="button" class="btn sm primary" id="luCCopy">요약 복사</button><button type="button" class="btn sm" id="luCPrint">인쇄용 보기</button><button type="button" class="btn sm" id="luCClr">비우기</button></span>`;
+    $("#luCCopy", el).onclick = () => { const t = cartText(cartFunds()); if (typeof copy === "function") copy(t, `담은 펀드 ${fs.length}개 요약을 복사했습니다 — 카톡·메일에 붙여 넣으세요.`); };
+    $("#luCPrint", el).onclick = () => openPrint();
+    $("#luCClr", el).onclick = () => { cart = []; LS.set(CART_K, "[]"); syncCart(); if (typeof toast === "function") toast("담은 펀드를 비웠습니다."); };
+  }
+  const has = (v) => v && v !== "-";
+  const acTy = (f) => [f.ac, f.type].filter(has).join(" / ");
+  // 카톡·메일용 글: 맨 위 제목·기준일, 펀드마다 칸 글자 그대로('-' 칸은 뺌, 여러 줄 칸은 들여쓰기), 끝에 엑셀 각주
+  function cartText(fs) {
+    const out = [D.title || "해외대체 펀드 라인업", `선택 펀드 ${fs.length}개 · 기준일 ${dot(D.asof)}`];
+    const ln = (l, v) => { if (has(v)) out.push(`· ${l}: ${String(v).replace(/\n/g, "\n   ")}`); };
+    fs.forEach((f, i) => {
+      out.push("", `■ ${i + 1}. ${f.fund}${f.note ? " " + f.note : ""}`);
+      ln("운용사", f.gp); ln("자산군/유형", acTy(f)); ln("전략", f.strategy); ln("투자대상", f.target); ln("투자지역", f.geo); ln("펀드구조", f.structure);
+      ln("목표규모", f.size); ln("목표수익률", f.ret); ln("모집 상태", f.status); ln("모집 일정", f.timeline);
+    });
+    if ((D.notice || []).length) out.push("", ...D.notice);
+    return out.join("\n");
+  }
+  // 인쇄용 보기: 엑셀 'A4 인쇄' 시트와 같은 칸(전략·투자대상 / 지역·구조 / 목표규모·목표수익률 / 모집 일정 / 개요 / 주요 실적), 펀드 하나가 쪽에서 갈리지 않게
+  function openPrint() {
+    const fs = cartFunds(); if (!fs.length) return;
+    let el = $("#luPrint");
+    if (!el) { el = document.createElement("div"); el.id = "luPrint"; el.className = "lu-print"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "담은 펀드 인쇄용 보기"); document.body.appendChild(el); }
+    const td = (v, n) => `<td${n ? ` colspan="${n}"` : ""}>${has(v) ? h(v) : `<span class="na">-</span>`}</td>`;
+    el.innerHTML = `<div class="lu-ptools"><b>인쇄용 보기</b><small>A4 세로 · 인쇄 화면에서 'PDF로 저장'을 고르면 PDF</small><span class="sp"></span>
+        <button type="button" class="btn sm primary" id="luPGo">인쇄·PDF 저장</button><button type="button" class="btn sm" id="luPX">닫기</button></div>
+      <article class="lu-paper">
+        <header class="lu-ph"><div class="t">${h(D.title || "해외대체 펀드 라인업")}</div><div class="s">선택 펀드 ${fs.length}개 · 기준일 ${h(dot(D.asof))}</div></header>
+        ${fs.map((f, i) => `<section class="lu-pf"><div class="lu-pfh"><span class="no">${i + 1}</span><div class="nm"><b>${h(f.fund)}</b>${f.note ? `<small>${h(f.note)}</small>` : ""}<span>${h(f.gp)}${acTy(f) ? " · " + h(acTy(f)) : ""}</span></div>${has(f.status) ? `<span class="st">${h(f.status)}</span>` : ""}</div>
+          <table><tbody>
+            <tr><th>전략</th>${td(f.strategy)}<th>투자대상</th>${td(f.target)}</tr>
+            <tr><th>투자지역</th>${td(f.geo)}<th>펀드구조</th>${td(f.structure)}</tr>
+            <tr><th>목표규모</th>${td(f.size)}<th>목표수익률</th>${td(f.ret)}</tr>
+            <tr><th>모집 일정</th>${td(f.timeline, 3)}</tr>
+            <tr><th>개요</th>${td(f.overview, 3)}</tr>
+            <tr><th>주요 실적</th>${td(f.track, 3)}</tr>
+          </tbody></table></section>`).join("")}
+        ${(D.notice || []).length ? `<footer class="lu-pn">${D.notice.map(h).join("<br>")}</footer>` : ""}
+      </article>`;
+    el.hidden = false; document.body.classList.add("lu-printing"); el.scrollTop = 0;
+    if (!(history.state && history.state.lup)) { try { history.pushState({ lup: 1 }, "", location.hash); } catch (e) {} }
+    $("#luPX", el).onclick = () => closePrint();
+    $("#luPGo", el).onclick = () => {
+      if (window.KBApp && typeof window.KBApp.printPage === "function") { window.KBApp.printPage(`KB_Fund_Lineup_${String(D.asof || "").replace(/-/g, "")}`); return; }
+      if (/; wv\)/.test(navigator.userAgent)) { if (typeof toast === "function") toast("이 앱 버전은 인쇄를 지원하지 않습니다 — '요약 복사'를 쓰거나 크롬에서 열어 인쇄해 주세요."); return; }
+      window.print();
+    };
+    $("#luPGo", el).focus();
+  }
+  function closePrint(fromPop) {
+    const el = $("#luPrint"); if (!el || el.hidden) return false;
+    el.hidden = true; el.innerHTML = ""; document.body.classList.remove("lu-printing");
+    if (!fromPop && history.state && history.state.lup) { try { history.back(); } catch (e) {} }
+    return true;
+  }
+  addEventListener("popstate", () => { const el = $("#luPrint"); if (el && !el.hidden) closePrint(true); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { const el = $("#luPrint"); if (el && !el.hidden) closePrint(); } });
 
   // ── 판매·라인업 펀드 기사(fundnews.enc.json) ──────────────────────
   // { asof, items[]: { id, title, tko?, source, date('MM.DD'), ts(ISO), url, lang, funds[]: { key, kind:'cm'|'lu', gp, ab, fn, no?, ac, why } } }
@@ -159,10 +372,16 @@ const Lineup = (() => {
     return `<li>${u ? `<a class="lu-mi" href="${h(u)}" target="_blank" rel="noopener noreferrer">${head}</a>` : `<div class="lu-mi">${head}</div>`}`
       + `${only ? "" : `<div class="lu-orgs lu-nfs">${fs.map(tag).join("")}</div>`}</li>`;
   }
+  let fnOpen = false;   // 휴대폰: 기사 목록은 한 줄로 접어 두고 누르면 펼침(검색 칸이 화면 아래로 밀리지 않게)
   function paintNews() {
     const el = $("#luNews"); if (!el) return;
     const it = (FN && FN.items) || [];
     if (!it.length) { el.innerHTML = ""; return; }
+    if (matchMedia("(max-width:760px)").matches && !fnOpen) {
+      el.innerHTML = `<button type="button" class="lu-nwbar" id="luNOpen" aria-expanded="false"><b>판매·라인업 펀드 기사 ${it.length}건</b><span>최근 ${h(dot(kst(it[0])).slice(5))} · ${h(it[0].tko && it[0].lang !== "ko" ? it[0].tko : it[0].title)}</span></button>`;
+      $("#luNOpen", el).onclick = () => { fnOpen = true; paintNews(); };
+      return;
+    }
     const N = 4, show = fnAll ? it : it.slice(0, N);
     el.innerHTML = `<section class="blk pnl lu-mts lu-news"><div class="bh"><h3>판매·라인업 펀드 기사 <small>${it.length}건</small></h3>
       <small class="bu">마켓 앱 기사 중 당사 판매 펀드(약정내역)·라인업 펀드와 운용사·펀드명(호수·약칭)이 맞는 기사 · 누르면 기사 원문${FN.asof ? ` · ${h(dot(FN.asof))} 기준` : ""}</small></div>
@@ -178,15 +397,25 @@ const Lineup = (() => {
     ["size", "목표규모"], ["ret", "목표수익률"], ["status", "상태"], ["timeline", "모집 일정·현황"], ["overview", "개요"], ["details", "비고"],
     ["track", "주요 실적"], ["lastmod", "최종 수정일"]];
   const pill = (f) => (f.status && f.status !== "-" ? `<em class="lu-pill ${TONE[f.status] || ""}">${h(f.status)}</em>` : `<span class="lu-na">-</span>`);
-  function card(f) {
+  function card(f, flat) {
     const v = { ts: [f.type, f.strategy].filter((x) => x && x !== "-").join(" · ") || "-" };
+    const nc = nextCl(f), clTxt = nc ? [nc.n ? `다음 클로징 ${nc.n.raw}` : "", nc.F ? `Final close ${nc.F.raw}` : ""].filter(Boolean) : [];
+    // 이번 갱신에서 바뀐 칸: 칸 왼쪽 노란 줄 + '변경' + '이전 글자'(누르면 전 글자 — 서랍은 열지 않음)
+    const CH = new Map(D.diff ? (f.chg || []).map((c) => [c.k, c]) : []), CK = { nm: ["fund", "note", "gp"], ts: ["type", "strategy"], st: ["status"] };
+    const cx = (k) => (CK[k] || [k]).filter((x) => CH.has(x));
+    const tag = (ks) => (ks.length ? `<span class="lu-cxt" title="이번 갱신(${h(dot(D.diff.from))} → ${h(dot(D.diff.to))})에서 바뀜">변경</span>` : "");
+    const pv = (ks) => (ks.length ? `<button type="button" class="lu-pv" aria-expanded="false">이전 글자</button><div class="lu-pvb" hidden>${ks.map((x) => `<p><b>${h(LBL[x] || x)} · ${h(dot(D.diff.from))}</b>${h(CH.get(x).a || "-")}</p>`).join("")}</div>` : "");
+    const nw = D.diff && f.nw ? `<span class="lu-cxt nw" title="이번 갱신(${h(dot(D.diff.from))} → ${h(dot(D.diff.to))})에 새로 들어온 펀드">새 펀드</span>` : "";
     const cell = ([k, l]) => {
-      if (k === "nm") return `<div class="lu-c lu-nm"><div class="lu-nt"><b>${mark(f.fund)}</b>${f.note ? `<em>${mark(f.note)}</em>` : ""}<small>${mark(f.gp)}</small>`
-        + `<button type="button" class="lu-lk" data-lk="${f.no}" aria-haspopup="dialog">${lkLabel(f.no)}</button></div>`
-        + `<div class="lu-side">${pill(f)}<span class="lu-lm2">수정 ${h(f.lastmod)}</span></div></div>`;   // 카드 머리: 상태·수정일을 이름 옆에
-      if (k === "status") return `<div class="lu-c lu-st">${pill(f)}</div>`;
+      if (k === "nm") { const ks = cx("nm"); return `<div class="lu-c lu-nm"><div class="lu-nt"><b>${mark(f.fund)}${nw}${tag(ks)}</b>${f.note ? `<em>${mark(f.note)}</em>` : ""}<small>${mark(f.gp)}${flat ? ` · ${h(SHORT[f.ac] || f.ac)}` : ""}</small>`
+        + (clTxt.length ? `<span class="lu-cl" title="모집 일정 칸에서 읽은 다가오는 클로징">${clTxt.map(h).join(" · ")}</span>` : "") + pv(ks)
+        + `<div class="lu-acts"><button type="button" class="lu-lk" data-lk="${f.no}" aria-haspopup="dialog">${lkLabel(f.no)}</button>`
+        + `<button type="button" class="lu-add" data-add="${f.no}" aria-pressed="${inCart(f)}" title="LP용 요약(카톡·메일 글·인쇄)에 담기">${addLabel(inCart(f))}</button></div></div>`
+        + `<div class="lu-side">${pill(f)}${CH.has("status") ? `<span class="lu-cxt" title="이전 상태: ${h(CH.get("status").a || "-")}">상태 변경</span>` : ""}<span class="lu-lm2">수정 ${h(f.lastmod)}</span></div></div>`; }   // 카드 머리: 상태·수정일을 이름 옆에
+      if (k === "status") { const ks = cx("st"); return `<div class="lu-c lu-st${ks.length ? " lu-cx" : ""}">${pill(f)}${pv(ks)}</div>`; }
       if (k === "lastmod") return `<div class="lu-c lu-lm">${h(f.lastmod)}</div>`;
-      return `<div class="lu-c lu-${k}"><i>${l}</i><span>${val(k in v ? v[k] : f[k])}</span></div>`;
+      const ks = cx(k);
+      return `<div class="lu-c lu-${k}${ks.length ? " lu-cx" : ""}"><i>${l}${tag(ks)}</i><span>${val(k in v ? v[k] : f[k])}</span>${pv(ks)}</div>`;
     };
     return `<article class="lu-f" data-no="${f.no}"><div class="lu-c lu-no">${f.no}</div>${COLS.map(cell).join("")}</article>`;
   }
@@ -202,7 +431,7 @@ const Lineup = (() => {
     if (lkP) return lkP;
     if (!D) return Promise.resolve(null);
     lkP = Dash.data().then((dz) => {
-      try { LK = LuLink.build(D, dz, typeof M !== "undefined" && Array.isArray(M) ? M : []); LK.dz = dz; }
+      try { LK = LuLink.build(D, dz, typeof M !== "undefined" && Array.isArray(M) ? M : []); LK.dz = dz; PV = null; }
       catch (e) { console.error(e); lkErr = true; LK = null; }
       lkP = null;
       $$(".lu-lk[data-lk]").forEach((b) => { b.innerHTML = lkLabel(+b.dataset.lk); });
@@ -296,6 +525,82 @@ const Lineup = (() => {
     };
     return o._m;
   }
+  // ── 전작(이전 호수) 약정 기관 = 재약정 후보(사용자 요청 2026-12-21 '그 밖에' — 개선 점검 20번) ─────────────
+  // 연동은 번호가 같아야 붙으므로(lineup-link.js) 새 호수 펀드 서랍에 직전 호수를 판매한 기관이 안 보였다.
+  // 펀드 이름의 번호(로마 숫자·N호)를 1~3 낮춘 이름으로 같은 규칙(LuLink.build)을 약정내역·기관별 약정에 돌리고,
+  // 행의 전체 펀드명(없으면 약칭)이 그 이름과 충분히 맞을 때(점수 2 이상 — 이름에 없는 낱말이 섞인 자매 펀드는 빠짐)만, 지금 호수에 붙은 행은 빼고 쓴다.
+  const RNU = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"];
+  function lowerName(name, from, to) {
+    const sub = (t) => t.replace(new RegExp(`(^|[^A-Za-z])${RNU[from]}(?=[A-D]?(?![A-Za-z]))`, "g"), (m, a) => a + RNU[to])
+      .replace(/(^|[^\d])(\d{1,2})(\s*호)/g, (m, a, n, b) => (+n === from ? a + to + b : m));
+    // 괄호는 번호를 낮출 수 있는 것만 남긴다(번호가 붙은 약칭·옛 이름은 빼서 지금 호수 행에 붙지 않게)
+    return sub(String(name).replace(/\(([^)]*)\)/g, (m, x) => (sub(x) !== x ? `(${x})` : " "))).replace(/\s+/g, " ").trim();
+  }
+  let PV = null;   // Map(라인업 번호 → [{ back, name, rows: [{ k, it }] }])
+  function prevBuild() {
+    PV = new Map();
+    if (!LK || !LK.T || !D) return PV;
+    const P = [];
+    D.funds.forEach((f) => {
+      const num = [...LuLink.prep(f).v[0].num]; if (num.length !== 1) return;
+      const n = RNU.indexOf(num[0].toUpperCase()); if (n < 2) return;
+      for (let b = 1; b <= Math.min(3, n - 1); b++) P.push({ fund: lowerName(f.fund, n, n - b), gp: f.gp, no: f.no * 10 + b, _f: f, _b: b });
+    });
+    if (!P.length) return PV;
+    let PK;
+    try { PK = LuLink.build({ funds: P }, { sheets: [{ name: "prev", view: ["og", "cm", "hi"].map((k) => LK.T[k] && LK.T[k].b).filter(Boolean) }] }, []); }
+    catch (e) { console.error(e); return PV; }
+    P.forEach((p) => {
+      const o = PK.get(p.no) || {}, Fp = LuLink.prep(p), self = LK.get(p._f.no) || {};
+      const mine = new Set(["og", "cm", "hi"].flatMap((k) => (self[k] || []).map((it) => it.r.c)));
+      const ok = (c) => !mine.has(c) && LuLink.score(Fp, c.fn || c.ab || "") >= 2;
+      const rows = ["cm", "hi", "og"].flatMap((k) => (o[k] || []).filter((it) => ok(it.r.c)).map((it) => ({ k, it })));
+      if (rows.length) { const a = PV.get(p._f.no) || []; a.push({ back: p._b, name: p.fund, rows }); PV.set(p._f.no, a); }
+    });
+    return PV;
+  }
+  // 한 펀드의 전작 약정 기관(기관마다 한 줄: 호수·약정연월·금액들) — 약정내역(cm·hi) 행을 쓰고, 기관별 약정(og)은 같은 기관·호수의 약정내역 행이 없을 때만
+  function prevOf(no) {
+    if (!LK) return [];
+    if (!PV) prevBuild();
+    const L = PV.get(no) || []; if (!L.length) return [];
+    const done = doneIds(no), curL = new Set(model(no).chips.map((c) => kn(c.l))), out = new Map();
+    L.forEach((v) => {
+      const seen = new Set();
+      const add = (lp, c, ym) => {
+        if (feeOnly(lp)) return;
+        const org = orgFor(lp), key = org ? "o:" + org.id : "l:" + kn(lp), vk = key + "|" + v.back;
+        const us = typeof c.us === "number" ? c.us : Object.keys(c).filter((k) => /^u\d{4}$/.test(k)).map((k) => c[k]).find((x) => typeof x === "number" && x) || null;
+        const e = out.get(key) || { org, l: org ? org.name : lp, it: [], back: 9, us: 0, done: org ? done.has(org.id) : curL.has(kn(lp)) };
+        e.it.push({ back: v.back, ab: c.ab || c.fn || v.name, ym: String(ym || ""), am: c.am, cy: c.cy || "USD" });
+        e.back = Math.min(e.back, v.back); e.us += +us || 0; out.set(key, e); seen.add(vk);
+      };
+      const usedK = new Set();   // 기관별 약정 행은 연결 키(r.lk = 약정내역 행 키)로 이미 쓴 약정내역 행과 겹치면 뺀다(기관 표기가 달라도)
+      v.rows.filter((x) => x.k !== "og").forEach((x) => { usedK.add(lkKey(x.k, x.it.r.c)); add(x.it.r.c.lp || "", x.it.r.c, x.it.r.c.ym || x.it.r.c.yr); });
+      v.rows.filter((x) => x.k === "og").forEach((x) => {
+        const lp = String(x.it.h || "").replace(/^\d+\.\s*/, ""), org = orgFor(lp), key = org ? "o:" + org.id : "l:" + kn(lp);
+        if (seen.has(key + "|" + v.back) || (x.it.r.lk || []).some((k) => usedK.has(kn(k)))) return;
+        add(lp, x.it.r.c, x.it.r.c.yr);
+      });
+    });
+    return [...out.values()].sort((a, b) => a.done - b.done || a.back - b.back || b.us - a.us || a.l.localeCompare(b.l, "ko"));
+  }
+  const amtS = (am, cy) => (typeof am !== "number" ? "" : cy === "KRW" ? `${NUM(am / 1e8, 1)}억원` : `${cy || "USD"} ${NUM(am / 1e6, 1).replace(/\.0$/, "")}M`);
+  function prevHtml(f) {
+    const P = prevOf(f.no); if (!P.length) return "";
+    const b0 = Math.min(...P.map((x) => x.back)), top = P.filter((x) => x.back === b0), rest = P.filter((x) => x.back !== b0);
+    const row = (x) => {
+      const its = x.it.slice().sort((a, b) => a.back - b.back || String(b.ym).localeCompare(String(a.ym)));
+      const inner = `<span class="o"><b>${h(x.l)}</b>${x.org ? `<small>${h(x.org.type || "")}</small>` : ""}</span>
+        <span class="k">${x.done ? `<em class="lu-rt done">이번 호수도 약정</em>` : `<em class="lu-rt">재약정 후보</em>`}</span>
+        <span class="s">${its.map((i) => [i.ab, i.ym, amtS(i.am, i.cy)].filter(Boolean).map(h).join(" · ")).join(" / ")}</span>`;
+      return `<li>${x.org ? `<button type="button" class="lu-fo" data-oid="${h(x.org.id)}">${inner}</button>` : `<div class="lu-fo">${inner}</div>`}</li>`;
+    };
+    const cand = P.filter((x) => !x.done).length;
+    return `<section class="blk pnl lu-fit lu-pre"><div class="bh"><h3>전작 약정 기관 <small>재약정 후보</small></h3><small class="bu">같은 운용사·같은 이름에서 번호만 작은 이전 호수에 약정한 기관 ${P.length}곳 · 이번 호수 아직 ${cand}곳 · 대시보드 약정내역·기관별 약정 기준${P.some((x) => x.org) ? " · 누르면 기관 상세" : ""}</small></div>
+      <ul class="lu-ml">${top.map(row).join("")}</ul>
+      ${rest.length ? `<ul class="lu-ml" hidden>${rest.map(row).join("")}</ul><button type="button" class="btn sm lu-pmore">더 이전 호수 ${rest.length}곳 더 보기</button>` : ""}</section>`;
+  }
   // 이 라인업 펀드의 기사: 라인업 번호로 맞은 것 + 연동된 약정내역 행(운용사|약칭)으로 맞은 판매 펀드 기사
   function newsKeys(no) {
     const o = (LK && LK.get(no)) || {};
@@ -306,11 +611,61 @@ const Lineup = (() => {
     const K = newsKeys(no);
     return FN.items.filter((x) => (x.funds || []).some((f) => K.has(f.key)));
   }
+  // ── 미팅에서 논의한 펀드(사용자 요청 2026-12-21 '그 밖에' — 개선 점검 21번) ─────────────
+  // 미팅 '관련 미팅'은 글자로만 찾아 241건 중 6건만 잡혔다(원문은 'N호'·'운용사 + 전략'으로 적음). 미팅 기록 funds(docs/CONVERT.md):
+  //   [{ fund: 그때 라인업 펀드 이름, r: 반응, q?: 원문에 펀드 이름이 없어 운용사·전략·호수로 고른 근거 }]
+  // → 펀드 서랍 '제안·논의 이력', 제안 후보 기관의 반응 표시, 미팅 상세·기관 상세의 펀드 칸(app.js)
+  const FR = { "제안": "pp", "관심": "in", "검토": "rv", "자료 요청": "rq", "보류": "hd", "패스": "no", "약정": "cm", "언급": "mn" };
+  const frTag = (x) => `<span class="sg fr fr-${FR[x.r] || "mn"}">${h(x.r || "언급")}</span>${x.q ? `<em class="fq" title="${h("원문에 펀드 이름이 없어 고른 근거 — " + x.q)}">추정</em>` : ""}`;
+  const nk = (s) => String(s || "").toLowerCase().replace(/[^0-9a-z가-힣]+/g, "");
+  let FB = null, TK = null;
+  // 기록된 이름 → 지금 라인업 펀드. 이름이 같으면 그 펀드, 라인업에서 이름이 바뀌었으면 같은 연결 규칙(lineup-link.js score — 번호가 다르면 0)으로 하나만 맞을 때
+  function fundBy(name) {
+    if (!D || !name) return null;
+    if (!FB || FB.d !== D) FB = { d: D, m: new Map(), P: null };
+    const k = nk(name); if (FB.m.has(k)) return FB.m.get(k);
+    let f = D.funds.find((x) => nk(x.fund) === k) || null;
+    if (!f) {
+      FB.P = FB.P || D.funds.map(LuLink.prep);
+      let best = 0, who = [];
+      FB.P.forEach((F) => { const s = LuLink.score(F, name); if (s > best) { best = s; who = [F.f]; } else if (s && s === best) who.push(F.f); });
+      f = best >= 2 && who.length === 1 ? who[0] : null;
+    }
+    FB.m.set(k, f); return f;
+  }
+  // 펀드 번호 → [{ m: 미팅, x: funds 항목 }] (최근 미팅 먼저)
+  function talksOf(no) {
+    if (!D) return [];
+    const MM = typeof M !== "undefined" && Array.isArray(M) ? M : [];
+    if (!TK || TK.d !== D || TK.M !== MM || TK.n !== MM.length) {
+      const map = new Map();
+      MM.forEach((m) => (Array.isArray(m.funds) ? m.funds : []).forEach((x) => {
+        const f = x && fundBy(x.fund); if (!f) return;
+        const a = map.get(f.no) || []; if (!a.some((y) => y.m === m)) a.push({ m, x }); map.set(f.no, a);
+      }));
+      map.forEach((a) => a.sort((p, q) => String(q.m.date || "").localeCompare(String(p.m.date || ""))));
+      TK = { d: D, M: MM, n: MM.length, map };
+    }
+    return TK.map.get(no) || [];
+  }
+  // 서랍 '제안·논의 이력' — 기관·날짜·반응, 줄 = 미팅 글에서 펀드(없으면 운용사)가 나온 첫 줄
+  function talkHtml(f, tk, m) {
+    const F = LuLink.prep(f), orgs = new Set(tk.map((t) => t.m.org)).size;
+    const row = (t) => {
+      const p = (m.mt.find((y) => y.m === t.m) || {}).p;
+      const ln = (LuLink.lineOf(t.m, p || null, p ? null : F.main) || "").replace(/^[-*•·\s]+/, "") || (t.x.q ? `(${t.x.q})` : "");
+      return `<li><button type="button" class="lu-mi" data-mid="${h(t.m.id)}"><span class="d">${h(dot(t.m.date))}</span><span class="o"><b>${h(t.m.org)}</b>${frTag(t.x)}${t.m.category && t.m.category !== "LP" ? `<em class="lu-mk">${h(t.m.category)} 미팅</em>` : ""}</span>${ln ? `<span class="s">${h(ln.length > 160 ? ln.slice(0, 158) + "…" : ln)}</span>` : ""}</button></li>`;
+    };
+    return `<section class="blk pnl lu-mts lu-tks"><div class="bh"><h3>제안·논의 이력</h3><small class="bu">미팅 기록에 이 펀드를 '논의한 펀드'로 적은 미팅 ${tk.length}건 · 기관 ${orgs}곳 · 반응은 원문에 적힌 것만 · '추정' = 원문에 펀드 이름이 없어 운용사·전략·호수로 고름 · 누르면 그 미팅</small></div>
+      <ul class="lu-ml">${tk.map(row).join("")}</ul></section>`;
+  }
+  const tkSum = (tk) => Object.keys(FR).map((r) => [r, tk.filter((t) => (t.x.r || "언급") === r).length]).filter((x) => x[1]).map(([r, n]) => `${r} ${n}`).join(" · ");
+
   function lkLabel(no) {
     if (!LK) return lkErr ? "연동 정보" : "연동 정보 <i>…</i>";
-    const m = model(no);
+    const m = model(no), tk = talksOf(no), tids = new Set(tk.map((t) => t.m.id));
     const f = D && D.funds.find((x) => x.no === no), fc = f && f.status !== "모집 완료" ? cands(f).list.length : 0;
-    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["미팅", m.mt.length + m.mg.length, "건"], ["기사", newsOf(no).length, "건"], ["후보", fc, "곳"]]
+    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["논의", tk.length, "건"], ["미팅", m.mt.concat(m.mg).filter((x) => !tids.has(x.m.id)).length, "건"], ["기사", newsOf(no).length, "건"], ["후보", fc, "곳"], ["전작", prevOf(no).length, "곳"]]
       .filter((x) => x[1]).map(([l, n, u]) => `<span>${l} <b>${n}</b>${u}</span>`);
     return ps.length ? `연동 ${ps.join("")}` : "연동 정보";
   }
@@ -322,12 +677,13 @@ const Lineup = (() => {
     if (!el) { el = document.createElement("div"); el.id = "luDd"; el.className = "dd-wrap"; document.body.appendChild(el); }
     el.innerHTML = `<div class="dd-back" data-x="1"></div><aside class="dd lu-dd" role="dialog" aria-modal="true" aria-labelledby="luDdT">
       <header class="dd-h"><div><div class="eyebrow">펀드 연동 정보 · ${h(f.ac)}${f.status && f.status !== "-" ? " · " + h(f.status) : ""}</div><h3 id="luDdT">${h(f.fund)}</h3><div class="lu-dgp">${h(f.gp)}</div></div>
-        <button type="button" class="btn sm" data-x="1">닫기</button></header>
+        <span class="lu-dbt"><button type="button" class="btn sm lu-add" data-add="${f.no}" aria-pressed="${inCart(f)}" title="LP용 요약(카톡·메일 글·인쇄)에 담기">${addLabel(inCart(f))}</button><button type="button" class="btn sm" data-x="1">닫기</button></span></header>
       <div id="luDdB"><div class="dd-none">연동 정보를 모으는 중…</div></div></aside>`;
     el.hidden = false; document.body.classList.add("dd-on-body");
     if (!(history.state && history.state.lu)) { try { history.pushState({ lu: no }, "", location.hash); } catch (e) {} }
     $$("[data-x]", el).forEach((b) => b.onclick = () => closeLink());
-    $(".dd-h .btn", el).focus();
+    $(".lu-add", el).onclick = () => toggleCart(f);
+    $(".dd-h [data-x]", el).focus();
     Promise.all([links(), news()]).then(() => { if (cur === no && !el.hidden) paintLink(f); });
   }
   function closeLink(fromPop) {
@@ -367,8 +723,16 @@ const Lineup = (() => {
       K.push({ l: "약정내역 수수료 (USD, 2022~)", v: sum(m.com, "ft"), f: "usd2", cu: 1, s: fcT ? `${fcT}${one ? "" : " (약정 통화분)"} · 기관별 합계` : "기관별 수수료 합계" }); }
     if (m.led.length) K.push({ l: "수수료 입금", v: sum(m.led, "k"), f: "wk", u: "억", s: `${m.led.length}건${ledLast ? " · 최근 입금결의일 " + ledLast : ""}` });
     if (m.rev.length) K.push({ l: "수익 인식 (2018~)", v: sum(m.rev, "k"), f: "wk", u: "억", s: `${m.rev.length}건` });
-    if (m.mt.length + m.mg.length) K.push({ l: "관련 미팅", v: m.mt.length + m.mg.length, f: "n0", u: "건", s: `펀드 언급 ${m.mt.length} · 운용사 ${m.mg.length}` });
+    // 제안·논의 이력에 든 미팅은 '관련 미팅'에서 뺀다(같은 미팅이 두 번 나오지 않게)
+    const tk = talksOf(f.no), tids = new Set(tk.map((t) => t.m.id)), mt = m.mt.filter((x) => !tids.has(x.m.id)), mg = m.mg.filter((x) => !tids.has(x.m.id));
+    if (tk.length) K.push({ l: "제안·논의", v: tk.length, f: "n0", u: "건", s: `기관 ${new Set(tk.map((t) => t.m.org)).size}곳 · ${tkSum(tk)}` });
+    if (mt.length + mg.length) K.push({ l: "관련 미팅", v: mt.length + mg.length, f: "n0", u: "건", s: `펀드 언급 ${mt.length} · 운용사 ${mg.length}` });
     const S = [];   // [{ id, l, n, blocks | html }]
+    if (D.diff && (f.chg || f.nw)) {   // 이번 갱신에서 바뀐 칸 — 이전 → 지금(셀 글자 그대로)
+      const df = D.diff, cur = (k) => (k === "ts" ? "" : f[k]);
+      S.push({ id: "lchg", l: "변경", n: f.nw ? 1 : f.chg.length, html: `<section class="blk pnl lu-mts lu-cdd"><div class="bh"><h3>이번 갱신 변경</h3><small class="bu">${h(dot(df.from))} → ${h(dot(df.to))} 라인업 갱신${f.nw ? "에 새로 들어온 펀드" : `에서 바뀐 칸 ${f.chg.length}개 · 이전 → 지금`}</small></div>
+        ${f.nw ? "" : `<dl class="lu-cdl">${f.chg.map((c) => `<dt>${h(LBL[c.k] || c.k)}</dt><dd><p class="a"><b>이전</b>${h(c.a || "-")}</p><p class="b"><b>지금</b>${h(cur(c.k) || "-")}</p></dd>`).join("")}</dl>`}</section>` });
+    }
     const tbl = (id, title, sub, cols, rows, x) => Object.assign({ t: "table", id, title, sub, cols, rows: rows.map((r, i) => Object.assign({ _i: i }, r)) }, x || {});
     if (m.com.length) {
       const chips = m.chips.map((c) => c.org ? `<button type="button" class="lu-oc" data-oid="${h(c.org.id)}" title="기관 상세로">${h(c.l)}</button>` : `<span class="lu-oc">${h(c.l)}</span>`).join("");
@@ -382,6 +746,8 @@ const Lineup = (() => {
       const fyCols = FYC.slice(0, 3).concat(nonU.map((X) => T_("c_" + X, `수수료(${X}${curs.length > 1 ? " 약정분" : ""})`, "m2")), FYC[3]);
       if (m.fy.length > 1) S.push({ id: "ly", blocks: [tbl("ly", "연도별 수수료", "약정내역(2022~) 기관 합계 · 수수료율 = 수수료 ÷ USD 환산", fyCols, m.fy.map((z) => ({ c: z })), { compact: 1 })] });
     }
+    if (tk.length) S.push({ id: "ltk", l: "제안·논의", n: tk.length, html: talkHtml(f, tk, m) });
+    { const ph = prevHtml(f); if (ph) S.push({ id: "lpv", l: "전작 약정", n: prevOf(f.no).length, html: ph }); }
     if (f.status !== "모집 완료") { const fh = fitHtml(f, m), fc = fh ? cands(f).list.length : 0; if (fh) S.push({ id: "lp", l: "제안 후보", n: fc, html: fh }); }
     if (m.cons.length) S.push({ id: "lt", l: "계약", n: m.cons.length, blocks: [tbl("lt", "계약", "PA 계약 현황(2023~)", [
       T_("dt", "계약일", "date"), T_("cp", "계약 상대방"), T_("ty", "계약 종류"), T_("st", "체결현황·구분", "tag"), T_("fe", "Fee"), T_("fd", "관련 펀드 표기"),
@@ -411,15 +777,15 @@ const Lineup = (() => {
       T_("fd", "당사 펀드"), T_("ck", "약정(억원)", "wk"), T_("dr", "누적 인출(억원)", "wk"), T_("nav", "NAV(억원)", "wk"), T_("irr", "XIRR", "pct"), T_("moic", "MOIC", "x2"), T_("dpi", "DPI", "x2"),
       T_("dp", "심사부", "text", { d: 1 }), T_("cd", "약정일", "text", { d: 1 }), T_("sdd", "최초 설정일", "date", { d: 1 }), T_("md", "만기일", "date", { d: 1 }), T_("sl", "판매사", "text", { d: 1 }),
       T_("co", "공동투자자", "text", { d: 1 }), T_("tg1", "투자대상", "text", { d: 1 }), T_("last", "최근 거래일", "date", { d: 1 })], m.sd)] });
-    if (m.mt.length + m.mg.length) {
+    if (mt.length + mg.length) {
       const one = (x, k) => {
         const ln = LuLink.lineOf(x.m, x.p, x.p ? null : x.k).replace(/^[-*•·\s]+/, "");
         const kind = k === "mt" ? "펀드 언급" : x.gp ? "운용사 미팅" : x.p ? "시리즈 언급" : "운용사 언급";
         return `<li><button type="button" class="lu-mi" data-mid="${h(x.m.id)}"><span class="d">${h(dot(x.m.date))}</span><span class="o"><b>${h(x.m.org)}</b><em class="lu-mk${k === "mt" ? " on" : ""}">${kind}</em></span>${ln ? `<span class="s">${h(ln.length > 160 ? ln.slice(0, 158) + "…" : ln)}</span>` : ""}</button></li>`;
       };
-      const mg = m.mg, top = mg.slice(0, 6), rest = mg.slice(6);
-      S.push({ id: "lmt", l: "미팅", n: m.mt.length + m.mg.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 미팅</h3><small class="bu">펀드 이름·약칭이 나온 미팅 ${m.mt.length}건 · 운용사 미팅·언급 ${mg.length}건 · 누르면 그 미팅</small></div>
-        <ul class="lu-ml">${m.mt.map((x) => one(x, "mt")).join("")}${top.map((x) => one(x, "mg")).join("")}</ul>
+      const top = mg.slice(0, 6), rest = mg.slice(6);
+      S.push({ id: "lmt", l: "미팅", n: mt.length + mg.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 미팅</h3><small class="bu">펀드 이름·약칭이 나온 미팅 ${mt.length}건 · 운용사 미팅·언급 ${mg.length}건${tk.length ? " · 제안·논의 이력에 든 미팅은 뺌" : ""} · 누르면 그 미팅</small></div>
+        <ul class="lu-ml">${mt.map((x) => one(x, "mt")).join("")}${top.map((x) => one(x, "mg")).join("")}</ul>
         ${rest.length ? `<ul class="lu-ml" hidden>${rest.map((x) => one(x, "mg")).join("")}</ul><button type="button" class="btn sm lu-mmore">운용사 미팅·언급 ${rest.length}건 더 보기</button>` : ""}</section>` });
     }
     const nw = newsOf(f.no);
@@ -450,6 +816,7 @@ const Lineup = (() => {
     $$("[data-j]", B).forEach((b) => b.onclick = () => { const t = $(`#luS-${b.dataset.j}`, B); if (t) t.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
     const mm = $(".lu-mmore", B); if (mm) mm.onclick = () => { const u = mm.previousElementSibling; u.hidden = false; mm.remove(); };
     const fm = $(".lu-fmore", B); if (fm) fm.onclick = () => { const u = fm.previousElementSibling; u.hidden = false; fm.remove(); };
+    const pm = $(".lu-pmore", B); if (pm) pm.onclick = () => { const u = pm.previousElementSibling; u.hidden = false; pm.remove(); };
   }
 
   // ── 라인업 펀드 ↔ 수요 기관(사용자 요청 2026-12-21 '2단계' — 개선 점검 7번) ─────────────
@@ -534,12 +901,12 @@ const Lineup = (() => {
   // 서랍 '제안 후보 기관' 칸
   function fitHtml(f, m) {
     const c = cands(f); if (!c.list.length) return "";
-    const fundMt = new Set((m.mt || []).map((x) => x.m.id));
+    const fundMt = new Set((m.mt || []).map((x) => x.m.id)), prevOrg = new Set(prevOf(f.no).filter((x) => x.org).map((x) => x.org.id)), tk = talksOf(f.no);
     const row = (x) => {
       const ms = typeof meetingsOf === "function" ? meetingsOf(x.o).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
-      const fm = ms.find((y) => fundMt.has(y.id)), v = x.hit[0][1];
+      const fm = ms.find((y) => fundMt.has(y.id)), v = x.hit[0][1], pv = prevOrg.has(x.o.id), t = tk.find((y) => ms.includes(y.m));   // 이 기관과 이 펀드를 논의한 가장 최근 미팅
       return `<li><button type="button" class="lu-fo" data-oid="${h(x.o.id)}"><span class="o"><b>${h(x.o.name)}</b><small>${h(x.o.type || "")}</small></span>
-        <span class="k">${x.hit.map(([k, vv]) => sgTag(k, vv)).join("")}${oeTag(x.ov)}${fm ? `<em class="lu-mk on">이 펀드 언급 미팅 ${h(dot(fm.date).slice(5))}</em>` : ""}</span>
+        <span class="k">${x.hit.map(([k, vv]) => sgTag(k, vv)).join("")}${oeTag(x.ov)}${pv ? `<em class="lu-rt" title="이 펀드의 이전 호수에 약정한 기관">전작 약정</em>` : ""}${t ? `<em class="lu-mk on" title="미팅 기록의 논의한 펀드">논의 ${h(dot(t.m.date).slice(5))}</em>${frTag(t.x)}` : fm ? `<em class="lu-mk on">이 펀드 언급 미팅 ${h(dot(fm.date).slice(5))}</em>` : ""}</span>
         ${v.note ? `<span class="s">${h(v.note)}</span>` : ""}<span class="d">${v.date ? `신호 ${h(dot(v.date))}` : "신호 날짜 없음"}${isOld(v) ? " · 6개월 넘음" : ""} · ${ms[0] ? `최근 미팅 ${h(dot(ms[0].date))}` : "미팅 기록 없음"}</span></button></li>`;
     };
     const now = c.list.filter((x) => !isOld(x.hit[0][1])), old = c.list.filter((x) => isOld(x.hit[0][1]));
@@ -549,5 +916,7 @@ const Lineup = (() => {
       ${old.length ? `<ul class="lu-ml lu-old" hidden>${old.map(row).join("")}</ul><button type="button" class="btn sm lu-fmore">6개월 넘은 신호 ${old.length}곳 더 보기</button>` : ""}</section>`;
   }
 
-  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag, byGp, rowFunds, pill };
+  // 점검(tests/smoke.mjs)에서 가상 펀드를 넣고 뺀 뒤 연동 캐시를 비운다
+  function _reset() { LK = null; lkP = null; lkErr = false; PV = null; FB = null; TK = null; PREP = null; }
+  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag, byGp, rowFunds, pill, when, tags, nextCl, fundBy, talksOf, frTag, FR, _reset };
 })();

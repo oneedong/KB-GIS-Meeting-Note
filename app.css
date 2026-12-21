@@ -886,6 +886,21 @@ body.gs-on .band{z-index:31}
 .o-rc .h-sub,.o-luf .h-sub{font:500 11.5px var(--f-body);color:var(--muted);margin-left:2px}
 .o-rc .tl .s{-webkit-line-clamp:1}
 .o-rcall{margin-top:6px}
+/* 논의한 라인업 펀드(그 밖에 ②, 2026-12-21 — 미팅 funds): 미팅 상세 옆칸·기관 상세 칸·미팅 이력 줄. 반응 표시 .fr·추정 .fq 는 lineup.css */
+.obody .o-tk{order:4}
+.o-tk .h-sub{font:500 11.5px var(--f-body);color:var(--muted);margin-left:2px}
+.fitrow.tkrow{grid-template-columns:minmax(0,1fr) auto}
+@media (max-width:760px),(pointer:coarse){.fitrow.tkrow{grid-template-columns:minmax(0,1fr)}.fitrow.tkrow .k{grid-column:1}}
+.mfd{display:grid;gap:0;border-top:1px solid var(--line)}
+.mfd>.lab{padding:9px 0 1px}
+.mfd-b{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;width:100%;padding:7px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.mfd-b:last-child{border-bottom:0}
+.mfd-b:hover{background:var(--hover)}
+.mfd-b b{font-size:13.5px;font-weight:600;line-height:1.45;text-decoration:underline;text-decoration-color:var(--kb-gold);text-underline-offset:3px}
+.mfd-t{display:inline-flex;align-items:center;gap:4px}
+.mbody>.mside>.mfd{order:3}
+.tl .s.fd{color:var(--fg);opacity:.9}
+.tl .s.fd b{font:700 11px var(--f-body);color:var(--kb-gold);margin-right:4px}
 .dzgo{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
 .dzgo:empty{display:none}
 .dzb{font:600 12px var(--f-body);padding:3px 9px;border:1px solid var(--line);border-radius:2px;background:var(--panel);color:var(--fg);cursor:pointer}

@@ -161,6 +161,17 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
       L.people.map((x) => x.id).join() === 'p-l1' && L.meetings.some((x) => x.id === '20260204-x') && !L.meetings.some((x) => x.id === '20260203-x') && L.assets.some((x) => x.id === '20260203-x' && x.h[0].k === 'PE Buyout')
       && L.back.map((x) => x.id).join() === 'p-l2' && L.split.some((x) => x.f === '부서' && [x.a, x.b].sort().join() === '인프라,인프라투자실') && /^DB 입력 점검 — 프로필 없는 기관의 인물 1명/.test(txt), JSON.stringify(L));
     try { unlinkSync(lf); } catch {} }
+  { // 논의한 펀드(funds, docs/CONVERT.md 미팅 칸): 반응 값·칸 이름·같은 펀드 두 번은 거부, --lineup 이면 라인업에 없는 이름은 경고(가까운 이름 제안)
+    const f = tmp('upsert-db5', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8'))), lu = join(ROOT, 'tests/lineup-fixture.json');
+    const up = (funds, ...a) => { try { return { ok: true, out: execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, tmp('upsert-patch', { meetings: [{ ...base, id: '20260205-x', body: '- 가상 펀드 소개', funds }] }), '--dry-run', ...a], { encoding: 'utf8', stdio: 'pipe' }) }; }
+      catch (e) { return { ok: false, out: String(e.stdout || '') + String(e.stderr || '') }; } };
+    const a = up([{ fund: 'Sample Fund I', r: '관심' }, { fund: 'Demo Fund II', r: '자료 요청', q: '가상 근거' }, { fund: '가상 Core Fund' }], '--lineup', lu);
+    const b = up([{ fund: 'Sample Fund I', r: '좋음' }]), c = up([{ fund: 'Sample Fund I', r: '관심', note: 'x' }]), d = up([{ fund: 'Sample Fund I' }, { fund: 'sample fund i', r: '검토' }]), e = up([{ fund: 'Sample Fund I', r: '관심', q: ' ' }]);
+    const w = up([{ fund: 'Sample Fund One', r: '관심' }], '--lineup', lu), n = up([{ fund: 'Sample Fund I', r: '관심' }]);
+    ok('논의한 펀드 검사(upsert): 반응 8가지만·fund·r·q 칸만·같은 펀드 두 번·빈 근거는 거부, --lineup 이면 라인업에 없는 이름 경고, 없으면 대조 안 함 알림',
+      a.ok && !/funds\[/.test(a.out) && !b.ok && b.out.includes('r "좋음"') && !c.ok && c.out.includes('모르는 칸 note') && !d.ok && d.out.includes('같은 펀드 두 번') && !e.ok && e.out.includes('q 는 원문 표기')
+      && w.ok && w.out.includes('"Sample Fund One" — 라인업에 같은 이름 없음') && n.ok && n.out.includes('알림  논의한 펀드(funds) 이름은 대조하지 않았습니다'), JSON.stringify({ a, b, c, d, e, w, n }));
+  }
 }
 
 // 전략 신호 갱신 후보(scripts/signals.mjs): 신호보다 새 미팅에 나온 전략 = 갱신 후보, 신호 없는 전략 = 새 신호 후보, GP 는 빼고
@@ -775,7 +786,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('라인업 검색(여러 단어 모두 포함·표시)', (await page.locator('#luBody .lu-f').count()) === 1 && (await page.locator('#luBody mark').count()) >= 1);
   await page.fill('#luq', '');
   await page.locator('#luNew').click();
-  ok('라인업: 최근 수정만(6일 안)', (await page.locator('#luBody .lu-f').count()) === 2);
+  ok('라인업: 이번 갱신만(가상 diff — 칸이 바뀐 펀드 1 + 새 펀드 1)', (await page.locator('#luBody .lu-f').count()) === 2 && /이번 갱신\s*2/.test(await page.textContent('#luNew')));
   await page.locator('#luNew').click();
   await page.selectOption('#luSt', '모집 완료');
   ok('라인업: 상태 거르기', (await page.locator('#luBody .lu-f').count()) === 1);
@@ -784,7 +795,81 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('라인업: 자산군 고르기', (await page.locator('#luBody .lu-f').count()) === 1);
   await page.locator('.lu-seg button[data-ac=""]').click();
   ok('라인업 가로 넘침 없음', await noX());
+  { // 거르기·정렬·이번 갱신 변동·담기(그 밖에 ②, 2026-12-21) — 셀 글자는 그대로 두고 칸 글자에서 읽기만
+    const r = await page.evaluate(async () => {
+      const D = await Lineup.data(), W = ["'27.03", "'26.Q2", "'27.1Q", "'26.06.15", "'27초", "'26말", "'26.H2", "'26.03초", "'26.03 중순", "'26.13", '미정'].map((s) => { const w = Lineup.when(s); return w ? w.d + (w.exact ? '!' : '') : '-'; });
+      const R = Lineup.when("'26말~'27초"), T = D.funds.map((f) => { const t = Lineup.tags(f); return `${f.no}:${t.cur.join('+')}/${t.geo.join('+')}/${t.str}`; });
+      const td = window.today, at = (d) => { window.today = () => d; const c = Lineup.nextCl(D.funds[0]); return c ? [c.n && c.n.raw, c.F && c.F.raw, c.key].join('|') : '-'; };
+      const C = [at('2026-05-01'), at('2026-12-21'), at('2027-04-01')]; window.today = td;
+      return { W, R: R.raw + '|' + R.d, T, C };
+    });
+    ok("라인업 일정 읽기: '27.03·'26.Q2·'27.1Q·'26.06.15·'27초·'26말·'26.H2·'26.03초·'26.03 중순 → 정렬 날짜, 범위는 글자 그대로", r.W.join() === '2027-03-31,2026-06-30,2027-03-31,2026-06-15!,2027-02-28,2026-12-31,2026-12-31,2026-03-05,2026-03-15,-,-' && r.R === "'26말~'27초|2026-12-31", JSON.stringify(r));
+    ok('라인업 꼬리표: 통화(목표규모·일정·구조의 $·€)·지역(글로벌·OECD 묶음)·구조', r.T.join('|') === '1:USD/북미/Closed-end|2:/글로벌·OECD/Open-end·Evergreen|3:EUR/유럽/Closed-end|4:/글로벌·OECD/Open-end·Evergreen', r.T.join('|'));
+    ok('다음 클로징: 지난 일정은 빼고 이른 것(다음 클로징 → Final close → 다 지나면 없음)', r.C.join(' ; ') === "'26.06|'27.03|2026-06-30 ; |'27.03|2027-03-31 ; -", r.C.join(' ; '));
+    const nos = () => page.evaluate(() => [...document.querySelectorAll('#luBody .lu-f')].map((e) => e.dataset.no).join());
+    await page.selectOption('#luCur', 'EUR'); const a1 = await nos(), c1 = await page.locator('#luClr').isVisible();
+    await page.selectOption('#luCur', ''); await page.selectOption('#luGeo', '글로벌·OECD'); const a2 = await nos();
+    await page.selectOption('#luStr', 'Closed-end'); const a3 = await page.locator('#luBody .empty').isVisible();
+    await page.locator('#luClr').click(); const a4 = await nos();
+    ok("라인업 거르기: 통화·지역·구조(겹치면 모두 맞는 것), '조건 지우기'로 처음 목록", a1 === '3' && c1 && a2 === '2,4' && a3 && a4 === '1,2,3,4'
+      && (await page.evaluate(() => ['#luCur', '#luGeo', '#luStr'].map((s) => document.querySelector(s).value).join(''))) === '', [a1, c1, a2, a3, a4].join(' / '));
+    await page.evaluate(() => { window.__td = window.today; window.today = () => '2026-12-21'; });
+    await page.selectOption('#luSort', 'close');
+    const secs = () => page.evaluate(() => [...document.querySelectorAll('#luBody .lu-sec')].map((x) => x.querySelector('h3').firstChild.textContent.trim() + ':' + [...x.querySelectorAll('.lu-f')].map((e) => e.dataset.no).join()));
+    const so = await secs(), cl = await page.locator('#luBody .lu-f[data-no="1"] .lu-cl').textContent().catch(() => '');
+    await page.selectOption('#luSort', 'lm'); const sl = await secs();
+    await page.selectOption('#luSort', '');
+    await page.evaluate(() => { window.today = window.__td; delete window.__td; });
+    ok("라인업 정렬: 클로징 가까운 순(일정 없음·지남은 아래 — 모집 중·상시·완료 순)·최근 수정 순, 카드에 다가오는 클로징", so.join('|') === '다가오는 클로징 가까운 순:1|클로징 일정 없음·지남:4,2,3'
+      && cl === "Final close '27.03" && sl.join('|') === '최근 수정 순:1,2,3,4' && (await page.locator('#luBody .lu-sec').count()) === 2, JSON.stringify({ so, cl, sl }));
+    const cg = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#luChg .lu-cr')].map((b) => b.dataset.cgo + ':' + b.querySelector('.k').textContent.trim()),
+      sub: document.querySelector('#luChg .bu').textContent, del: document.querySelector('#luChg .lu-del').textContent,
+      cx: [...document.querySelectorAll('#luBody .lu-f[data-no="1"] .lu-cx')].map((e) => [...e.classList].filter((c) => c !== 'lu-c' && c !== 'lu-cx').join()),
+      nw: !!document.querySelector('#luBody .lu-f[data-no="2"] .lu-cxt.nw'), other: document.querySelectorAll('#luBody .lu-f:not([data-no="1"]) .lu-cx').length }));
+    ok('이번 갱신 변동: 새 펀드 먼저·바뀐 칸 이름·빠진 펀드, 카드에 바뀐 칸만 표시', cg.rows.join('|') === '2:새 펀드|1:모집 일정·현황' && /바뀐 펀드 1개 · 칸 1개 · 새 펀드 1개 · 빠진 펀드 1개/.test(cg.sub)
+      && cg.del.includes('가상 Old Fund III') && cg.cx.join() === 'lu-timeline' && cg.nw && cg.other === 0, JSON.stringify(cg));
+    await page.locator('#luBody .lu-f[data-no="1"] .lu-timeline .lu-pv').click();
+    const pvb = page.locator('#luBody .lu-f[data-no="1"] .lu-timeline .lu-pvb');
+    ok("바뀐 칸 '이전 글자' → 전 갱신 글자(서랍은 안 열림)", await pvb.isVisible() && (await pvb.textContent()).includes("1st close '26.06") && (await pvb.textContent()).includes('2026.11.10') && !(await page.locator('#luDd').isVisible().catch(() => false)));
+    await page.locator('#luChg [data-cgo="1"]').click();
+    const hit = await page.evaluate(() => [...document.querySelectorAll('#luBody .lu-f.lu-hit')].map((e) => e.dataset.no).join());
+    await page.locator('#luBody .lu-f[data-no="1"] .lu-lk').click();
+    await page.locator('#luS-lchg dl').waitFor({ timeout: 5000 }).catch(() => {});
+    const cd = await page.locator('#luS-lchg').textContent().catch(() => '');
+    await page.locator('#luDd .dd-h [data-x]').click();
+    ok("변동 줄 → 그 펀드 카드로, 서랍 '이번 갱신 변경'(이전 → 지금)", hit === '1' && cd.includes('모집 일정·현황') && cd.includes("이전1st close '26.06") && cd.includes("지금1st close '26.06 / Final close '27.03 예정"), hit + ' ' + cd);
+    // 담기 → LP용 요약: 카톡·메일 글(칸 글자 그대로 + 엑셀 각주, 원본 파일·수정일·비고 없음)·인쇄용 보기
+    await page.locator('#luBody .lu-f[data-no="1"] .lu-add').click();
+    await page.locator('#luBody .lu-f[data-no="3"] .lu-add').click();
+    const ct = await page.evaluate(async () => { let got = ''; const w = navigator.clipboard.writeText; navigator.clipboard.writeText = async (t) => { got = t; };
+      document.querySelector('#luCCopy').click(); await new Promise((res) => setTimeout(res, 150)); navigator.clipboard.writeText = w;
+      return { got, bar: document.querySelector('#luCart').textContent, on: [...document.querySelectorAll('#luBody .lu-add[aria-pressed="true"]')].map((b) => b.dataset.add).join(), dd: !!(document.querySelector('#luDd') && !document.querySelector('#luDd').hidden) }; });
+    const L = ct.got.split('\n');
+    ok('담기(카드 단추 — 서랍은 안 열림) → 아래 막대 담은 펀드 2', ct.on === '1,3' && /담은 펀드 2/.test(ct.bar) && ct.bar.includes('Sample Fund I · 가상 Senior Loan Fund II') && !ct.dd, JSON.stringify(ct));
+    ok('요약 복사: 제목·기준일, 펀드마다 칸 글자 그대로(- 칸은 뺌), 끝에 엑셀 각주 — 원본 파일·수정일·비고는 안 넣음', L[0] === '[가상] Fund Line-up' && L[1] === '선택 펀드 2개 · 기준일 2026.11.17'
+      && L.includes('■ 1. Sample Fund I') && L.includes('■ 2. 가상 Senior Loan Fund II') && L.includes('· 목표규모: €2bn') && L.includes("· 모집 일정: 1st close '26.06 / Final close '27.03 예정")
+      && L.filter((l) => l.startsWith('· 투자대상')).length === 1 && L[L.length - 1] === "※ '-' 표기는 미공개 또는 확인되지 않은 항목입니다." && !/가상_라인업|'26\.11\.17|분기 환매/.test(ct.got), ct.got);
+    await page.locator('#luCPrint').click();
+    const pr = await page.evaluate(() => { const el = document.querySelector('#luPrint'); return { vis: !el.hidden, n: el.querySelectorAll('.lu-pf').length, s: el.querySelector('.lu-ph .s').textContent,
+      src: /가상_라인업|'26\.11\.17/.test(el.textContent), on: document.body.classList.contains('lu-printing'), go: document.activeElement && document.activeElement.id }; });
+    await page.keyboard.press('Escape');
+    await page.locator('#luPrint').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+    ok('인쇄용 보기: 담은 펀드 2개 A4(출처 없음, 인쇄 단추에 초점) · Esc 로 닫으면 라인업 그대로', pr.vis && pr.n === 2 && pr.s === '선택 펀드 2개 · 기준일 2026.11.17' && !pr.src && pr.on && pr.go === 'luPGo'
+      && await page.locator('#luPrint').isHidden() && !(await page.evaluate(() => document.body.classList.contains('lu-printing'))) && await page.locator('#luBody .lu-f').first().isVisible(), JSON.stringify(pr));
+    await page.locator('#luBody .lu-f[data-no="2"] .lu-lk').click();
+    await page.locator('#luDd .lu-add').click();
+    const c3 = await page.evaluate(() => [document.querySelector('#luDd .lu-add').textContent, document.querySelector('#luCart b').textContent].join('|'));
+    await page.locator('#luDd .dd-h [data-x]').click();
+    await page.locator('#luCClr').click();
+    ok("서랍에서도 담기 · '비우기'로 막대 사라짐", c3 === '담음 ✓|담은 펀드 3' && await page.locator('#luCart').isHidden() && (await page.locator('#luBody .lu-add[aria-pressed="true"]').count()) === 0, c3);
+    ok('라인업 거르기·담기 뒤 가로 넘침 없음', await noX());
+  }
   // 판매·라인업 펀드 기사(가상 5건): 탭 위 목록 4건 + 더 보기, 판매·라인업 표시, javascript: 주소는 링크로 만들지 않음
+  if (vp.width < 760) {   // 휴대폰: 목록은 한 줄(건수·최근 기사)로 접혀 있다가 누르면 펼침
+    await page.locator('#luNOpen').waitFor({ timeout: 5000 });
+    ok('휴대폰 라인업: 펀드 기사는 한 줄로 접힘(누르면 펼침)', /판매·라인업 펀드 기사 5건/.test(await page.textContent('#luNOpen')));
+    await page.locator('#luNOpen').click();
+  }
   await page.locator('#luNews .lu-news').waitFor({ timeout: 5000 });
   ok('펀드 기사: 목록 4건 + 1건 더 보기', (await page.locator('#luNews .lu-ml > li').count()) === 4 && /1건 더 보기/.test(await page.locator('#luNMore').textContent()));
   ok('펀드 기사: 영문 기사는 한글 제목·원문 링크(새 창)', (await page.locator('#luNews a.lu-mi[href="https://example.com/news/t1"][target="_blank"]', { hasText: '샘플 캐피탈' }).count()) === 1);
@@ -815,6 +900,54 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup-link.png`) });
   await page.keyboard.press('Escape');
   ok('연동 서랍: Esc 로 닫기', await page.locator('#luDd').isHidden());
+  { // 전작 약정 기관(그 밖에 ②): 가상 후속 펀드(Sample Harbor Fund II)와 대시보드 약정내역 행(이전 호수 I — 가상기관C·샘공, 이번 호수 II — 샘공)을 잠깐 넣으면
+    //   이전 호수 약정 기관이 재약정 후보로(이번 호수도 약정한 기관은 아래). 이름이 운용사 이름·일반어뿐이라 번호만 맞는 경우(가상 Sample Fund II ← Sample Fund I)는 붙이지 않는다
+    const pv = await page.evaluate(async () => {
+      const D = await Lineup.data(), dz = await Dash.data(), base = { gp: 'Sample Capital', ac: 'Private Credit', type: 'Debt', strategy: 'Direct Lending', target: '-', geo: '북미', structure: 'Closed-end', size: '-', ret: '-', status: '모집 예정', timeline: '-', overview: '가상 후속 펀드', details: '-', track: '-', lastmod: "'26.11.17", lm: '2026-11-17' };
+      const cm = dz.sheets.flatMap((x) => x.view || []).find((v) => v.id === 'cm');
+      const row = (ab, lp, am, ym) => ({ c: { ab, lp, gp: 'Sample Capital', cy: 'USD', am, ym, st: '수취완료', u2025: am, f2025: am / 1000, r2025: 0.001, ft: am / 1000 } });
+      cm.secs.push({ h: 'Sample Harbor Fund I', s: 'Sample Capital', rows: [row('Sample Harbor Fund I', '샘공', 4e6, '2024-05'), row('Sample Harbor Fund I', '가상기관C', 6e6, '2023-11')] },
+        { h: 'Sample Harbor Fund II', s: 'Sample Capital', rows: [row('Sample Harbor Fund II', '샘공', 3e6, '2026-02')] });
+      D.funds.push({ ...base, no: 5, fund: 'Sample Harbor Fund II' }, { ...base, no: 6, fund: 'Sample Fund II' });
+      const wait = async (fn) => { for (let i = 0; i < 60 && !fn(); i++) await new Promise((res) => setTimeout(res, 100)); };
+      Lineup._reset(); Lineup.openLink(5);
+      await wait(() => document.querySelector('#luS-lpv li'));
+      const out = { rows: [...document.querySelectorAll('#luS-lpv li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()), oid: [...document.querySelectorAll('#luS-lpv [data-oid]')].map((b) => b.dataset.oid).join(),
+        bu: (document.querySelector('#luS-lpv .bu') || {}).textContent || '' };
+      Lineup.openLink(6);
+      await wait(() => (document.querySelector('#luDdT') || {}).textContent === 'Sample Fund II' && document.querySelector('#luDdB .lu-dsec'));
+      out.weak = document.querySelectorAll('#luS-lpv').length;
+      document.querySelector('#luDd .dd-h [data-x]').click();
+      D.funds.splice(-2); cm.secs.splice(-2); Lineup._reset(); Lineup.render();
+      return out;
+    });
+    ok("펀드 서랍 '전작 약정 기관': 같은 운용사·이전 호수 약정 기관 = 재약정 후보(호수·약정연월·금액 — 금액 큰 순, 이번 호수도 약정한 기관은 아래, 앱 기관은 누르면 기관 상세) · 번호만 맞는 이름은 붙이지 않음",
+      pv.rows.join('|') === '가상기관C 재약정 후보 Sample Harbor Fund I · 2023-11 · USD 6M|샘플공제회공제회 이번 호수도 약정 Sample Harbor Fund I · 2024-05 · USD 4M'
+      && pv.oid === 'sample' && /기관 2곳 · 이번 호수 아직 1곳/.test(pv.bu) && pv.weak === 0, JSON.stringify(pv));
+    await page.locator('#luBody .lu-f[data-no="4"]').waitFor({ timeout: 5000 });
+  }
+  { // 논의한 펀드(그 밖에 ②): 미팅 기록 funds(가상 — 샘플공제회 1/15: Sample Fund I 관심 · Demo Fund II 자료 요청, 원문에 이름이 없어 고른 '추정')
+    ok("라인업 연동 요약: 논의 1건 · '미팅'은 논의 미팅을 뺀 수", /논의\s*1\s*건/.test(lkT) && /미팅\s*1\s*건/.test(lkT), lkT);
+    await page.locator('#luBody .lu-f[data-no="2"] .lu-lk').click();
+    await page.locator('#luS-ltk li').first().waitFor({ timeout: 5000 }).catch(() => {});
+    const tk = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#luS-ltk li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()), q: document.querySelectorAll('#luS-ltk li .fq').length,
+      kpi: [...document.querySelectorAll('#luDd .kc')].map((k) => k.textContent.replace(/\s+/g, ' ').trim()).find((t) => t.includes('제안·논의')) || '' }));
+    ok("펀드 서랍 '제안·논의 이력': 기관·날짜·반응(원문에 펀드 이름이 없으면 '추정' + 근거)", tk.rows.length === 1 && tk.rows[0].includes('2026.01.15') && tk.rows[0].includes('샘플공제회') && tk.rows[0].includes('자료 요청')
+      && tk.rows[0].includes('(가상 — 원문에 운용사·전략만)') && tk.q === 1 && /제안·논의\s*1\s*건/.test(tk.kpi) && /자료 요청 1/.test(tk.kpi), JSON.stringify(tk));
+    await page.locator('#luS-ltk [data-mid="20260115-sample-lp"]').click();
+    await page.locator('#mMain .mfd').waitFor({ timeout: 5000 }).catch(() => {});
+    const mf = await page.evaluate(() => [...document.querySelectorAll('#mMain .mfd .mfd-b')].map((b) => b.dataset.lufd + ':' + b.querySelector('.mfd-t').textContent.trim()));
+    ok("논의 이력 → 그 미팅 · 미팅 상세 '논의한 라인업 펀드'(반응·추정)", await page.locator('#luDd').isHidden() && mf.join('|') === 'Sample Fund I:관심|Demo Fund II:자료 요청추정', mf.join('|'));
+    await page.locator('#mMain .mfd-b[data-lufd="Sample Fund I"]').click();
+    const t1 = await page.locator('#luDd:not([hidden]) #luDdT').textContent({ timeout: 5000 }).catch(() => '');
+    await page.locator('#luS-ltk li').first().waitFor({ timeout: 5000 }).catch(() => {});
+    const tr = await page.evaluate(() => [...document.querySelectorAll('#luS-ltk li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim() + (li.querySelector('.fq') ? '+q' : '')));
+    await page.locator('#luDd .dd-h [data-x]').click();
+    ok('미팅 상세 펀드 칸 → 그 펀드 연동 서랍(논의 이력), 닫으면 미팅 그대로', t1 === 'Sample Fund I' && tr.length === 1 && tr[0].includes('관심') && !tr[0].endsWith('+q')
+      && await page.locator('#luDd').isHidden() && (await page.locator('#mMain .mfd').count()) === 1, JSON.stringify({ t1, tr }));
+    await page.locator(`${tabSel}[data-tab="lineup"]`).click();
+    await page.locator('#luBody .lu-f').first().waitFor();
+  }
   // EUR 약정 펀드(가상 Demo Fund II: EUR 10M, 2025 USD 환산 11M·수수료 USD 11,000) → 수수료를 EUR 로도(11,000 × 10M ÷ 11M = EUR 10,000), USD 환산은 그대로
   await page.locator('#luBody .lu-f[data-no="2"] .lu-lk').click();
   await page.locator('#luS-lc .blk').first().waitFor({ timeout: 5000 });
@@ -1098,7 +1231,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     ok('기관 상세 최근 미팅: 스탠스 바로 아래 3건까지(전체 이력 단추는 4건부터)', r.rc.length === 1 && r.rc[0] === '20260115-sample-lp' && !r.rcAll);
     ok('약정 행 → 흐름 서랍(약정내역 행)·라인업 서랍(라인업 펀드와 맞는 행)', r.rows.join('|') === 'Sample Capital · Test Fund III=fl|Demo Partners · Demo Fund II=fl+lu2|Sample Capital · Sample Fund I=fl+lu1', r.rows.join('|'));
     if (vp.width < 760) ok('휴대폰 기관 상세: 인물 카드 2열', r.cols === 2, r.cols);
-    await page.evaluate(() => { document.body.style.minHeight = '5000px'; });
+    await page.evaluate(() => { document.body.style.minHeight = (document.documentElement.scrollHeight + innerHeight) + 'px'; });   // 마지막 칸(미팅 이력)도 줄 바로 아래까지 올라갈 자리
     await page.locator('#oMain .o-jump [data-oj="tl"]').click();
     const j = await page.waitForFunction(() => { const t = document.querySelector('#oMain .o-tl').getBoundingClientRect().top, b = document.querySelector('#oMain .o-jump').getBoundingClientRect().bottom;
       return Math.abs(t - b - 14) <= 3 && document.querySelector('#oMain .o-jump [aria-current="true"]').dataset.oj === 'tl'; }, null, { timeout: 4000 }).then(() => true, () => false);
@@ -1118,6 +1251,16 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     ok('브리핑 복사: 화면 데이터만 정해진 순서(기관·스탠스·티켓·진행 신호·최근 미팅·다음 액션·약정·만난 담당자)', cl[0].startsWith('[기관 브리핑] 샘플공제회 (공제회) · 약칭 샘공')
       && cl.indexOf('■ 최신 스탠스: 테스트용 가상 기관') === 1 && cl.includes('- PD/DL 진행 (2026-01-15 · 6개월 넘음) — 검토 중') && cl.includes('- 2026-01-15 대체투자팀 · 홍길동 팀장, 김예시 과장 — 하반기 재접촉 필요')
       && cl.includes('- 자료 송부 (2026-01-15 미팅)') && cl.some((l) => /^■ 약정 \(대시보드 [\d-]+\): 2건 · 2024~2025 · USD 31M 환산/.test(l)) && cl[cl.length - 1] === '■ 최근 만난 담당자: 홍길동 팀장 (대체투자팀) 1/15', cp);
+    ok('브리핑 복사: 논의한 라인업 펀드(최근 미팅 다음 — 날짜·반응·추정)', cl.indexOf('■ 논의한 라인업 펀드') > cl.findIndex((l) => l.startsWith('■ 최근 미팅'))
+      && cl.includes('- Sample Fund I — 2026-01-15 관심') && cl.includes('- Demo Fund II — 2026-01-15 자료 요청(추정)'), cp);
+    const tko = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#oMain .o-tk .tkrow')].map((b) => b.dataset.lufd + ':' + b.querySelector('small').textContent + ':' + b.querySelector('.k').textContent),
+      fd: [...document.querySelectorAll('#oMain .tl .s.fd')].map((e) => e.textContent.trim()), jump: [...document.querySelectorAll('#oMain .o-jump [data-oj]')].map((b) => b.dataset.oj) }));
+    ok("기관 상세 '논의한 라인업 펀드'(펀드별 날짜·반응)·미팅 줄의 논의 펀드·바로가기", tko.rows.join('|') === 'Sample Fund I:2026-01-15 관심:관심|Demo Fund II:2026-01-15 자료 요청 (추정):자료 요청추정'
+      && tko.fd.length === 2 && tko.fd[0] === '논의 펀드 Sample Fund I · 관심 / Demo Fund II · 자료 요청 (추정)' && tko.jump.indexOf('tk') > tko.jump.indexOf('sig'), JSON.stringify(tko));
+    await page.locator('#oMain .o-tk .tkrow[data-lufd="Demo Fund II"]').click();
+    const t2 = await page.locator('#luDd:not([hidden]) #luDdT').textContent({ timeout: 5000 }).catch(() => '');
+    await page.locator('#luDd .dd-h [data-x]').click();
+    ok('기관 상세 논의 펀드 → 펀드 연동 서랍, 닫으면 기관 상세 그대로', t2 === 'Demo Fund II' && await page.locator('#luDd').isHidden() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
     const g = await page.evaluate(async () => { O.push({ id: 'gp-tmp', name: 'Sample Capital', type: 'GP', aliases: [], signals: {} }); oSel = 'gp-tmp'; oMode = 'view'; renderOMain();
       for (let i = 0; i < 40 && document.querySelector('#oLuf').hidden; i++) await new Promise((res) => setTimeout(res, 100));
       const out = { rows: [...document.querySelectorAll('#oLuf .fitrow')].map((b) => b.dataset.lu + ':' + b.querySelector('.f b').textContent + ':' + b.querySelector('.k').textContent), jump: [...document.querySelectorAll('#oMain .o-jump [data-oj]')].map((b) => b.dataset.oj) };

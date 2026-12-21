@@ -7,9 +7,11 @@
 - 기준일은 B3 머리글의 '기준일: YYYY.MM.DD', 각주는 표 아래 '※' 줄.
 - 펀드 수·번호 연속·자산군·최종 수정일 형식을 확인하고, 어긋나면 멈춘다.
 - 평문 JSON은 커밋하지 않는다. 암호화: node scripts/vault.mjs encrypt <SP>/lineup.json lineup.enc.json --salt-from data.enc.json
+- 환경변수 MEETING_DB_PASSWORD 가 있으면 끝에 scripts/lineup_diff.mjs 를 불러 직전 갱신과 칸 단위로 비교한 결과(chg·nw·diff — 앱 '이번 갱신 변동')를
+  같은 파일에 넣는다(사용자 요청 2026-12-21). 비교에 실패해도 라인업 파일은 그대로 쓸 수 있다(변동 표시만 빠짐).
 필요: openpyxl
 """
-import sys, re, json, datetime
+import sys, re, json, datetime, os, subprocess
 import openpyxl
 
 SRC, OUT = sys.argv[1], sys.argv[2]
@@ -79,3 +81,10 @@ out = {
 json.dump(out, open(OUT, 'w'), ensure_ascii=False, indent=1)
 cnt = {a: sum(f['ac'] == a for f in funds) for a in out['acs']}
 print(f'라인업 {len(funds)}개 펀드 · 기준일 {asof} · ' + ' · '.join(f'{a} {n}' for a, n in cnt.items()))
+if os.environ.get('MEETING_DB_PASSWORD'):
+    diff = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lineup_diff.mjs')
+    r = subprocess.run(['node', diff, OUT])
+    if r.returncode:
+        print('경고 — 직전 갱신과 비교하지 못했습니다(앱의 이번 갱신 변동 표시만 빠짐). scripts/lineup_diff.mjs 를 따로 돌려 보세요.')
+else:
+    print('MEETING_DB_PASSWORD 가 없어 직전 갱신과 비교하지 않았습니다 — 암호화 전에 node scripts/lineup_diff.mjs <lineup.json>')

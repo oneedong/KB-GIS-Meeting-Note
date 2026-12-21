@@ -181,7 +181,13 @@ const hits=(hay,T)=>T.every(alts=>alts.some(a=>hay.includes(a)));
 const hayO=o=>[o.name,...(o.aliases||[]),o.type,o.summary,o.prefs,o.hr,Object.keys(o.signals||{}).join(" "),o.own?[o.own.group,...(o.own.holders||[]).map(h=>h.n),...(o.own.pending||[]).map(p=>p.n)].join(" "):""].join(" ").toLowerCase();
 function hayP(p){const o=orgOf(p.org);return [p.name,p.org,...(o?[o.name,...(o.aliases||[])]:[]),p.dept,p.team,p.title,p.note].join(" ").toLowerCase()}
 function hayM(r){let h=HAY.get(r.id);if(h)return h;const o=orgOf(r.org);
-  h=[r.org,...(o?[o.name,...(o.aliases||[])]:[]),r.dept,r.attendees,r.body,r.raw?rawText(r):"",r.nextAction,r.kbAttendees,(r.tags||[]).join(" "),(r.assets||[]).join(" "),r.category,r.orgType].join(" ").toLowerCase();HAY.set(r.id,h);return h}
+  h=[r.org,...(o?[o.name,...(o.aliases||[])]:[]),r.dept,r.attendees,r.body,r.raw?rawText(r):"",r.nextAction,r.kbAttendees,(r.tags||[]).join(" "),(r.assets||[]).join(" "),mFunds(r).map(x=>x.fund).join(" "),r.category,r.orgType].join(" ").toLowerCase();HAY.set(r.id,h);return h}
+/* 미팅 '논의한 펀드'(그 밖에 ② 2026-12-21, docs/CONVERT.md funds): [{fund: 그때 라인업 펀드 이름, r: 반응, q?: 펀드 이름이 원문에 없어 고른 근거}].
+   누르면 지금 라인업의 그 펀드 연동 서랍(이름이 바뀌었으면 lineup.js fundBy 가 같은 연결 규칙으로 찾음) */
+const mFunds=m=>(Array.isArray(m.funds)?m.funds:[]).filter(x=>x&&x.fund);
+const frTag=x=>typeof Lineup!=="undefined"&&Lineup.frTag?Lineup.frTag(x):esc(x.r||"언급");
+function luOpenByName(n){if(typeof Lineup==="undefined")return;Lineup.data().then(d=>{const f=d&&Lineup.fundBy(n);if(f)Lineup.openLink(f.no);else toast(d?"지금 라인업에 없는 펀드입니다(빠졌거나 이름이 크게 바뀜).":"라인업을 열지 못했습니다.")})}
+const fdLine=m=>{const L=mFunds(m);return L.length?`<span class="s fd"><b>논의 펀드</b> ${L.map(x=>`${esc(x.fund)} · ${esc(x.r||"언급")}${x.q?" (추정)":""}`).join(" / ")}</span>`:""};
 
 // ═════ 미팅노트 ═════
 function authorsRefresh(){const el=$("#mAuthor"),cur=el.value;const set=[...new Set(M.map(m=>(m.kbAttendees||"").split(/[,·\/]/)[0].trim()).filter(Boolean))].sort();
@@ -297,6 +303,7 @@ function renderMMain(){const W=$("#mMain");syncSoon();if(mMode!=="view")return r
   </div><aside class="mside">
     ${r.nextAction?(()=>{const f=actFollow(r),late=f?"":actLate(r);   /* 후속 미팅이 있으면 흐리게 + 그 미팅으로, 없고 액션 날짜가 지났으면 '날짜 지남' */
       return `<div class="next${f?" fol":""}"><span>다음 액션${late?` <em class="nxs due">날짜 지남 · ${esc(sdate(late))}</em>`:""}</span>${hl(esc(r.nextAction),q)}${f?`<button type="button" class="nx-go" data-nav="${esc(f.id)}">후속 미팅 ${esc(sdate(f.date))} →</button>`:""}</div>`})():""}
+    ${mFunds(r).length?`<div class="mfd"><span class="lab">논의한 라인업 펀드</span>${mFunds(r).map(x=>`<button type="button" class="mfd-b" data-lufd="${esc(x.fund)}" title="펀드 연동 정보(약정 기관·제안·논의 이력)"><b>${hl(esc(x.fund),q)}</b><span class="mfd-t">${frTag(x)}</span></button>`).join("")}</div>`:""}
     ${att.length?`<div class="attendees"><span class="lab">참석자</span>${att.map(a=>{const ps=attPeople(a.who,ops),one=ps.length===1?ps[0]:null,L=one?pMeets(one):[],prev=one&&L.find(x=>x!==r&&(x.date||"")<(r.date||""));
       const info=one?[one.dept,one.team,one.title].filter(Boolean).join(" · "):"";   /* 소개가 없으면 인물의 부서·팀·직급 */
       return `<div class="att"><b>${attWho(a.who,ps,q)}</b>${one&&one.status?pStTag(one).replace('title="',`title="지금 `):""}<div>${a.note?hl(esc(a.note),q):info?`<span class="ro">${esc(info)}</span>`:"<span class='ro'>소개 없음</span>"}${L.length?`<small class="att-n">미팅 ${L.length}회${prev?` · 이전 ${esc(sdate(prev.date))}`:""}</small>`:""}</div></div>`}).join("")}</div>`:""}
@@ -314,6 +321,7 @@ function renderMMain(){const W=$("#mMain");syncSoon();if(mMode!=="view")return r
     if(isMob())scrollTo({top:0});else{W.scrollIntoView({block:"nearest"});const el=document.querySelector(`#mList [data-id="${CSS.escape(mSel)}"]`);if(el)el.scrollIntoView({block:"nearest"})}});
   W.querySelectorAll("[data-tag]").forEach(b=>b.onclick=()=>{$("#mq").value=b.dataset.tag;renderMList();if(isMob())closeDetail();else renderMMain()});
   W.querySelectorAll("[data-pid]").forEach(b=>b.onclick=()=>gotoPerson(b.dataset.pid));
+  W.querySelectorAll("[data-lufd]").forEach(b=>b.onclick=()=>luOpenByName(b.dataset.lufd));
   const mo=$("#mOrg");if(mo)mo.onclick=()=>gotoOrg(r.org);const og=W.querySelector("[data-goorg]");if(og)og.onclick=()=>gotoOrg(r.org)}
 // 참석자 이름 칸: 맞는 인물 이름은 인물 상세로 가는 단추(같은 기관 인물만)
 function attWho(who,ps,q){if(!ps.length)return hl(esc(who),q);const re=attRe(ps.map(p=>p.name),"g");let out="",i=0,m;
@@ -410,22 +418,23 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
   const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.date)),ps=peopleOf(o),sig=Object.entries(o.signals||{}).sort((a,b)=>STATES.indexOf(a[1].s)-STATES.indexOf(b[1].s));
   W.innerHTML=BACK+`<div class="head"><div class="t"><div class="eyebrow">${esc(o.type)}${(o.aliases||[]).length?" · 약칭 "+(o.aliases||[]).map(esc).join(", "):""}</div>
     <h2>${esc(o.name)}</h2><div class="sub2">미팅 ${ms.length}건${ms[0]?` · 최근 ${esc(ms[0].date)}`:""} · 인물 ${ps.length}명</div></div>
-    <div class="actions">${starBtn("o",o.id)}${ps.length?`<button class="btn" id="oChart" type="button">조직도</button>`:""}<button class="btn" id="oBrief" type="button" title="미팅 전 공유용 요약 — 화면에 있는 내용만(스탠스·선호·신호·최근 미팅·다음 액션·약정·담당자)">브리핑 복사</button>${LINKB("orgs/"+encodeURIComponent(o.id))}${canWrite?`<button class="btn" id="oMeet" type="button">+ 미팅 추가</button>`:""}${canWrite?`<button class="btn" id="oEdit" type="button">수정</button>`:""}</div></div>
+    <div class="actions">${starBtn("o",o.id)}${ps.length?`<button class="btn" id="oChart" type="button">조직도</button>`:""}<button class="btn" id="oBrief" type="button" title="미팅 전 공유용 요약 — 화면에 있는 내용만(스탠스·선호·신호·최근 미팅·논의한 펀드·다음 액션·약정·담당자)">브리핑 복사</button>${LINKB("orgs/"+encodeURIComponent(o.id))}${canWrite?`<button class="btn" id="oMeet" type="button">+ 미팅 추가</button>`:""}${canWrite?`<button class="btn" id="oEdit" type="button">수정</button>`:""}</div></div>
   <nav class="o-jump" aria-label="이 기관 바로가기" hidden></nav>
   <div class="body obody"><div class="ocol">
     ${(()=>{const L=ms.filter(m=>m.nextAction&&!actFollow(m));   /* 열린 다음 액션 = 이 기관의 가장 최근 미팅 액션(그 뒤 미팅이 없음) */
       return L.length?`<div class="next o-nx"><span>열린 다음 액션</span>${L.map(m=>{const late=actLate(m);return `<button type="button" class="o-nxr" data-mid="${esc(m.id)}"><small>${esc(m.date)} 미팅${late?` · <em class="nxs due">날짜 지남</em>`:""}</small>${esc(m.nextAction)}</button>`}).join("")}</div>`:""})()}
     ${o.summary?`<div class="sec o-st" data-ojs="st"><h3>최신 스탠스</h3><p>${esc(o.summary)}</p></div>`:""}
     ${ms.length?`<div class="sec o-rc" data-ojs="rc"><h3>최근 미팅 <span class="h-sub">${ms.length>3?`전체 ${ms.length}건 중 최근 3건`:`${ms.length}건`}</span></h3><div class="timeline">${ms.slice(0,3).map(m=>{const t1=mTake1(m);
-      return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${t1?`<span class="s">${esc(t1)}</span>`:""}</span></button>`}).join("")}</div>${ms.length>3?`<button type="button" class="qbtn o-rcall" data-ojgo="tl">미팅 이력 전체 ${ms.length}건 ↓</button>`:""}</div>`:""}
+      return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${t1?`<span class="s">${esc(t1)}</span>`:""}${fdLine(m)}</span></button>`}).join("")}</div>${ms.length>3?`<button type="button" class="qbtn o-rcall" data-ojgo="tl">미팅 이력 전체 ${ms.length}건 ↓</button>`:""}</div>`:""}
     <div class="kv o-kv">${[["선호·제약",o.prefs],["티켓",o.ticket],["심사·의사결정",o.process],["조직·인사",o.hr]].filter(x=>x[1]).map(([k,v])=>`<div><span>${k}</span>${esc(v)}</div>`).join("")}</div>
     ${sig.length||sigUpd(o).length?`<div class="sec o-sig" data-ojs="sig"><h3>전략 시그널</h3>${sig.length?`<div class="sigrows">${sig.map(([k,v])=>`<div class="sigrow${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}"><b>${esc(k)}</b><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note)}</span><span class="d">${esc(v.date||"")}${sigOld(v)?`<small>${esc(sigAgo(v.date))}</small>`:""}</span></div>`).join("")}</div>`:""}${sigUpdHtml(o)}</div>`:""}
     <div id="oFit" class="sec o-fit" data-ojs="fit" hidden></div>
+    ${oTalkHtml(ms)}
     ${o.type==="GP"?`<div id="oLuf" class="sec o-luf" data-ojs="luf" hidden></div>`:""}
     ${tapOrgHtml(o)}
     ${rfList(o).length?`<div class="sec o-rfp" id="oRfp" data-ojs="rfp"></div>`:""}
     <div class="sec o-tl" data-ojs="tl"><h3>미팅 이력</h3>${ms.length?`<div class="timeline">${ms.map(m=>{const {secs,take}=parseBody(m.body);const first=(take.length?take.map(t=>"→ "+t):secs.flatMap(s=>s.b)).slice(0,2).join(" / ");
-      return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">✂ 잘림</span>`:""}<span class="s">${esc(first)}</span>${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
+      return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">✂ 잘림</span>`:""}<span class="s">${esc(first)}</span>${fdLine(m)}${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
   </div><aside class="oside">
     ${o.own?`<div class="sec o-own" data-ojs="own">${ownHtml(o)}</div>`:""}
     ${rgList(o).length?`<div class="sec o-rg" data-ojs="rg"><h3>조직·인사 변동</h3>${reorgHtml(o,3)}</div>`:""}
@@ -437,6 +446,7 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
   W.querySelectorAll("[data-mid]").forEach(b=>b.onclick=()=>gotoMeeting(b.dataset.mid));
   W.querySelectorAll("[data-tapc]").forEach(b=>b.onclick=()=>{Tap.open(b.dataset.tapc);setTab("tap")});
   W.querySelectorAll("[data-pid]").forEach(b=>b.onclick=()=>gotoPerson(b.dataset.pid));
+  W.querySelectorAll("[data-lufd]").forEach(b=>b.onclick=()=>luOpenByName(b.dataset.lufd));
   drawRfp(o);
   W.querySelectorAll(".own-c[data-oid]").forEach(b=>b.onclick=()=>{oSel=b.dataset.oid;oMode="view";renderOList();renderOMain();if(isMob())scrollTo({top:0});else $("#oMain").scrollIntoView({block:"nearest"})});
   const c=$("#oChart");if(c)c.onclick=()=>{pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail()};
@@ -445,10 +455,15 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
   $("#oBrief").onclick=()=>shareText(`${o.name} 브리핑`,briefText(o),"브리핑을 복사했습니다 — 카톡·메일에 붙여 넣으세요.");
   W.querySelectorAll("[data-ojgo]").forEach(b=>b.onclick=()=>ojGo(b.dataset.ojgo));
   fillODash(o);fillOFit(o);fillOLuf(o);ojBar()}
+/* 논의한 라인업 펀드(그 밖에 ②, 2026-12-21 — 개선 점검 21번): 이 기관 미팅의 funds 를 펀드별로, 최근 논의 먼저(펀드마다 날짜·반응 이력). 누르면 펀드 연동 서랍 */
+function oTalks(ms){const G=new Map();ms.forEach(m=>mFunds(m).forEach(x=>{const a=G.get(x.fund)||[];if(!a.some(t=>t.m===m))a.push({m,x});G.set(x.fund,a)}));return [...G]}   /* ms = 최근 먼저 */
+function oTalkHtml(ms){const L=oTalks(ms);if(!L.length)return "";
+  return `<div class="sec o-tk" data-ojs="tk"><h3>논의한 라인업 펀드 <span class="h-sub">미팅 기록 기준 ${L.length}개 · 최근 논의 먼저 · 누르면 펀드 연동 정보</span></h3><div class="fitrows">${L.map(([n,a])=>`<button type="button" class="fitrow tkrow" data-lufd="${esc(n)}"><span class="f"><b>${esc(n)}</b><small>${a.slice(0,4).map(t=>`${esc(t.m.date)} ${esc(t.x.r||"언급")}${t.x.q?" (추정)":""}`).join(" · ")}${a.length>4?` 외 ${a.length-4}건`:""}</small></span><span class="k">${frTag(a[0].x)}</span></button>`).join("")}</div></div>`}
 /* 제안할 펀드(사용자 요청 2026-12-21 '2단계' 7번): 라인업 모집 중·상시 모집·모집 예정 펀드 중 이 기관 신호(진행·관심·약정)와 전략이 맞고 아직 약정하지 않은 것 — lineup.js fitFor */
 function fillOFit(o){const el=$("#oFit");if(!el||typeof Lineup==="undefined"||!Lineup.fitFor)return;
   Lineup.fitFor(o).then(L=>{if(oSel!==o.id||!el.isConnected)return;if(!L.length){el.hidden=true;ojBar();return}
-    const row=x=>`<button type="button" class="fitrow" data-lu="${x.f.no}"><span class="no">${x.f.no}</span><span class="f"><b>${esc(x.f.fund)}</b><small>${esc(x.f.gp)} · ${esc(x.f.status)}</small></span><span class="k">${x.hit.map(([k,v])=>Lineup.sgTag(k,v)).join("")}${Lineup.oeTag(x.ov)}</span></button>`;
+    const ms=meetingsOf(o),tk=f=>(Lineup.talksOf?Lineup.talksOf(f.no):[]).find(t=>ms.includes(t.m));   /* 이 기관과 이 펀드를 논의한 가장 최근 미팅 */
+    const row=x=>{const t=tk(x.f);return `<button type="button" class="fitrow" data-lu="${x.f.no}"><span class="no">${x.f.no}</span><span class="f"><b>${esc(x.f.fund)}</b><small>${esc(x.f.gp)} · ${esc(x.f.status)}${t?` · 논의 ${esc(t.m.date)}`:""}</small></span><span class="k">${t?frTag(t.x):""}${x.hit.map(([k,v])=>Lineup.sgTag(k,v)).join("")}${Lineup.oeTag(x.ov)}</span></button>`};
     const top=L.slice(0,6),rest=L.slice(6);
     el.hidden=false;el.innerHTML=`<h3>제안할 펀드 <span class="h-sub">라인업 모집 중·상시 모집 ${L.length}개 · 이 기관 전략 신호와 맞고 아직 약정 전 · 누르면 펀드 연동 정보</span></h3>
       <div class="fitrows">${top.map(row).join("")}</div>${rest.length?`<div class="fitrows" hidden>${rest.map(row).join("")}</div><button type="button" class="btn sm fitmore">${rest.length}개 더 보기</button>`:""}`;
@@ -463,7 +478,7 @@ function fillOLuf(o){const el=$("#oLuf");if(!el||typeof Lineup==="undefined"||!L
     el.querySelectorAll("[data-lu]").forEach(b=>b.onclick=()=>Lineup.openLink(+b.dataset.lu));ojBar()}).catch(()=>{el.hidden=true})}
 /* 기관 상세 바로가기 줄(그 밖에 ①, 2026-12-21 — 휴대폰에서 미팅 이력이 7화면 중 맨 끝): 운용보고서 펀드 한 장의 rp-jump 와 같은 꼴.
    있는 칸만(3개 미만이면 숨김), 휴대폰 순서대로. 머리줄 아래 붙어 있고, 스크롤하면 지금 보이는 칸 표시(두 칸 화면은 기준선에 가장 가까운 칸) */
-const OJ=[["st","스탠스"],["rc","최근 미팅"],["own","지분"],["rg","조직·인사"],["sig","신호"],["fit","제안 펀드"],["luf","라인업 펀드"],["tap","태핑"],["dz","약정"],["rfp","위탁 공고"],["ppl","인물"],["tl","미팅 이력"]];
+const OJ=[["st","스탠스"],["rc","최근 미팅"],["own","지분"],["rg","조직·인사"],["sig","신호"],["fit","제안 펀드"],["tk","논의 펀드"],["luf","라인업 펀드"],["tap","태핑"],["dz","약정"],["rfp","위탁 공고"],["ppl","인물"],["tl","미팅 이력"]];
 let ojHold=0,ojRaf=0;
 const ojSec=k=>document.querySelector(`#oMain [data-ojs="${k}"]`);
 function ojBar(){const bar=document.querySelector("#oMain .o-jump");if(!bar)return;
@@ -485,13 +500,14 @@ addEventListener("scroll",()=>{if(!ojRaf)ojRaf=requestAnimationFrame(()=>{ojRaf=
 function mTake1(m){const {secs,take}=parseBody(m.body);return take.length?"→ "+take[0]:(secs.flatMap(x=>x.b)[0]||"")}
 const usdM=v=>n2(v/1e6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"");
 /* 기관 '브리핑 복사'(그 밖에 ①, 2026-12-21: 미팅 전 팀장·동행자와 공유할 한 장 요약) — 화면에 있는 데이터만 정해진 순서로(해석을 더하지 않음).
-   기관·업권 / 스탠스 / 선호·티켓·심사·조직 / 진행·관심 신호 / 최근 미팅 3건 / 열린 다음 액션 / 약정(대시보드) / 최근 만난 담당자(재직 중) */
+   기관·업권 / 스탠스 / 선호·티켓·심사·조직 / 진행·관심 신호 / 최근 미팅 3건 / 논의한 라인업 펀드 / 열린 다음 액션 / 약정(대시보드) / 최근 만난 담당자(재직 중) */
 function briefText(o){const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.date)),L=[],add=(k,v)=>{if(v)L.push(`■ ${k}: ${String(v).trim()}`)};
   L.push(`[기관 브리핑] ${o.name} (${o.type})${(o.aliases||[]).length?" · 약칭 "+o.aliases.join(", "):""} — ${today()} 앱 기준`);
   add("최신 스탠스",o.summary);add("선호·제약",o.prefs);add("티켓",o.ticket);add("심사·의사결정",o.process);add("조직·인사",o.hr);
   const sg=Object.entries(o.signals||{}).filter(([k,v])=>v&&(v.s==="진행"||v.s==="관심")).sort((a,b)=>STATES.indexOf(a[1].s)-STATES.indexOf(b[1].s)||String(b[1].date||"").localeCompare(String(a[1].date||"")));
   if(sg.length){L.push("■ 진행·관심 신호");sg.forEach(([k,v])=>L.push(`- ${k} ${v.s}${v.date?` (${v.date}${sigOld(v)?" · 6개월 넘음":""})`:""}${v.note?" — "+v.note:""}`))}
   if(ms.length){L.push(`■ 최근 미팅 (전체 ${ms.length}건)`);ms.slice(0,3).forEach(m=>{const t1=mTake1(m).replace(/^→\s*/,""),who=parseAtt(m.attendees).map(a=>a.who).join(", ");L.push(`- ${m.date}${m.dept?" "+m.dept:""}${who?" · "+who:""}${t1?" — "+t1:""}`)})}
+  const tl=oTalks(ms);if(tl.length){L.push("■ 논의한 라인업 펀드");tl.forEach(([n,a])=>L.push(`- ${n} — ${a.slice(0,3).map(t=>`${t.m.date} ${t.x.r||"언급"}${t.x.q?"(추정)":""}`).join(", ")}`))}
   const nx=ms.filter(m=>m.nextAction&&!actFollow(m));if(nx.length){L.push("■ 열린 다음 액션");nx.forEach(m=>L.push(`- ${m.nextAction} (${m.date} 미팅${actLate(m)?" · 날짜 지남":""})`))}
   const z=dzOf(o);if(z&&z.n)L.push(`■ 약정 (대시보드 ${DZ.asof||""}): ${z.n}건${z.y0?` · ${z.y0===z.y1?z.y0:z.y0+"~"+z.y1}`:""} · USD ${usdM(z.usd)}M 환산${z.fees[0]?` · 수수료 ${z.fees[0].y} USD ${n2(z.fees[0].v)}`:""}`);
   const pp=peopleOf(o).filter(p=>!p.status).map(p=>({p,L:pMeets(p)})).filter(x=>x.L.length).sort((a,b)=>String(b.L[0].date).localeCompare(String(a.L[0].date))).slice(0,3);
