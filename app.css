@@ -871,3 +871,24 @@ body.gs-on .band{z-index:31}
 .oc-gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 12px;padding:6px 8px 8px;border-top:1px solid var(--line)}
 .oc-gl .oc-nm b{font-weight:500;color:var(--muted)}
 @media (max-width:760px){.oc-gone{margin-left:27px}.oc-gone>summary{min-height:28px;padding:10px 12px}}
+
+/* ── 기관 상세: 바로가기 줄·최근 미팅·약정 행 단추·운용사 라인업 펀드(그 밖에 ①, 2026-12-21) ──
+ * 바로가기 줄 = 운용보고서 펀드 한 장의 .rp-jump 와 같은 꼴(머리줄 아래 붙음). 휴대폰은 약정 행 3건·인물 카드 2열로 길이를 줄인다 */
+.o-jump{position:sticky;top:var(--stick,0px);z-index:4;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.o-jump[hidden]{display:none}
+.o-jump::-webkit-scrollbar{display:none}
+.o-jump button{flex:none;appearance:none;border:0;background:none;font:600 13px var(--f-body);color:var(--muted);padding:11px 10px 9px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.o-jump button:hover{color:var(--fg)}
+.o-jump button[aria-current="true"]{color:var(--fg);border-bottom-color:var(--kb-yellow)}
+:root[data-fs="l"] .o-jump{top:calc(var(--stick,0px)/1.1)}
+:root[data-fs="xl"] .o-jump{top:calc(var(--stick,0px)/1.22)}
+.obody .o-rc{order:1}.obody .o-luf{order:4}
+.o-rc .h-sub,.o-luf .h-sub{font:500 11.5px var(--f-body);color:var(--muted);margin-left:2px}
+.o-rc .tl .s{-webkit-line-clamp:1}
+.o-rcall{margin-top:6px}
+.dzgo{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.dzgo:empty{display:none}
+.dzb{font:600 12px var(--f-body);padding:3px 9px;border:1px solid var(--line);border-radius:2px;background:var(--panel);color:var(--fg);cursor:pointer}
+.dzb:hover{border-color:var(--muted)}
+@media (max-width:760px),(pointer:coarse){.o-jump{padding:0 8px}.o-jump button{padding:12px 10px 10px}.dzb{padding:7px 12px;min-height:34px;font-size:12.5px}}
+@media (max-width:560px){.o-ppl .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.o-ppl .pcard{padding:9px 10px}}

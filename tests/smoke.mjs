@@ -967,7 +967,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator('#oList .item[data-id="sample"]').click();
     await page.locator('#oMain h2', { hasText: '샘플공제회' }).waitFor();
     ok('주소: 기관 상세 = #orgs/기관', (await hash()) === '#orgs/sample');
-    await page.locator('#oMain .tl[data-mid="20260115-sample-lp"]').click();
+    await page.locator('#oMain .o-tl .tl[data-mid="20260115-sample-lp"]').click();
     await page.locator('#p-meetings').waitFor();
     ok('주소: 기관 → 미팅 = #meetings/미팅', (await hash()) === '#meetings/20260115-sample-lp' && (await page.textContent('#mMain h2')).includes('샘플공제회'));
     await page.evaluate(() => { window.__cp = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__cp = t; } } }); });
@@ -988,7 +988,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       await page.locator('#oMain [data-back]').first().click();
       ok('← 목록: 목록에서 연 상세는 기록을 되돌림(#orgs)', await until(() => location.hash === '#orgs' && !document.querySelector('#p-orgs').classList.contains('detail')));
       await page.locator('#oList .item[data-id="sample"]').click();
-      await page.locator('#oMain .tl[data-mid="20260115-sample-lp"]').click();
+      await page.locator('#oMain .o-tl .tl[data-mid="20260115-sample-lp"]').click();
       await page.locator('#mMain [data-back]').click();
       ok('← 목록: 다른 탭에서 바로 연 상세는 그 자리를 목록으로(뒤로 = 기관)', await until(() => location.hash === '#meetings' && !document.querySelector('#p-meetings').classList.contains('detail')));
       await page.goBack();
@@ -1086,6 +1086,44 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     const nAll = await page.locator('#oMain .o-rfp .rf-i').count(), kbo = await page.locator('#oMain .o-rfp .rf-i.kbonly').count();
     ok('기관 상세에 해외대체 위탁 공고(최근 8건·자산군 거르기·펼침·KB 약정·전체 보기)', n0 === 8 && /전체 10건/.test(more) && top.includes('우선협상') && top.includes('Sample Infra Partners') && top.includes('KB 약정')
       && nI === 3 && body.includes('가상 조건 1') && body.includes('정량평가') && body.includes('가상자산운용') && body.includes('가상 게시판') && nAll === 10 && kbo === 1); }
+  { // 기관 상세(그 밖에 ①, 2026-12-21): 바로가기 줄·최근 미팅·약정 행 → 흐름·라인업 서랍·브리핑 복사·휴대폰 인물 2열·운용사 라인업 펀드
+    await page.locator('#oDash .dzb[data-lu]').first().waitFor({ timeout: 8000 }).catch(() => {});
+    const r = await page.evaluate(() => ({ jump: [...document.querySelectorAll('#oMain .o-jump [data-oj]')].map((b) => b.dataset.oj),
+      rc: [...document.querySelectorAll('#oMain .o-rc .tl')].map((b) => b.dataset.mid), rcAll: !!document.querySelector('#oMain .o-rcall'),
+      rows: [...document.querySelectorAll('#oDash .dzr')].map((e) => e.querySelector('.m b').textContent + '=' + [...e.querySelectorAll('.dzb')].map((b) => (b.dataset.fl ? 'fl' : 'lu' + b.dataset.lu)).join('+')),
+      cols: getComputedStyle(document.querySelector('#oMain .o-ppl .pgrid')).gridTemplateColumns.split(' ').length }));
+    const J = r.jump, at = (k) => J.indexOf(k);
+    ok('기관 상세 바로가기 줄: 있는 칸만 휴대폰 순서(스탠스 → 최근 미팅 → 지분 → 조직·인사 → 신호 → … → 약정 → 위탁 공고 → 인물 → 미팅 이력)',
+      J[0] === 'st' && J[1] === 'rc' && at('own') === 2 && at('rg') === 3 && at('sig') === 4 && at('dz') > at('sig') && at('rfp') === at('dz') + 1 && at('ppl') === at('rfp') + 1 && J[J.length - 1] === 'tl', J.join(','));
+    ok('기관 상세 최근 미팅: 스탠스 바로 아래 3건까지(전체 이력 단추는 4건부터)', r.rc.length === 1 && r.rc[0] === '20260115-sample-lp' && !r.rcAll);
+    ok('약정 행 → 흐름 서랍(약정내역 행)·라인업 서랍(라인업 펀드와 맞는 행)', r.rows.join('|') === 'Sample Capital · Test Fund III=fl|Demo Partners · Demo Fund II=fl+lu2|Sample Capital · Sample Fund I=fl+lu1', r.rows.join('|'));
+    if (vp.width < 760) ok('휴대폰 기관 상세: 인물 카드 2열', r.cols === 2, r.cols);
+    await page.evaluate(() => { document.body.style.minHeight = '5000px'; });
+    await page.locator('#oMain .o-jump [data-oj="tl"]').click();
+    const j = await page.waitForFunction(() => { const t = document.querySelector('#oMain .o-tl').getBoundingClientRect().top, b = document.querySelector('#oMain .o-jump').getBoundingClientRect().bottom;
+      return Math.abs(t - b - 14) <= 3 && document.querySelector('#oMain .o-jump [aria-current="true"]').dataset.oj === 'tl'; }, null, { timeout: 4000 }).then(() => true, () => false);
+    ok('바로가기 줄 → 그 칸이 줄 바로 아래로(줄은 머리줄 아래 붙어 있음, 지금 칸 표시)', j && await page.evaluate(() => Math.abs(document.querySelector('#oMain .o-jump').getBoundingClientRect().top - stickTop()) <= 2));
+    await page.evaluate(() => { document.body.style.minHeight = ''; scrollTo(0, 0); });
+    await page.locator('#oDash .dzr', { hasText: 'Test Fund III' }).locator('.dzb[data-fl]').click();
+    const fl = await page.locator('#flDd:not([hidden]) #flDdT').textContent({ timeout: 3000 }).catch(() => '');
+    await page.keyboard.press('Escape');
+    ok('약정 행 흐름 › → 계약 → 입금 서랍(그 펀드), 닫으면 기관 상세 그대로', fl === 'Test Fund III' && await page.locator('#flDd').isHidden() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
+    await page.locator('#oDash .dzb[data-lu="1"]').click();
+    const lu = await page.locator('#luDd:not([hidden]) #luDdT').textContent({ timeout: 3000 }).catch(() => '');
+    await page.locator('#luDd .dd-h [data-x]').click();
+    ok('약정 행 라인업 › → 펀드 연동 서랍, 닫으면 기관 상세 그대로', lu === 'Sample Fund I' && await page.locator('#luDd').isHidden() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
+    const cp = await page.evaluate(async () => { let got = ''; const w = navigator.clipboard.writeText, sh = navigator.share; navigator.clipboard.writeText = async (t) => { got = t; }; navigator.share = undefined;
+      document.querySelector('#oBrief').click(); await new Promise((res) => setTimeout(res, 150)); navigator.clipboard.writeText = w; navigator.share = sh; return got; });
+    const cl = cp.split('\n');
+    ok('브리핑 복사: 화면 데이터만 정해진 순서(기관·스탠스·티켓·진행 신호·최근 미팅·다음 액션·약정·만난 담당자)', cl[0].startsWith('[기관 브리핑] 샘플공제회 (공제회) · 약칭 샘공')
+      && cl.indexOf('■ 최신 스탠스: 테스트용 가상 기관') === 1 && cl.includes('- PD/DL 진행 (2026-01-15 · 6개월 넘음) — 검토 중') && cl.includes('- 2026-01-15 대체투자팀 · 홍길동 팀장, 김예시 과장 — 하반기 재접촉 필요')
+      && cl.includes('- 자료 송부 (2026-01-15 미팅)') && cl.some((l) => /^■ 약정 \(대시보드 [\d-]+\): 2건 · 2024~2025 · USD 31M 환산/.test(l)) && cl[cl.length - 1] === '■ 최근 만난 담당자: 홍길동 팀장 (대체투자팀) 1/15', cp);
+    const g = await page.evaluate(async () => { O.push({ id: 'gp-tmp', name: 'Sample Capital', type: 'GP', aliases: [], signals: {} }); oSel = 'gp-tmp'; oMode = 'view'; renderOMain();
+      for (let i = 0; i < 40 && document.querySelector('#oLuf').hidden; i++) await new Promise((res) => setTimeout(res, 100));
+      const out = { rows: [...document.querySelectorAll('#oLuf .fitrow')].map((b) => b.dataset.lu + ':' + b.querySelector('.f b').textContent + ':' + b.querySelector('.k').textContent), jump: [...document.querySelectorAll('#oMain .o-jump [data-oj]')].map((b) => b.dataset.oj) };
+      O.pop(); oSel = 'sample'; renderOMain(); return out; });
+    ok('운용사 기관 상세: 이 운용사 라인업 펀드(이름·모집 상태 → 연동 서랍)·바로가기', g.rows.join('|') === '1:Sample Fund I:모집 중' && g.jump.includes('luf'), JSON.stringify(g));
+  }
   { // 기관 목록 정리: 업권 '개인'(기관이 아닌 사람)은 기관 목록·건수에서 빼고, 업권 '개인'·검색으로만
     const r = await page.evaluate(() => { O.push({ id: 'p-solo', name: '가상 개인 (전 가상운용)', type: '개인', aliases: [], signals: {} }); renderOList();
       const a = [...document.querySelectorAll('#oList .item')].some((b) => b.dataset.id === 'p-solo'), cnt = $('#oCnt').textContent;

@@ -208,6 +208,6 @@ const LuLink = (() => {
     const at = (l) => { const w = words(l); if (p) return seqAt(w, wordIndex(w), p) != null; const S = seqs(w); return (keys || []).some((k) => S.has(k)); };
     return ls.find(at) || "";
   }
-  return { build, lineOf, words, score, prep, parts };
+  return { build, lineOf, words, score, prep, parts, keyHit };
 })();
 if (typeof module !== "undefined") module.exports = LuLink;

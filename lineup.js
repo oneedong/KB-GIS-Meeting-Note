@@ -506,6 +506,29 @@ const Lineup = (() => {
       const r = hitOf(o, strats(f)); return r && !doneIds(f.no).has(o.id) ? Object.assign({ f }, r) : null;
     }).filter(Boolean).sort((a, b) => rankHit(a.hit[0], b.hit[0]) || OPEN.indexOf(a.f.status) - OPEN.indexOf(b.f.status) || a.f.no - b.f.no)) : []));
   }
+  // 기관 상세(운용사) '라인업 펀드'(그 밖에 ①, 2026-12-21): 기관 이름·약칭이 펀드 운용사 열쇠와 맞는 펀드 — lineup-link.js keyHit(미팅의 '그 운용사 미팅'과 같은 규칙).
+  //   모집 중·상시 모집·모집 예정 먼저, 그다음 번호 순
+  let PREP = null;
+  function byGp(o) {
+    const names = [o.name].concat(o.aliases || []).filter(Boolean), ord = (f) => { const i = OPEN.indexOf(f.status); return i < 0 ? 9 : i; };
+    return data().then((d) => {
+      if (!d) return [];
+      if (!PREP || PREP.d !== d) PREP = { d, F: d.funds.map(LuLink.prep) };
+      return PREP.F.filter((F) => names.some((n) => LuLink.keyHit(F.main, n))).map((F) => F.f).sort((a, b) => ord(a) - ord(b) || a.no - b.no);
+    });
+  }
+  // 기관 상세 약정 행 → 라인업 펀드: 대시보드 기관별 약정(og)·약정내역(cm) 행(c) → 펀드 번호들(펀드 연동 links() 를 거꾸로 — 같은 대시보드 객체라 행 c 로 찾는다)
+  function rowFunds() {
+    return data().then((d) => (d ? links() : null)).then((L) => {
+      if (!L) return null;
+      if (!L._rev) {
+        const R = new Map();
+        L.forEach((x, no) => ["og", "cm"].forEach((k) => (x[k] || []).forEach((it) => { const a = R.get(it.r.c) || []; if (!a.includes(no)) a.push(no); R.set(it.r.c, a); })));
+        L._rev = R;
+      }
+      return L._rev;
+    });
+  }
   const sgTag = (k, v) => `<span class="sg s-${h(v.s)}${isOld(v) ? " old" : ""}" title="${h(`${k}: ${v.s}${v.note ? " — " + v.note : ""}${v.date ? ` (${v.date})` : ""}`)}">${h(v.s)} <i>${h(shortK(k))}</i></span>`;
   const oeTag = (v) => (v && v.s ? `<em class="lu-oe${/보류|불가/.test(v.s) ? " no" : ""}" title="${h(`${OE}: ${v.s}${v.note ? " — " + v.note : ""}`)}">오픈엔드 ${h(v.s)}</em>` : "");
   // 서랍 '제안 후보 기관' 칸
@@ -526,5 +549,5 @@ const Lineup = (() => {
       ${old.length ? `<ul class="lu-ml lu-old" hidden>${old.map(row).join("")}</ul><button type="button" class="btn sm lu-fmore">6개월 넘은 신호 ${old.length}곳 더 보기</button>` : ""}</section>`;
   }
 
-  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag };
+  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag, byGp, rowFunds, pill };
 })();

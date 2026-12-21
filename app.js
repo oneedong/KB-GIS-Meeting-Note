@@ -410,23 +410,27 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
   const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.date)),ps=peopleOf(o),sig=Object.entries(o.signals||{}).sort((a,b)=>STATES.indexOf(a[1].s)-STATES.indexOf(b[1].s));
   W.innerHTML=BACK+`<div class="head"><div class="t"><div class="eyebrow">${esc(o.type)}${(o.aliases||[]).length?" · 약칭 "+(o.aliases||[]).map(esc).join(", "):""}</div>
     <h2>${esc(o.name)}</h2><div class="sub2">미팅 ${ms.length}건${ms[0]?` · 최근 ${esc(ms[0].date)}`:""} · 인물 ${ps.length}명</div></div>
-    <div class="actions">${starBtn("o",o.id)}${ps.length?`<button class="btn" id="oChart" type="button">조직도</button>`:""}${LINKB("orgs/"+encodeURIComponent(o.id))}${canWrite?`<button class="btn" id="oMeet" type="button">+ 미팅 추가</button>`:""}${canWrite?`<button class="btn" id="oEdit" type="button">수정</button>`:""}</div></div>
+    <div class="actions">${starBtn("o",o.id)}${ps.length?`<button class="btn" id="oChart" type="button">조직도</button>`:""}<button class="btn" id="oBrief" type="button" title="미팅 전 공유용 요약 — 화면에 있는 내용만(스탠스·선호·신호·최근 미팅·다음 액션·약정·담당자)">브리핑 복사</button>${LINKB("orgs/"+encodeURIComponent(o.id))}${canWrite?`<button class="btn" id="oMeet" type="button">+ 미팅 추가</button>`:""}${canWrite?`<button class="btn" id="oEdit" type="button">수정</button>`:""}</div></div>
+  <nav class="o-jump" aria-label="이 기관 바로가기" hidden></nav>
   <div class="body obody"><div class="ocol">
     ${(()=>{const L=ms.filter(m=>m.nextAction&&!actFollow(m));   /* 열린 다음 액션 = 이 기관의 가장 최근 미팅 액션(그 뒤 미팅이 없음) */
       return L.length?`<div class="next o-nx"><span>열린 다음 액션</span>${L.map(m=>{const late=actLate(m);return `<button type="button" class="o-nxr" data-mid="${esc(m.id)}"><small>${esc(m.date)} 미팅${late?` · <em class="nxs due">날짜 지남</em>`:""}</small>${esc(m.nextAction)}</button>`}).join("")}</div>`:""})()}
-    ${o.summary?`<div class="sec o-st"><h3>최신 스탠스</h3><p>${esc(o.summary)}</p></div>`:""}
+    ${o.summary?`<div class="sec o-st" data-ojs="st"><h3>최신 스탠스</h3><p>${esc(o.summary)}</p></div>`:""}
+    ${ms.length?`<div class="sec o-rc" data-ojs="rc"><h3>최근 미팅 <span class="h-sub">${ms.length>3?`전체 ${ms.length}건 중 최근 3건`:`${ms.length}건`}</span></h3><div class="timeline">${ms.slice(0,3).map(m=>{const t1=mTake1(m);
+      return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${t1?`<span class="s">${esc(t1)}</span>`:""}</span></button>`}).join("")}</div>${ms.length>3?`<button type="button" class="qbtn o-rcall" data-ojgo="tl">미팅 이력 전체 ${ms.length}건 ↓</button>`:""}</div>`:""}
     <div class="kv o-kv">${[["선호·제약",o.prefs],["티켓",o.ticket],["심사·의사결정",o.process],["조직·인사",o.hr]].filter(x=>x[1]).map(([k,v])=>`<div><span>${k}</span>${esc(v)}</div>`).join("")}</div>
-    ${sig.length||sigUpd(o).length?`<div class="sec o-sig"><h3>전략 시그널</h3>${sig.length?`<div class="sigrows">${sig.map(([k,v])=>`<div class="sigrow${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}"><b>${esc(k)}</b><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note)}</span><span class="d">${esc(v.date||"")}${sigOld(v)?`<small>${esc(sigAgo(v.date))}</small>`:""}</span></div>`).join("")}</div>`:""}${sigUpdHtml(o)}</div>`:""}
-    <div id="oFit" class="sec o-fit" hidden></div>
+    ${sig.length||sigUpd(o).length?`<div class="sec o-sig" data-ojs="sig"><h3>전략 시그널</h3>${sig.length?`<div class="sigrows">${sig.map(([k,v])=>`<div class="sigrow${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}"><b>${esc(k)}</b><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note)}</span><span class="d">${esc(v.date||"")}${sigOld(v)?`<small>${esc(sigAgo(v.date))}</small>`:""}</span></div>`).join("")}</div>`:""}${sigUpdHtml(o)}</div>`:""}
+    <div id="oFit" class="sec o-fit" data-ojs="fit" hidden></div>
+    ${o.type==="GP"?`<div id="oLuf" class="sec o-luf" data-ojs="luf" hidden></div>`:""}
     ${tapOrgHtml(o)}
-    ${rfList(o).length?`<div class="sec o-rfp" id="oRfp"></div>`:""}
-    <div class="sec o-tl"><h3>미팅 이력</h3>${ms.length?`<div class="timeline">${ms.map(m=>{const {secs,take}=parseBody(m.body);const first=(take.length?take.map(t=>"→ "+t):secs.flatMap(s=>s.b)).slice(0,2).join(" / ");
+    ${rfList(o).length?`<div class="sec o-rfp" id="oRfp" data-ojs="rfp"></div>`:""}
+    <div class="sec o-tl" data-ojs="tl"><h3>미팅 이력</h3>${ms.length?`<div class="timeline">${ms.map(m=>{const {secs,take}=parseBody(m.body);const first=(take.length?take.map(t=>"→ "+t):secs.flatMap(s=>s.b)).slice(0,2).join(" / ");
       return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">✂ 잘림</span>`:""}<span class="s">${esc(first)}</span>${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
   </div><aside class="oside">
-    ${o.own?`<div class="sec o-own">${ownHtml(o)}</div>`:""}
-    ${rgList(o).length?`<div class="sec o-rg"><h3>조직·인사 변동</h3>${reorgHtml(o,3)}</div>`:""}
-    <div id="oDash" class="sec dzorg" hidden></div>
-    ${ps.length?`<div class="sec o-ppl"><h3>인물</h3><div class="pgrid">${ps.sort((a,b)=>pGone(a)-pGone(b)||(b.lastSeen||"").localeCompare(a.lastSeen||"")).slice(0,18).map(p=>`<button type="button" class="pcard${pGone(p)?" gone":""}" data-pid="${esc(p.id)}"><b>${esc(p.name)}</b> ${esc(p.title||"")}${pStTag(p)}<div class="sub2">${esc([p.dept,p.team].filter(Boolean).join(" · ")||pNote(p))}</div>${(L=>L.length?`<div class="pc-n">미팅 ${L.length}회 · 최근 ${esc(sdate(L[0].date))}</div>`:"")(pMeets(p))}</button>`).join("")}</div>${ps.length>18?`<p class="basis">외 ${ps.length-18}명은 인물·조직도 탭에서 볼 수 있습니다.</p>`:""}</div>`:""}
+    ${o.own?`<div class="sec o-own" data-ojs="own">${ownHtml(o)}</div>`:""}
+    ${rgList(o).length?`<div class="sec o-rg" data-ojs="rg"><h3>조직·인사 변동</h3>${reorgHtml(o,3)}</div>`:""}
+    <div id="oDash" class="sec dzorg" data-ojs="dz" hidden></div>
+    ${ps.length?`<div class="sec o-ppl" data-ojs="ppl"><h3>인물</h3><div class="pgrid">${ps.sort((a,b)=>pGone(a)-pGone(b)||(b.lastSeen||"").localeCompare(a.lastSeen||"")).slice(0,18).map(p=>`<button type="button" class="pcard${pGone(p)?" gone":""}" data-pid="${esc(p.id)}"><b>${esc(p.name)}</b> ${esc(p.title||"")}${pStTag(p)}<div class="sub2">${esc([p.dept,p.team].filter(Boolean).join(" · ")||pNote(p))}</div>${(L=>L.length?`<div class="pc-n">미팅 ${L.length}회 · 최근 ${esc(sdate(L[0].date))}</div>`:"")(pMeets(p))}</button>`).join("")}</div>${ps.length>18?`<p class="basis">외 ${ps.length-18}명은 인물·조직도 탭에서 볼 수 있습니다.</p>`:""}</div>`:""}
   </aside>
     <p class="basis o-bs">${esc(o.basis||"")}${o.updatedAt?` · 최종 수정 ${esc(o.updatedAt.slice(0,10))}`:""}</p>
   </div>`;
@@ -438,16 +442,63 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
   const c=$("#oChart");if(c)c.onclick=()=>{pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail()};
   const om=$("#oMeet");if(om)om.onclick=()=>{if(!canWrite)return toast("이 링크에서는 수정 권한이 없습니다.");mMode="new";setTab("meetings");openDetail();setTimeout(()=>{$("#fOrg").value=o.name;$("#fType").value=o.type},0)};
   const e=$("#oEdit");if(e)e.onclick=()=>{oMode="edit";renderOMain()};
-  fillODash(o);fillOFit(o)}
+  $("#oBrief").onclick=()=>shareText(`${o.name} 브리핑`,briefText(o),"브리핑을 복사했습니다 — 카톡·메일에 붙여 넣으세요.");
+  W.querySelectorAll("[data-ojgo]").forEach(b=>b.onclick=()=>ojGo(b.dataset.ojgo));
+  fillODash(o);fillOFit(o);fillOLuf(o);ojBar()}
 /* 제안할 펀드(사용자 요청 2026-12-21 '2단계' 7번): 라인업 모집 중·상시 모집·모집 예정 펀드 중 이 기관 신호(진행·관심·약정)와 전략이 맞고 아직 약정하지 않은 것 — lineup.js fitFor */
 function fillOFit(o){const el=$("#oFit");if(!el||typeof Lineup==="undefined"||!Lineup.fitFor)return;
-  Lineup.fitFor(o).then(L=>{if(oSel!==o.id||!el.isConnected)return;if(!L.length){el.hidden=true;return}
+  Lineup.fitFor(o).then(L=>{if(oSel!==o.id||!el.isConnected)return;if(!L.length){el.hidden=true;ojBar();return}
     const row=x=>`<button type="button" class="fitrow" data-lu="${x.f.no}"><span class="no">${x.f.no}</span><span class="f"><b>${esc(x.f.fund)}</b><small>${esc(x.f.gp)} · ${esc(x.f.status)}</small></span><span class="k">${x.hit.map(([k,v])=>Lineup.sgTag(k,v)).join("")}${Lineup.oeTag(x.ov)}</span></button>`;
     const top=L.slice(0,6),rest=L.slice(6);
     el.hidden=false;el.innerHTML=`<h3>제안할 펀드 <span class="h-sub">라인업 모집 중·상시 모집 ${L.length}개 · 이 기관 전략 신호와 맞고 아직 약정 전 · 누르면 펀드 연동 정보</span></h3>
       <div class="fitrows">${top.map(row).join("")}</div>${rest.length?`<div class="fitrows" hidden>${rest.map(row).join("")}</div><button type="button" class="btn sm fitmore">${rest.length}개 더 보기</button>`:""}`;
     el.querySelectorAll("[data-lu]").forEach(b=>b.onclick=()=>Lineup.openLink(+b.dataset.lu));
-    const mo=el.querySelector(".fitmore");if(mo)mo.onclick=()=>{mo.previousElementSibling.hidden=false;mo.remove()}}).catch(()=>{el.hidden=true})}
+    const mo=el.querySelector(".fitmore");if(mo)mo.onclick=()=>{mo.previousElementSibling.hidden=false;mo.remove()};ojBar()}).catch(()=>{el.hidden=true})}
+/* 운용사 기관 상세 '라인업 펀드'(그 밖에 ①, 2026-12-21): 이 운용사 라인업 펀드(이름·모집 상태) — lineup.js byGp(운용사 이름 규칙은 lineup-link.js). 누르면 펀드 연동 서랍 */
+function fillOLuf(o){const el=$("#oLuf");if(!el||typeof Lineup==="undefined"||!Lineup.byGp)return;
+  Lineup.byGp(o).then(L=>{if(oSel!==o.id||!el.isConnected)return;if(!L.length){el.hidden=true;ojBar();return}
+    const row=f=>`<button type="button" class="fitrow" data-lu="${f.no}"><span class="no">${f.no}</span><span class="f"><b>${esc(f.fund)}</b><small>${esc([f.ac,f.type&&f.type!=="-"?f.type:""].filter(Boolean).join(" · "))}</small></span><span class="k">${Lineup.pill(f)}</span></button>`;
+    const n=L.filter(f=>/모집 중|상시 모집|모집 예정/.test(f.status||"")).length;
+    el.hidden=false;el.innerHTML=`<h3>라인업 펀드 <span class="h-sub">이 운용사 ${L.length}개${n?` · 모집 중·상시·예정 ${n}개`:""} · 누르면 펀드 연동 정보(약정 기관·수수료·관련 미팅)</span></h3><div class="fitrows">${L.map(row).join("")}</div>`;
+    el.querySelectorAll("[data-lu]").forEach(b=>b.onclick=()=>Lineup.openLink(+b.dataset.lu));ojBar()}).catch(()=>{el.hidden=true})}
+/* 기관 상세 바로가기 줄(그 밖에 ①, 2026-12-21 — 휴대폰에서 미팅 이력이 7화면 중 맨 끝): 운용보고서 펀드 한 장의 rp-jump 와 같은 꼴.
+   있는 칸만(3개 미만이면 숨김), 휴대폰 순서대로. 머리줄 아래 붙어 있고, 스크롤하면 지금 보이는 칸 표시(두 칸 화면은 기준선에 가장 가까운 칸) */
+const OJ=[["st","스탠스"],["rc","최근 미팅"],["own","지분"],["rg","조직·인사"],["sig","신호"],["fit","제안 펀드"],["luf","라인업 펀드"],["tap","태핑"],["dz","약정"],["rfp","위탁 공고"],["ppl","인물"],["tl","미팅 이력"]];
+let ojHold=0,ojRaf=0;
+const ojSec=k=>document.querySelector(`#oMain [data-ojs="${k}"]`);
+function ojBar(){const bar=document.querySelector("#oMain .o-jump");if(!bar)return;
+  const L=OJ.filter(([k])=>{const t=ojSec(k);return t&&!t.hidden}),on=bar.querySelector('[aria-current="true"]'),cur=on&&on.dataset.oj;
+  bar.hidden=L.length<3;if(bar.hidden){bar.innerHTML="";return}
+  bar.innerHTML=L.map(([k,l],i)=>`<button type="button" data-oj="${k}" aria-current="${cur&&L.some(x=>x[0]===cur)?k===cur:i===0}">${l}</button>`).join("");
+  bar.querySelectorAll("[data-oj]").forEach(b=>b.onclick=()=>ojGo(b.dataset.oj))}
+function ojCur(bar,k){if(!bar)return;bar.querySelectorAll("[data-oj]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.oj===k)));const on=bar.querySelector('[aria-current="true"]');
+  if(on&&bar.scrollWidth>bar.clientWidth){const l=on.offsetLeft-24,r=on.offsetLeft+on.offsetWidth-bar.clientWidth+24;if(bar.scrollLeft>l)bar.scrollLeft=l;else if(bar.scrollLeft<r)bar.scrollLeft=r}}
+function ojGo(k){const bar=document.querySelector("#oMain .o-jump"),t=ojSec(k);if(!t)return;ojHold=Date.now()+900;ojCur(bar,k);
+  scrollTo({top:Math.max(0,t.getBoundingClientRect().top+scrollY-stickTop()-(bar&&!bar.hidden?bar.offsetHeight:0)-14),behavior:smooth()})}
+function ojSpy(){const bar=document.querySelector("#oMain .o-jump");if(!bar||bar.hidden||tab!=="orgs"||Date.now()<ojHold||!bar.offsetParent)return;
+  const off=stickTop()+bar.offsetHeight+24;let cur="",best=-Infinity,low="",lowY=-Infinity;
+  bar.querySelectorAll("[data-oj]").forEach(b=>{const t=ojSec(b.dataset.oj);if(!t)return;const y=t.getBoundingClientRect().top;if(y<=off&&y>best){best=y;cur=b.dataset.oj}if(y>lowY){lowY=y;low=b.dataset.oj}});
+  if(innerHeight+scrollY>=document.documentElement.scrollHeight-4)cur=low;   /* 맨 아래 = 가장 아래에서 시작하는 칸 */
+  const f=bar.querySelector("[data-oj]");ojCur(bar,cur||(f&&f.dataset.oj))}
+addEventListener("scroll",()=>{if(!ojRaf)ojRaf=requestAnimationFrame(()=>{ojRaf=0;ojSpy()})},{passive:true});
+/* 미팅 한 줄 = 시사점(-->) 첫 줄, 없으면 요약정리 첫 줄 — 기관 상세 '최근 미팅'·브리핑 */
+function mTake1(m){const {secs,take}=parseBody(m.body);return take.length?"→ "+take[0]:(secs.flatMap(x=>x.b)[0]||"")}
+const usdM=v=>n2(v/1e6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"");
+/* 기관 '브리핑 복사'(그 밖에 ①, 2026-12-21: 미팅 전 팀장·동행자와 공유할 한 장 요약) — 화면에 있는 데이터만 정해진 순서로(해석을 더하지 않음).
+   기관·업권 / 스탠스 / 선호·티켓·심사·조직 / 진행·관심 신호 / 최근 미팅 3건 / 열린 다음 액션 / 약정(대시보드) / 최근 만난 담당자(재직 중) */
+function briefText(o){const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.date)),L=[],add=(k,v)=>{if(v)L.push(`■ ${k}: ${String(v).trim()}`)};
+  L.push(`[기관 브리핑] ${o.name} (${o.type})${(o.aliases||[]).length?" · 약칭 "+o.aliases.join(", "):""} — ${today()} 앱 기준`);
+  add("최신 스탠스",o.summary);add("선호·제약",o.prefs);add("티켓",o.ticket);add("심사·의사결정",o.process);add("조직·인사",o.hr);
+  const sg=Object.entries(o.signals||{}).filter(([k,v])=>v&&(v.s==="진행"||v.s==="관심")).sort((a,b)=>STATES.indexOf(a[1].s)-STATES.indexOf(b[1].s)||String(b[1].date||"").localeCompare(String(a[1].date||"")));
+  if(sg.length){L.push("■ 진행·관심 신호");sg.forEach(([k,v])=>L.push(`- ${k} ${v.s}${v.date?` (${v.date}${sigOld(v)?" · 6개월 넘음":""})`:""}${v.note?" — "+v.note:""}`))}
+  if(ms.length){L.push(`■ 최근 미팅 (전체 ${ms.length}건)`);ms.slice(0,3).forEach(m=>{const t1=mTake1(m).replace(/^→\s*/,""),who=parseAtt(m.attendees).map(a=>a.who).join(", ");L.push(`- ${m.date}${m.dept?" "+m.dept:""}${who?" · "+who:""}${t1?" — "+t1:""}`)})}
+  const nx=ms.filter(m=>m.nextAction&&!actFollow(m));if(nx.length){L.push("■ 열린 다음 액션");nx.forEach(m=>L.push(`- ${m.nextAction} (${m.date} 미팅${actLate(m)?" · 날짜 지남":""})`))}
+  const z=dzOf(o);if(z&&z.n)L.push(`■ 약정 (대시보드 ${DZ.asof||""}): ${z.n}건${z.y0?` · ${z.y0===z.y1?z.y0:z.y0+"~"+z.y1}`:""} · USD ${usdM(z.usd)}M 환산${z.fees[0]?` · 수수료 ${z.fees[0].y} USD ${n2(z.fees[0].v)}`:""}`);
+  const pp=peopleOf(o).filter(p=>!p.status).map(p=>({p,L:pMeets(p)})).filter(x=>x.L.length).sort((a,b)=>String(b.L[0].date).localeCompare(String(a.L[0].date))).slice(0,3);
+  if(pp.length)add("최근 만난 담당자",pp.map(({p,L})=>`${p.name}${p.title?" "+p.title:""}${p.dept?` (${p.dept})`:""} ${sdate(L[0].date)}`).join(", "));
+  return L.join("\n")}
+/* 휴대폰(손가락 화면)은 공유 시트(카톡·메일), 그 밖에는 클립보드 */
+async function shareText(title,t,msg){if(navigator.share&&matchMedia("(pointer:coarse)").matches){try{await navigator.share({title,text:t});return}catch(e){if(e&&e.name==="AbortError")return}}copy(t,msg)}
 function renderOForm(){const o=oMode==="edit"?O.find(x=>x.id===oSel)||{}:{type:"공제회",signals:{}};const sg=o.signals||{};
   $("#oMain").innerHTML=BACK+`<form id="oFrm" novalidate><div class="eyebrow">${oMode==="edit"?"기관 프로필 수정":"새 기관"}</div>
     <div class="row"><label>기관명<input id="gName" value="${esc(o.name)}"></label><label>업권<select id="gType">${TYPES.map(t=>`<option${t===o.type?" selected":""}>${t}</option>`).join("")}</select></label>
@@ -674,7 +725,7 @@ function ownSibs(o,grp){return grp&&!OWN_PUB.test(grp)?O.filter(x=>x!==o&&x.own&
 /* 기관 상세의 '2027 태핑 플랜'(태핑 플랜 탭과 같은 데이터, 2026-11-27) — 자산군마다 구분·전략·다음 액션, 누르면 그 자산군 탭 */
 const TAP_TIER={1:"우선 태핑",2:"2027 계획 확인",3:"재개 대기·조건부",4:"제외"};
 function tapOrgHtml(o){const L=typeof Tap!=="undefined"?Tap.of(o.id):[];if(!L.length)return"";const T=Tap.data();
-  return `<div class="sec o-tap"><h3>${esc(T.year)} 태핑 플랜</h3><div class="taprows">${L.map(({c,i})=>`<button type="button" class="taprow" data-tapc="${esc(c.key)}"><b>${esc(c.name)}</b><span class="tpt t${i.tier}">${esc(TAP_TIER[i.tier]||"")}</span><span class="st">${esc(i.strat)}</span>${i.act?`<span class="ac">${esc(i.act)}</span>`:""}</button>`).join("")}</div></div>`}
+  return `<div class="sec o-tap" data-ojs="tap"><h3>${esc(T.year)} 태핑 플랜</h3><div class="taprows">${L.map(({c,i})=>`<button type="button" class="taprow" data-tapc="${esc(c.key)}"><b>${esc(c.name)}</b><span class="tpt t${i.tier}">${esc(TAP_TIER[i.tier]||"")}</span><span class="st">${esc(i.strat)}</span>${i.act?`<span class="ac">${esc(i.act)}</span>`:""}</button>`).join("")}</div></div>`}
 /* 조직·인사 변동(2026-12-02, 사용자 요청: LP 조직개편·인사 기사를 조직도에 반영해 시각화) — 데이터는 암호화된 DB orgs[].reorg
    [{d, k(조직개편·신설·통합·폐지·명칭 변경·선임·승진·이동·퇴임·내정·거론), t, who?, from?, to?, unit?, note?, st?('보도'), src[{t,url,date}]}] */
 const RG_K={"조직개편":"org","신설":"org","통합":"org","폐지":"org","명칭 변경":"org","선임":"up","승진":"up","이동":"mv","퇴임":"mv","내정":"rep","거론":"rep"};
@@ -728,13 +779,13 @@ function ownHtml(o){const w=o.own;if(!w)return"";
     ${src.length?`<p class="basis">출처: ${src.join(" · ")}</p>`:""}`}
 function fillODash(o){const el=$("#oDash");if(!el)return;
   if(!DZ){el.hidden=true;Dash.data().then(D=>{if(!D)return;if(!DZ)DZ=dzIndex(D);const cur=O.find(x=>x.id===oSel);if(cur&&cur.id===o.id&&tab==="orgs"&&oMode==="view")fillODash(cur)});return}
-  const z=dzOf(o);if(!z){el.hidden=true;el.innerHTML="";return}
-  const SHOW=6,row=r=>{const c=r.x?r.x.c:r.f.c,f=r.f?r.f.c:null;
+  const z=dzOf(o);if(!z){el.hidden=true;el.innerHTML="";ojBar();return}
+  const SHOW=isMob()?3:6,row=(r,i)=>{const c=r.x?r.x.c:r.f.c,f=r.f?r.f.c:null;   /* 휴대폰은 3건(그 밖에 ①) */
     const fs=f?DZ.fy.filter(y=>+f["f"+y]).map(y=>`${y} USD ${n2(f["f"+y])}${f["r"+y]?` (${n2(f["r"+y]*100)}%)`:""}`):[];
     const who=z.gp?(r.x?r.x.lbl:r.f.lbl):c.gp,amt=amtTxt(c.cy,c.am),u=r.x?c.us:z.us(r);
-    return `<div class="dzr"><span class="d">${esc(z.yr(r)||"—")}</span><span class="m"><b>${esc([who,c.ab].filter(Boolean).join(" · "))}</b>
+    return `<div class="dzr" data-ri="${i}"><span class="d">${esc(z.yr(r)||"—")}</span><span class="m"><b>${esc([who,c.ab].filter(Boolean).join(" · "))}</b>
       <small>${esc([c.ac,c.is,c.st].filter(Boolean).join(" · "))}${!r.x?" · 약정 목록 밖(수수료 표)":""}${!z.gp&&r.x&&z.lbls.length>1?` · 표기 ${esc(r.x.lbl)}`:""}</small>${fs.length?`<small class="fee">수수료 ${esc(fs.join(" · "))}</small>`:""}
-      ${(()=>{const st=r.x?r.x.c.fs:f&&f.st,rc=(r.x&&r.x.c.rc)||(f&&f.rc);return st||rc?`<small class="rcv">${st?`수수료 상태 ${esc(st)}`:""}${st&&rc?" · ":""}${rc?`입금결의일 ${esc(rc)}`:""}</small>`:""})()}</span>
+      ${(()=>{const st=r.x?r.x.c.fs:f&&f.st,rc=(r.x&&r.x.c.rc)||(f&&f.rc);return st||rc?`<small class="rcv">${st?`수수료 상태 ${esc(st)}`:""}${st&&rc?" · ":""}${rc?`입금결의일 ${esc(rc)}`:""}</small>`:""})()}<span class="dzgo"></span></span>
       <span class="a">${amt}${u?`<small>${eok(u)}</small>`:""}</span></div>`};
   const last=z.fees[0];
   el.innerHTML=`<h3>${z.gp?"당사 경유 약정 (이 운용사 펀드)":"약정·수수료"} <span class="h-sub">대시보드 · 기준일 ${esc(DZ.asof||"")}</span></h3>
@@ -742,12 +793,25 @@ function fillODash(o){const el=$("#oDash");if(!el)return;
       <div><span>약정 합계 (USD 환산)</span><b>USD ${n2(z.usd/1e6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")}M</b><small>${eok(z.usd)}</small></div>
       ${last?`<div><span>수수료 ${esc(last.y)} (발생)</span><b>USD ${n2(last.v)}</b><small>${eok(last.v)}</small></div>`:""}</div>
     ${z.fees.length>1?`<div class="dzfy"><span>연도별 수수료</span>${z.fees.map(x=>`<span class="yy"><b>${esc(x.y)}</b> USD ${n2(x.v)} <small>${eok(x.v)}</small></span>`).join("")}</div>`:""}
-    <div class="dzrows">${z.rows.slice(0,SHOW).map(row).join("")}</div>
-    ${z.rows.length>SHOW?`<details class="dzmore"><summary>나머지 ${z.rows.length-SHOW}건 더 보기</summary><div class="dzrows">${z.rows.slice(SHOW).map(row).join("")}</div></details>`:""}
+    <div class="dzrows">${z.rows.slice(0,SHOW).map((r,i)=>row(r,i)).join("")}</div>
+    ${z.rows.length>SHOW?`<details class="dzmore"><summary>나머지 ${z.rows.length-SHOW}건 더 보기</summary><div class="dzrows">${z.rows.slice(SHOW).map((r,i)=>row(r,i+SHOW)).join("")}</div></details>`:""}
     <div class="dzfoot"><p class="basis">대시보드 ‘기관별 약정’·‘약정내역(2022~)’ 기준 · ${z.gp?"운용사":"대시보드"} 표기 ${z.lbls.map(esc).join(", ")} · 억원은 기준일 USDKRW ${n2(DZ.usd)} 환산</p>
       ${DZ.og?`<button type="button" class="btn sm" id="oDzGo">대시보드에서 보기</button>`:""}</div>`;
-  el.hidden=false;
+  el.hidden=false;ojBar();dzGo(o,z,el);
   const g=$("#oDzGo");if(g)g.onclick=()=>{Dash.open(DZ.og,z.lbls[0]);setTab("dash")}}
+/* 약정 행 → 서랍(그 밖에 ①, 2026-12-21): 약정내역(cm) 행이 '계약 → 입금 흐름'(flow.js)에 이어져 있으면 '흐름 ›', 라인업 펀드와 맞으면 '라인업 ›'
+   (lineup.js rowFunds — 펀드 연동 서랍과 같은 맞춤 규칙). 이 화면에서 서랍만 열고 탭은 그대로 */
+function dzFlowIx(){if(DZ.flx)return DZ.flx;const R=new Map();
+  if(typeof Flow!=="undefined"&&Flow.items)Flow.items().forEach(it=>{if(it.s)it.s.cm.concat(it.s.hi).forEach(r=>{if(!R.has(r.c))R.set(r.c,it.id)})});
+  if(R.size)DZ.flx=R;return R}
+let dzTok=0;
+function dzGo(o,z,el){const put=(e,html)=>{const g=e.querySelector(".dzgo");if(g)g.insertAdjacentHTML("beforeend",html)},fl=dzFlowIx(),tok=String(++dzTok);el.dataset.tok=tok;   /* 같은 칸을 두 번 그리면 늦게 온 앞 것은 버림 */
+  el.querySelectorAll(".dzr[data-ri]").forEach(e=>{const r=z.rows[+e.dataset.ri],id=r&&r.f&&fl.get(r.f.c);if(id)put(e,`<button type="button" class="dzb" data-fl="${esc(id)}" title="계약 → 약정 → 청구 → 입금 서랍">흐름 ›</button>`)});
+  el.onclick=ev=>{const b=ev.target.closest(".dzb");if(!b)return;if(b.dataset.fl)Flow.open(b.dataset.fl);else if(b.dataset.lu)Lineup.openLink(+b.dataset.lu)};
+  if(typeof Lineup==="undefined"||!Lineup.rowFunds)return;
+  Promise.all([Lineup.data(),Lineup.rowFunds()]).then(([L,R])=>{if(!L||!R||oSel!==o.id||!el.isConnected||el.dataset.tok!==tok)return;
+    el.querySelectorAll(".dzr[data-ri]").forEach(e=>{const r=z.rows[+e.dataset.ri];if(!r)return;const nos=[...new Set([].concat(r.x&&R.get(r.x.c)||[],r.f&&R.get(r.f.c)||[]))];
+      nos.forEach(no=>{const f=L.funds.find(x=>x.no===no);if(f)put(e,`<button type="button" class="dzb" data-lu="${no}" title="${esc(f.fund)} — 라인업 펀드 연동 정보">라인업${nos.length>1?" "+no:""} ›</button>`)})})}).catch(()=>{})}
 
 // ═════ 통합 검색(머리줄 돋보기 · Ctrl+K) — 미팅·기관·인물·대시보드·리서치·운용보고서를 한 번에 ═════
 // 검색어 넓히기(기관 약칭·한영 표기)는 각 탭 검색과 같다(terms). 결과를 누르면 그 탭의 해당 항목으로 간다.
