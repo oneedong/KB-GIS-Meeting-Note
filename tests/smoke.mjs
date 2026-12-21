@@ -228,6 +228,23 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
   const out = run([moved], false), after = JSON.parse(readFileSync(db, 'utf8')), org = after.orgs.find((o) => o.name === '샘플공제회');
   ok('메일 서명: 메모에 변경 기록을 남기지 않음', !/메일 서명/.test(after.people.find((p) => p.name === '김가상').note || ''));
   ok('메일 서명: 팀이 바뀌면 이동·승진 변동', /team 인프라팀 → 기업금융팀/.test(out) && (org.reorg || []).some((e) => e.k === '이동' && e.who === '김가상') && (org.reorg || []).some((e) => e.k === '승진' && e.to === '차장') && (org.domains || []).includes('sample.example'));
+  { // '데이터가 덜 새게' 18번(2026-12-21): 같은 부서를 다르게 적은 서명은 기존 표기로 — 매시 도는 반영이 조직도를 두 부서로 쪼개지 않게(scripts/dept.mjs)
+    const { deptNear } = await import(new URL('../scripts/dept.mjs', import.meta.url));
+    ok('메일 서명: 비슷한 부서 이름 규칙(짧은 이름 뒤에 일반어·단위만 붙은 것만 같은 부서)', deptNear('인프라', '인프라투자실') && deptNear('인프라 투자부문', '인프라') && deptNear('대체투자부(기업)', '대체투자부 (기업금융)')
+      && !deptNear('인프라', 'LDI 인프라') && !deptNear('여신운용부', '여신운용본부') && !deptNear('대체투자부', '대체투자부문') && !deptNear('투자부', '투자운용실') && !deptNear('대체투자부', '대체투자팀'));
+    const sig2 = (name, dept, id) => { const r = `${name}\n샘플공제회 ${dept} / 과장\nE-mail ${id}@sample.example`; return { id, date: '2026-12-21', from: `${id}@sample.example`, body: r, sigs: [{ raw: r, name, orgText: '샘플공제회', dept, title: '과장', email: `${id}@sample.example` }] }; };
+    const put = (...ps) => { const D = JSON.parse(readFileSync(db, 'utf8')); for (const [name, dept] of ps) D.people.push({ id: 'p-x' + D.people.length, name, org: '샘플공제회', dept, team: '', title: '과장', email: '' }); writeFileSync(db, JSON.stringify(D)); };
+    const cur = () => JSON.parse(readFileSync(db, 'utf8')), moves = () => (cur().orgs.find((o) => o.name === '샘플공제회').reorg || []).filter((e) => e.k === '이동').length;
+    put(['박가상', '인프라'], ['최가상', '부동산투자부'], ['정가상', '부동산금융부']);
+    const o1 = run([sig2('이가상', '인프라투자실', 'lee')], false);
+    ok('메일 서명: 비슷한 부서 이름은 기존 표기로(새 인물)', /부서 표기 '인프라투자실' → 기존 '인프라'/.test(o1) && cur().people.find((p) => p.name === '이가상').dept === '인프라');
+    const k = { ...mail(), id: 'm4', date: '2026-12-21' }; k.sigs = [{ ...k.sigs[0], dept: '대체투자', team: '', title: '' }];
+    const mv0 = moves(), o2 = run([k], false);
+    ok('메일 서명: 지금 부서를 다르게 적은 서명은 그 사람 표기 그대로(이동 아님)', /부서 표기 '대체투자' → 기존 '대체투자부'/.test(o2) && cur().people.find((p) => p.name === '김가상').dept === '대체투자부' && moves() === mv0);
+    ok('메일 서명: 비슷한 기존 부서가 여럿이면 서명 표기로 넣고 확인', /확인  .*서명 부서 '부동산' 가 기존 표기 여럿\('부동산투자부', '부동산금융부'\)/.test(run([sig2('한가상', '부동산', 'han')])));
+    put(['서가상', '인프라투자실']);
+    ok('메일 서명: 이미 갈라진 부서 표기는 하나로 맞출지 확인', /확인  기관 샘플공제회: 부서 표기 '인프라'\(2명\)·'인프라투자실'\(1명\)/.test(run([sig2('오가상', '기업금융부', 'oh')])));
+  }
 }
 
 // 보안 정책(CSP): 인라인 스크립트 해시가 index.html 과 맞는지

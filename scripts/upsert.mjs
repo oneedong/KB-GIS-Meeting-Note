@@ -15,6 +15,7 @@
 //     "delete":   { "meetings": [id…], "people": [id…], "orgs": [id…] } }
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { deptNear } from './dept.mjs';
 import { resolve } from 'node:path';
 
 const STRATS = ["PE Buyout","PE Secondary","Co-invest","Growth/VC","PD/DL","Opp Credit/SS","Credit Secondary","인프라 Debt","인프라 Equity","인프라 Secondary","부동산 Debt","부동산 Equity","항공기","Open-end/BDC","헤지펀드","ABF/CLO/구조화","GP Financing"];
@@ -156,8 +157,8 @@ for (const p of patch.people || []) {
   // 같은 기관 안에서 같은 부서를 다르게 쓰지 않게(사용자 지적 2026-11-27: '대체투자부(기업)'·'대체투자부(기업금융)'이 조직도에 두 부서로 뜸).
   // 하위 담당·파트는 team 에. 괄호·공백만 다르거나 한쪽이 다른 쪽 + 꼬리말이면 경고
   if (p.dept) {
-    const base = (s) => String(s).replace(/\(.*?\)/g, '').replace(/\s+/g, '');
-    const near = (a, b) => base(a) === base(b) || a.startsWith(b + ' ') || b.startsWith(a + ' ') || a.startsWith(b + '(') || b.startsWith(a + '(');
+    // + 짧은 이름 뒤에 일반어·단위만 붙은 것('인프라' ↔ '인프라투자실' — scripts/dept.mjs, 메일 서명 반영과 같은 규칙)
+    const near = (a, b) => deptNear(a, b) || a.startsWith(b + ' ') || b.startsWith(a + ' ') || a.startsWith(b + '(') || b.startsWith(a + '(');
     const others = [...new Set(db.people.filter((x) => x !== q && x.org === org && x.dept && x.dept !== q.dept).map((x) => x.dept))].filter((x) => near(x, q.dept));
     if (others.length) warns.push(`인물 ${org} ${p.name}: 부서 "${q.dept}" ↔ 기존 "${others.join('", "')}" — 같은 부서면 dept 는 기존 이름 그대로, 담당·파트는 team 에`);
   }

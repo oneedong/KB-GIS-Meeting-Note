@@ -10,12 +10,15 @@
 // - 모든 값은 raw 에 글자 그대로 있어야 한다(띄어쓰기·* 표시만 무시, 전화는 숫자. 메일 주소는 보낸 사람 주소 from 이어도 됨). 없으면 오류 — 지어내지 않게.
 // - 기관: 서명의 기관 이름(앱 기관 이름·약칭) + 메일 주소 도메인(orgs[].domains — 처음 맞춘 기관에 배움). 앱에 없는 기관은 넣지 않고 알린다.
 // - 사람: 메일 주소 → 같은 기관·같은 이름 순으로 찾고, 없으면 새로. 부서·팀 이름은 그 기관에서 이미 쓰는 표기가 있으면 그 표기(조직도에 두 부서로 뜨지 않게).
+//   같은 부서를 다르게 적은 것('인프라' = '인프라투자실' — scripts/dept.mjs)도 기존 표기로. 비슷한 기존 표기가 여럿이면 서명 표기로 넣고 '확인'.
+//   이번에 손댄 기관에 이미 갈라진 표기가 있으면 '확인'(하나로 맞출지).
 // - 부서·팀이 바뀌었으면 기관 reorg 에 '이동', 직급이 오르면 '승진'(출처 '메일 서명' + 메일 날짜 — 실제 변동일은 그 전) → 조직도 이름 옆 'MM.DD 이동'.
 //   직급이 내려간 것처럼 보이면 고치지 않고 알린다. 더 최근 메일 서명으로 이미 고친 사람은 예전 메일로 되돌리지 않는다(sigAt).
 // - KB증권(당부서)·개인 메일 주소만 있고 기관 이름이 없는 서명은 건너뛴다.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { deptBase as base, deptNear, deptSplits } from './dept.mjs';
 
 const [dataPath, sigPath] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const DRY = process.argv.includes('--dry-run');
@@ -33,7 +36,6 @@ const RANK = ['사원', '주임', '대리', '과장', '차장', '부장', '이�
 const sq = (s) => String(s || '').replace(/[\s*|_\u200b]/g, '');           // 띄어쓰기·굵게(*)·표(|) 무시
 const digits = (s) => String(s || '').replace(/\D/g, '');
 const telIn = (RD, D) => RD.includes(D) || (D[0] === '0' && RD.includes('82' + D.slice(1)));   // 서명의 '+82 10-…' = 010-…
-const base = (s) => String(s || '').replace(/\(.*?\)/g, '').replace(/[\s·・‧.,/\-]/g, '').toLowerCase();
 const dom = (e) => (String(e || '').toLowerCase().match(/@([a-z0-9.-]+)$/) || [])[1] || '';
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 
@@ -68,11 +70,22 @@ function textOrgs(t) {
   return hit.filter((h) => h.len === top).map((h) => h.o);       // 가장 길게 맞은 이름(예: 'KB자산운용 LDI' vs 'KB자산운용')
 }
 
-function canon(org, field, v) {                                     // 그 기관에서 이미 쓰는 부서·팀 표기
-  if (!v) return v;
-  const same = db.people.find((x) => x.org === org && x[field] && base(x[field]) === base(v));
-  return same ? same[field] : v;
+// 그 기관에서 이미 쓰는 부서·팀 표기 → { v, from?(서명 표기 — 기존 표기로 바꿨을 때), amb?(비슷한 기존 표기 여럿) }
+// cur = 그 사람의 지금 표기(같은 부서를 다르게 적은 것이면 그대로 둠), dept = 팀을 찾을 때 그 부서(같은 부서 안의 팀만 비슷한지 봄)
+function canon(org, field, v, cur, dept) {
+  if (!v) return { v };
+  if (cur && deptNear(cur, v)) return base(cur) === base(v) ? { v: cur } : { v: cur, from: v };
+  const pool = db.people.filter((x) => x.org === org && x[field] && (field === 'dept' || !dept || base(x.dept) === base(dept)));
+  const cnt = new Map(); for (const x of pool) cnt.set(x[field], (cnt.get(x[field]) || 0) + 1);
+  const most = (a) => a.sort((x, y) => cnt.get(y) - cnt.get(x))[0];
+  const same = [...cnt.keys()].filter((x) => base(x) === base(v));
+  if (same.length) return { v: most(same) };
+  if (field === 'team') { const t = db.people.find((x) => x.org === org && x.team && base(x.team) === base(v)); if (t) return { v: t.team }; }
+  const near = [...cnt.keys()].filter((x) => deptNear(x, v));
+  if (!near.length) return { v };
+  return new Set(near.map(base)).size === 1 ? { v: most(near), from: v } : { v, amb: near };
 }
+const touched = new Set();
 
 for (const m of input.mails || []) {
   if (!m.id || !isDate(m.date)) { errors.push(`메일 id·date(YYYY-MM-DD) 필요: ${JSON.stringify(m).slice(0, 80)}`); continue; }
@@ -124,7 +137,14 @@ for (const m of input.mails || []) {
       if (elsewhere.length) ask.push(`${tag} 다른 기관에 같은 이름(${elsewhere.map((x) => x.org).join(', ')}) — 같은 사람(이동)이면 알려 줄 것. ${org.name} 에 새로 넣음`);
     }
     if (q.sigAt && q.sigAt > m.date) { log.push(`${tag} ${org.name} ${q.name}: 더 최근 메일 서명(${q.sigAt})으로 이미 고침 — 건너뜀`); continue; }
-    const v = { dept: canon(org.name, 'dept', s.dept), team: canon(org.name, 'team', s.team), title: s.title, role: s.role, phone: s.phone, ext: s.ext, mobile: s.mobile, email };
+    const dc = canon(org.name, 'dept', s.dept, fresh ? '' : q.dept);
+    const tc = canon(org.name, 'team', s.team, !fresh && (!dc.v || !q.dept || base(dc.v) === base(q.dept)) ? q.team : '', dc.v || (fresh ? '' : q.dept));
+    for (const [w, c] of [['부서', dc], ['팀', tc]]) {
+      if (c.from) log.push(`${tag} ${org.name} ${q.name}: ${w} 표기 '${c.from}' → 기존 '${c.v}'(같은 ${w}로 봄)`);
+      if (c.amb) ask.push(`${tag} ${org.name} ${q.name}: 서명 ${w} '${c.v}' 가 기존 표기 여럿('${c.amb.join("', '")}')과 비슷 — 서명 표기로 넣음, 그중 하나면 알려 줄 것`);
+    }
+    touched.add(org);
+    const v = { dept: dc.v, team: tc.v, title: s.title, role: s.role, phone: s.phone, ext: s.ext, mobile: s.mobile, email };
     const diff = [];
     // 부서·팀: 비어 있던 칸은 채우고, 다르면 '이동'
     const from = [q.dept, q.team].filter(Boolean).join(' · '), moved = !fresh && ((v.dept && q.dept && base(v.dept) !== base(q.dept)) || (v.team && q.team && base(v.team) !== base(q.team)));
@@ -159,6 +179,14 @@ for (const m of input.mails || []) {
       if (!cur.some((x) => x.who === e.who && x.k === e.k && x.t === e.t)) { org.reorg = [...cur, e].sort((a, b) => b.d.localeCompare(a.d)); log.push(`기관 ${org.name}: 조직·인사 변동 ${e.k} — ${e.t}`); }
     }
   }
+}
+
+// 이번에 손댄 기관에 이미 갈라진 부서·팀 표기(같은 부서로 보이는데 다르게 적힘) — 하나로 맞출지 묻는다(자동으로 고치지 않음)
+for (const org of touched) {
+  const ps = db.people.filter((x) => x.org === org.name), n = (f, v) => ps.filter((x) => x[f] === v).length;
+  for (const [a, b] of deptSplits(ps.map((x) => x.dept))) ask.push(`기관 ${org.name}: 부서 표기 '${a}'(${n('dept', a)}명)·'${b}'(${n('dept', b)}명) — 같은 부서로 보임, 하나로 맞출지`);
+  for (const d of new Set(ps.map((x) => base(x.dept))))
+    for (const [a, b] of deptSplits(ps.filter((x) => base(x.dept) === d).map((x) => x.team))) ask.push(`기관 ${org.name}: 팀 표기 '${a}'(${n('team', a)}명)·'${b}'(${n('team', b)}명) — 같은 팀으로 보임, 하나로 맞출지`);
 }
 
 if (changed) db.generatedAt = now;
