@@ -803,3 +803,20 @@ body.gs-on .band{z-index:31}
 .rf-foot{margin:8px 0 0;font-size:12px;color:var(--muted)}
 .rf-foot a{color:inherit;text-decoration:underline;text-decoration-color:var(--kb-gold)}
 @media (max-width:760px){.rf-i summary{grid-template-columns:1fr}.rf-m{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px}.rf-body{margin-left:0}.rf-body dl{grid-template-columns:1fr}.rf-body dt{margin-top:4px}}
+/* 기관 상세 '제안할 펀드'(사용자 요청 2026-12-21 '2단계' 7번) — 상태 표시 .sg·오픈엔드 .lu-oe 는 lineup.css 와 같이 씀 */
+.obody .o-fit{order:4}
+.o-fit .h-sub{font:500 11.5px var(--f-body);color:var(--muted);margin-left:2px}
+.fitrows{display:flex;flex-direction:column}
+.fitrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:start;width:100%;padding:8px 2px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.fitrows .fitrow:first-child{border-top:0}
+.fitrows+.fitrows{border-top:1px solid var(--line)}
+.fitrow:hover{background:var(--hover)}
+.fitrow .no{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:1.6em;padding-top:2px}
+.fitrow .f{min-width:0}
+.fitrow .f b{display:block;font-size:13.5px;font-weight:600;line-height:1.4}
+.fitrow .f small{display:block;font-size:11.5px;color:var(--muted)}
+.fitrow .k{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px;max-width:45%}
+.fitmore{margin-top:6px}
+@media (max-width:760px),(pointer:coarse){.fitrow{grid-template-columns:auto minmax(0,1fr);padding:10px 2px}.fitrow .k{grid-column:2;justify-content:flex-start;max-width:none}}
+/* 기관 목록 '6개월 무미팅'(사용자 요청 2026-12-21 '2단계' 8번) */
+.item .qt{font-style:normal;font-weight:600;color:var(--warn);margin-left:4px;white-space:nowrap}

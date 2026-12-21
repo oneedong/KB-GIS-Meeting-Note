@@ -10,7 +10,7 @@ let db=null, canWrite=false;
 const C={meetings:null,orgs:null,people:null};
 let M=[],O=[],P=[];
 let tab="meetings", mSel=null, mMode="view", oSel=null, oMode="view", pSel=null, pOrg="", pMode="view", confirmDel=false, cellSel=null;
-let cutOnly=false, showMatrix=false, starOnly=false, actOnly=false, actAll=false, actBy="date", oStarOnly=false, dRecent=false; const listY={};
+let cutOnly=false, showMatrix=false, starOnly=false, actOnly=false, actAll=false, actBy="date", oStarOnly=false, oQuiet=false, dRecent=false; const listY={};
 const mq=matchMedia("(max-width:760px)"); const isMob=()=>mq.matches;
 const BACK=`<div class="backbar"><button class="btn sm" type="button" data-back>← 목록</button></div>`;
 function fabSync(){$("#fab").hidden=!(tab==="meetings"&&canWrite&&!$("#p-meetings").classList.contains("detail"))}
@@ -326,6 +326,7 @@ function lastMeet(o){const ms=meetingsOf(o);return ms.length?ms.reduce((a,b)=>a.
 // 전략 신호 나이(사용자 요청 2026-12-18): 6개월(SIG_OLD일) 넘은 신호는 흐리게. 신호 날짜 뒤 미팅(최근 SIG_OLD일, 시장정보 제외)에 나온 전략 = '신호 확인' 후보
 const SIG_OLD=180;function sdate(d){const x=md(d);return d?x.m+"/"+x.d:""}
 function sigAgo(d){return ago(d)||"1년 넘음"}
+function stratShort(k){return SHORT[k]||k}   /* 수요판 전략 짧은 이름 — lineup.js 처럼 SHORT 이름이 겹치는 파일에서 */
 function sigOld(v){return !!(v&&v.date&&(Date.parse(today())-Date.parse(v.date))/864e5>SIG_OLD)}
 function sigTip(k,v){return `${k}: ${v.s}${v.note?" — "+v.note:""}${v.date?` (${v.date}${sigOld(v)?" · "+sigAgo(v.date)+" — 오래된 신호":""})`:""}`}
 function sigUpd(o){if(o.type==="GP"||o.type==="내부"||o.type==="개인")return [];const out={},t0=Date.parse(today());
@@ -336,15 +337,25 @@ function sigUpdHtml(o){const L=sigUpd(o);return L.length?`<div class="sigup"><di
 function oGroups(){const el=$("#oGroup");if(!el)return;const cur=el.value,c={};O.forEach(o=>{const g=o.own&&o.own.group;if(g&&!OWN_PUB.test(g))c[g]=(c[g]||0)+1});
   const gs=Object.entries(c).filter(([,n])=>n>1).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"ko"));el.hidden=!gs.length;
   el.innerHTML=`<option value="">그룹 전체</option>`+gs.map(([g,n])=>`<option value="${esc(g)}"${g===cur?" selected":""}>${esc(g)} (${n})</option>`).join("")}
-function oFiltered(){const T=terms($("#oq").value),t=$("#oType").value,g=($("#oGroup")||{}).value;
-  return O.filter(o=>(t?o.type===t:o.type!=="개인"||T.length)&&(!g||(o.own&&(o.own.group===g||(o.own.pending||[]).some(p=>p.grp===g))))&&(!oStarOnly||STAR.o.has(o.id))&&(!T.length||hits(hayO(o),T)))
-   .map(o=>({o,last:lastMeet(o),n:meetingsOf(o).length})).sort((a,b)=>(b.last||"").localeCompare(a.last||"")||a.o.name.localeCompare(b.o.name))}
-function renderOList(){const f=oFiltered(),L=$("#oList");$("#oCnt").textContent=`${f.length}곳 / 전체 ${nOrg()}곳`;
+/* 6개월 무미팅(사용자 요청 2026-12-21 '2단계' 8번): 진행·관심 신호나 대시보드 약정(기관별 약정·약정내역)이 있는 LP 인데 마지막 미팅이 180일 넘음(또는 없음) */
+const QUIET=180,LPX=/^(GP|내부|개인)$/;
+function quietOf(o){if(!o||LPX.test(o.type||""))return null;const sig=Object.values(o.signals||{}).some(v=>v&&(v.s==="진행"||v.s==="관심")),z=DZ?dzOf(o):null,com=!!(z&&(z.n||z.rows.length));
+  if(!sig&&!com)return null;const last=lastMeet(o),days=last?Math.floor((Date.parse(today())-Date.parse(last))/864e5):Infinity;return days>QUIET?{days,last,sig,com}:null}
+let dzWait=null;function needDZ(){if(DZ||dzWait||typeof Dash==="undefined")return;dzWait=Dash.data().then(D=>{if(D&&!DZ)DZ=dzIndex(D);dzWait=null;if(tab==="orgs")renderOList()},()=>{dzWait=null})}
+const oUsd=o=>{const z=DZ&&dzOf(o);return z?z.usd:0};
+function oFiltered(){const T=terms($("#oq").value),t=$("#oType").value,g=($("#oGroup")||{}).value,srt=($("#oSort")||{}).value||(oQuiet?"quiet":"");   /* 무미팅만 볼 땐 기본이 오래 안 만난 순 */
+  const L=O.filter(o=>(t?o.type===t:o.type!=="개인"||T.length)&&(!g||(o.own&&(o.own.group===g||(o.own.pending||[]).some(p=>p.grp===g))))&&(!oStarOnly||STAR.o.has(o.id))&&(!oQuiet||quietOf(o))&&(!T.length||hits(hayO(o),T)))
+   .map(o=>({o,last:lastMeet(o),n:meetingsOf(o).length,usd:srt==="usd"?oUsd(o):0}));
+  const byName=(a,b)=>a.o.name.localeCompare(b.o.name,"ko"),recent=(a,b)=>(b.last||"").localeCompare(a.last||"")||byName(a,b);
+  return L.sort(srt==="quiet"?(a,b)=>(a.last||"").localeCompare(b.last||"")||byName(a,b):srt==="name"?byName:srt==="usd"?(a,b)=>b.usd-a.usd||recent(a,b):recent)}
+function renderOList(){needDZ();const srt=($("#oSort")||{}).value||"",f=oFiltered(),L=$("#oList");$("#oCnt").textContent=`${f.length}곳 / 전체 ${nOrg()}곳`;
   const sb=$("#oStarOnly"),ns=O.filter(o=>STAR.o.has(o.id)).length;sb.querySelector("span").textContent=ns||"";sb.setAttribute("aria-pressed",oStarOnly?"true":"false");
-  if(!f.length){L.innerHTML=`<div class="empty">${oStarOnly&&!ns?"★ 표시한 기관이 없습니다. 기관 상세에서 ‘☆ 관심’을 누르세요(이 기기에만 저장).":"조건에 맞는 기관이 없습니다."}</div>`;return}
-  L.innerHTML=f.map(({o,last,n})=>{const sg=Object.entries(o.signals||{}).filter(([k,v])=>v.s==="진행"||v.s==="관심");
+  const qb=$("#oQuiet"),QL=O.map(quietOf).filter(Boolean);qb.querySelector("span").textContent=QL.length||"";qb.setAttribute("aria-pressed",oQuiet?"true":"false");
+  qb.title=`진행·관심 신호나 대시보드 약정이 있는데 ${QUIET}일 넘게 미팅이 없는 LP — 신호 ${QL.filter(q=>q.sig).length}곳 · 약정 ${QL.filter(q=>q.com).length}곳${DZ?"":" (대시보드를 여는 중)"}`;
+  if(!f.length){L.innerHTML=`<div class="empty">${oStarOnly&&!ns?"★ 표시한 기관이 없습니다. 기관 상세에서 ‘☆ 관심’을 누르세요(이 기기에만 저장).":oQuiet?"180일 넘게 미팅이 없는 신호·약정 LP 가 없습니다.":"조건에 맞는 기관이 없습니다."}</div>`;return}
+  L.innerHTML=f.map(({o,last,n,usd})=>{const sg=Object.entries(o.signals||{}).filter(([k,v])=>v.s==="진행"||v.s==="관심"),q=quietOf(o);
     return `<button type="button" class="item noDate${o.id===oSel?" on":""}" data-id="${esc(o.id)}"><div style="min-width:0">
-      <div class="ttl">${STAR.o.has(o.id)?`<span class="smark" title="관심">★</span>`:""}${esc(o.name)}${rgRecent(o).length?`<span class="rgflag" title="${esc(rgRecent(o)[0].t)}">조직·인사 ${esc(rgDay(rgRecent(o)[0].d).slice(5))}</span>`:""}</div><div class="sub2">${esc(o.type)}${o.own&&o.own.group&&!OWN_PUB.test(o.own.group)?` · ${esc(o.own.group)}${(o.own.pending||[]).some(p=>p.grp)?" → "+esc(o.own.pending.find(p=>p.grp).grp):""}`:""} · 미팅 ${n}건${last?` · 최근 ${esc(last.slice(5).replace("-","/"))}`:""}</div>
+      <div class="ttl">${STAR.o.has(o.id)?`<span class="smark" title="관심">★</span>`:""}${esc(o.name)}${rgRecent(o).length?`<span class="rgflag" title="${esc(rgRecent(o)[0].t)}">조직·인사 ${esc(rgDay(rgRecent(o)[0].d).slice(5))}</span>`:""}</div><div class="sub2">${esc(o.type)}${o.own&&o.own.group&&!OWN_PUB.test(o.own.group)?` · ${esc(o.own.group)}${(o.own.pending||[]).some(p=>p.grp)?" → "+esc(o.own.pending.find(p=>p.grp).grp):""}`:""} · 미팅 ${n}건${last?` · 최근 ${esc(last.slice(5).replace("-","/"))}`:""}${q?` <em class="qt" title="${esc(`${q.sig?"진행·관심 신호":""}${q.sig&&q.com?" · ":""}${q.com?"대시보드 약정":""}이 있는데 ${q.last?q.days+"일째":"기록된"} 미팅 없음`)}">${q.last?`${q.days}일 무미팅`:"미팅 없음"}</em>`:""}${srt==="usd"&&usd?` · 약정 USD ${n2(usd/1e6,1)}M`:""}</div>
       <div class="chips">${sg.slice(0,4).map(([k,v])=>`<span class="sg s-${esc(v.s)}${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}">${esc(SHORT[k]||k)}</span>`).join("")}</div></div></button>`}).join("")}
 function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm();
   const o=O.find(x=>x.id===oSel);if(!o){const f=!isMob()&&$("#oList .item");if(f&&f.dataset.id!==oSel){oSel=f.dataset.id;renderOList();return renderOMain()}
@@ -359,6 +370,7 @@ function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm(
     ${o.summary?`<div class="sec o-st"><h3>최신 스탠스</h3><p>${esc(o.summary)}</p></div>`:""}
     <div class="kv o-kv">${[["선호·제약",o.prefs],["티켓",o.ticket],["심사·의사결정",o.process],["조직·인사",o.hr]].filter(x=>x[1]).map(([k,v])=>`<div><span>${k}</span>${esc(v)}</div>`).join("")}</div>
     ${sig.length||sigUpd(o).length?`<div class="sec o-sig"><h3>전략 시그널</h3>${sig.length?`<div class="sigrows">${sig.map(([k,v])=>`<div class="sigrow${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}"><b>${esc(k)}</b><span class="sg s-${esc(v.s)}">${esc(v.s)}</span><span>${esc(v.note)}</span><span class="d">${esc(v.date||"")}${sigOld(v)?`<small>${esc(sigAgo(v.date))}</small>`:""}</span></div>`).join("")}</div>`:""}${sigUpdHtml(o)}</div>`:""}
+    <div id="oFit" class="sec o-fit" hidden></div>
     ${tapOrgHtml(o)}
     ${rfList(o).length?`<div class="sec o-rfp" id="oRfp"></div>`:""}
     <div class="sec o-tl"><h3>미팅 이력</h3>${ms.length?`<div class="timeline">${ms.map(m=>{const {secs,take}=parseBody(m.body);const first=(take.length?take.map(t=>"→ "+t):secs.flatMap(s=>s.b)).slice(0,2).join(" / ");
@@ -379,7 +391,16 @@ function renderOMain(){const W=$("#oMain");if(oMode!=="view")return renderOForm(
   const c=$("#oChart");if(c)c.onclick=()=>{pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail()};
   const om=$("#oMeet");if(om)om.onclick=()=>{if(!canWrite)return toast("이 링크에서는 수정 권한이 없습니다.");mMode="new";setTab("meetings");openDetail();setTimeout(()=>{$("#fOrg").value=o.name;$("#fType").value=o.type},0)};
   const e=$("#oEdit");if(e)e.onclick=()=>{oMode="edit";renderOMain()};
-  fillODash(o)}
+  fillODash(o);fillOFit(o)}
+/* 제안할 펀드(사용자 요청 2026-12-21 '2단계' 7번): 라인업 모집 중·상시 모집·모집 예정 펀드 중 이 기관 신호(진행·관심·약정)와 전략이 맞고 아직 약정하지 않은 것 — lineup.js fitFor */
+function fillOFit(o){const el=$("#oFit");if(!el||typeof Lineup==="undefined"||!Lineup.fitFor)return;
+  Lineup.fitFor(o).then(L=>{if(oSel!==o.id||!el.isConnected)return;if(!L.length){el.hidden=true;return}
+    const row=x=>`<button type="button" class="fitrow" data-lu="${x.f.no}"><span class="no">${x.f.no}</span><span class="f"><b>${esc(x.f.fund)}</b><small>${esc(x.f.gp)} · ${esc(x.f.status)}</small></span><span class="k">${x.hit.map(([k,v])=>Lineup.sgTag(k,v)).join("")}${Lineup.oeTag(x.ov)}</span></button>`;
+    const top=L.slice(0,6),rest=L.slice(6);
+    el.hidden=false;el.innerHTML=`<h3>제안할 펀드 <span class="h-sub">라인업 모집 중·상시 모집 ${L.length}개 · 이 기관 전략 신호와 맞고 아직 약정 전 · 누르면 펀드 연동 정보</span></h3>
+      <div class="fitrows">${top.map(row).join("")}</div>${rest.length?`<div class="fitrows" hidden>${rest.map(row).join("")}</div><button type="button" class="btn sm fitmore">${rest.length}개 더 보기</button>`:""}`;
+    el.querySelectorAll("[data-lu]").forEach(b=>b.onclick=()=>Lineup.openLink(+b.dataset.lu));
+    const mo=el.querySelector(".fitmore");if(mo)mo.onclick=()=>{mo.previousElementSibling.hidden=false;mo.remove()}}).catch(()=>{el.hidden=true})}
 function renderOForm(){const o=oMode==="edit"?O.find(x=>x.id===oSel)||{}:{type:"공제회",signals:{}};const sg=o.signals||{};
   $("#oMain").innerHTML=BACK+`<form id="oFrm" novalidate><div class="eyebrow">${oMode==="edit"?"기관 프로필 수정":"새 기관"}</div>
     <div class="row"><label>기관명<input id="gName" value="${esc(o.name)}"></label><label>업권<select id="gType">${TYPES.map(t=>`<option${t===o.type?" selected":""}>${t}</option>`).join("")}</select></label>
@@ -404,7 +425,10 @@ function renderOForm(){const o=oMode==="edit"?O.find(x=>x.id===oSel)||{}:{type:"
     await write(C.orgs,oMode==="edit"?oSel:null,data,id=>{oSel=id;oMode="view"},"#gSave")}}
 $("#oList").addEventListener("click",e=>{const b=e.target.closest(".item");if(!b)return;oSel=b.dataset.id;oMode="view";confirmDel=false;renderOList();renderOMain();if(isMob())openDetail();else if(innerWidth<=900)$("#oMain").scrollIntoView()});
 ["oq","oType","oGroup"].forEach(i=>$("#"+i).addEventListener("input",renderOList));
+try{$("#oSort").value=localStorage.getItem("kbnote-osort")||""}catch(e){}
+$("#oSort").addEventListener("input",()=>{try{localStorage.setItem("kbnote-osort",$("#oSort").value)}catch(e){}renderOList();if(!isMob())renderOMain()});
 $("#oStarOnly").onclick=()=>{oStarOnly=!oStarOnly;renderOList();if(!isMob())renderOMain()};
+$("#oQuiet").onclick=()=>{oQuiet=!oQuiet;renderOList();if(!isMob())renderOMain()};
 $("#oNew").onclick=()=>{if(!canWrite)return toast("이 링크에서는 수정 권한이 없습니다.");oMode="new";confirmDel=false;renderOMain();openDetail()};
 
 // ═════ 전략 수요판 ═════

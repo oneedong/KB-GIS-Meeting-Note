@@ -309,7 +309,8 @@ const Lineup = (() => {
   function lkLabel(no) {
     if (!LK) return lkErr ? "연동 정보" : "연동 정보 <i>…</i>";
     const m = model(no);
-    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["미팅", m.mt.length + m.mg.length, "건"], ["기사", newsOf(no).length, "건"]]
+    const f = D && D.funds.find((x) => x.no === no), fc = f && f.status !== "모집 완료" ? cands(f).list.length : 0;
+    const ps = [["계약", m.cons.length, "건"], ["약정", m.chips.length, "곳"], ["입금", m.led.length, "건"], ["RFP", m.rf.length, "건"], ["미팅", m.mt.length + m.mg.length, "건"], ["기사", newsOf(no).length, "건"], ["후보", fc, "곳"]]
       .filter((x) => x[1]).map(([l, n, u]) => `<span>${l} <b>${n}</b>${u}</span>`);
     return ps.length ? `연동 ${ps.join("")}` : "연동 정보";
   }
@@ -381,6 +382,7 @@ const Lineup = (() => {
       const fyCols = FYC.slice(0, 3).concat(nonU.map((X) => T_("c_" + X, `수수료(${X}${curs.length > 1 ? " 약정분" : ""})`, "m2")), FYC[3]);
       if (m.fy.length > 1) S.push({ id: "ly", blocks: [tbl("ly", "연도별 수수료", "약정내역(2022~) 기관 합계 · 수수료율 = 수수료 ÷ USD 환산", fyCols, m.fy.map((z) => ({ c: z })), { compact: 1 })] });
     }
+    if (f.status !== "모집 완료") { const fh = fitHtml(f, m), fc = fh ? cands(f).list.length : 0; if (fh) S.push({ id: "lp", l: "제안 후보", n: fc, html: fh }); }
     if (m.cons.length) S.push({ id: "lt", l: "계약", n: m.cons.length, blocks: [tbl("lt", "계약", "PA 계약 현황(2023~)", [
       T_("dt", "계약일", "date"), T_("cp", "계약 상대방"), T_("ty", "계약 종류"), T_("st", "체결현황·구분", "tag"), T_("fe", "Fee"), T_("fd", "관련 펀드 표기"),
       T_("mm", "메모", "text", { d: 1 }), T_("sh", "시트", "text", { d: 1 })], m.cons, { sort: { k: "dt", d: -1 }, card: { title: "cp", sub: ["dt", "ty"], meta: ["fe"], chips: ["st"] } })] });
@@ -447,7 +449,82 @@ const Lineup = (() => {
     $$("[data-sh]", B).forEach((b) => b.onclick = () => go(() => { Dash.open(b.dataset.sh, b.dataset.q); setTab("dash"); }));
     $$("[data-j]", B).forEach((b) => b.onclick = () => { const t = $(`#luS-${b.dataset.j}`, B); if (t) t.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
     const mm = $(".lu-mmore", B); if (mm) mm.onclick = () => { const u = mm.previousElementSibling; u.hidden = false; mm.remove(); };
+    const fm = $(".lu-fmore", B); if (fm) fm.onclick = () => { const u = fm.previousElementSibling; u.hidden = false; fm.remove(); };
   }
 
-  return { render, data, open, openLink };
+  // ── 라인업 펀드 ↔ 수요 기관(사용자 요청 2026-12-21 '2단계' — 개선 점검 7번) ─────────────
+  // 펀드의 자산군·투자유형·전략·구조 → 수요판 전략(app.js STRATS). 공개 코드라 업계 일반어로만 맞춘다.
+  // 오픈엔드·BDC 는 운용 구조라 그 신호만으로는 후보가 되지 않고, 후보 기관 옆에 '오픈엔드 관심·불가'로 붙인다.
+  const OE = "Open-end/BDC", ACT = ["진행", "관심", "약정"], OPEN = ["모집 중", "상시 모집", "모집 예정"];
+  function strats(f) {
+    const sv = String(f.strategy || ""), s = [sv, f.target, f.type].join(" "), td = `${f.type || ""} ${sv}`, out = new Set();
+    if (f.ac === "Private Equity") {
+      if (/secondar/i.test(s)) out.add("PE Secondary");
+      if (/co-?invest/i.test(s)) out.add("Co-invest");
+      if (/growth|venture|\bVC\b/i.test(s)) out.add("Growth/VC");
+      if (/buyout/i.test(sv) || !out.size) out.add("PE Buyout");
+    } else if (f.ac === "Private Credit") {
+      if (/\bGP[ -]?(financ|solution|-?LP)|NAV (financ|lend)/i.test(s)) out.add("GP Financing");
+      if (/\bCLO\b|structured credit|asset[- ]backed|\bABF\b|구조화/i.test(s)) out.add("ABF/CLO/구조화");
+      if (/secondar/i.test(sv)) out.add("Credit Secondary");
+      if (/opportunistic|special sit|distress|capital solution|credit solution|hybrid|structured equity|rescue/i.test(s)) out.add("Opp Credit/SS");
+      if (/direct lending|private lending|unitranche|senior|diversified private credit|private credit\b|multi-asset credit|syndicated/i.test(sv) || !out.size) out.add("PD/DL");
+    } else if (f.ac === "Real Estate") out.add(/debt/i.test(td) ? "부동산 Debt" : "부동산 Equity");
+    else if (f.ac === "Infrastructure") out.add(/secondar/i.test(sv) ? "인프라 Secondary" : /debt/i.test(td) ? "인프라 Debt" : "인프라 Equity");
+    else if (f.ac === "Aviation") out.add("항공기");
+    else { if (/secondar/i.test(s)) out.add("PE Secondary"); if (/co-?invest/i.test(s)) out.add("Co-invest"); }
+    if (/\bBDC\b|evergreen|open-?end|perpetual/i.test(`${f.structure || ""} ${sv}`)) out.add(OE);
+    return [...out];
+  }
+  const isOld = (v) => (typeof sigOld === "function" ? sigOld(v) : false);
+  const shortK = (k) => (typeof stratShort === "function" ? stratShort(k) : k);   // app.js 수요판 짧은 이름(이 파일의 SHORT 는 자산군 짧은 이름)
+  const rankHit = (a, b) => ACT.indexOf(a[1].s) - ACT.indexOf(b[1].s) || isOld(a[1]) - isOld(b[1]) || String(b[1].date || "").localeCompare(String(a[1].date || ""));
+  const lpOk = (o) => o && !/^(GP|내부|개인)$/.test(o.type || "");
+  // 한 기관의 신호 중 이 펀드 전략에 맞는 진행·관심·약정(좋은 것 먼저) + 오픈엔드 신호
+  function hitOf(o, ks) {
+    const sg = o.signals || {}, hit = ks.filter((k) => k !== OE).map((k) => [k, sg[k]]).filter(([, v]) => v && ACT.includes(v.s)).sort(rankHit);
+    return hit.length ? { hit, ov: ks.includes(OE) ? sg[OE] || null : null } : null;
+  }
+  const doneIds = (no) => new Set(LK ? model(no).chips.filter((c) => c.org).map((c) => c.org.id) : []);
+  // 이 펀드의 제안 후보 기관 — 이미 약정한 기관(약정내역에 같은 펀드)은 뺀다
+  function cands(f) {
+    const ks = strats(f), done = doneIds(f.no), out = [];
+    let skip = 0;
+    (typeof O !== "undefined" ? O : []).forEach((o) => {
+      if (!lpOk(o)) return;
+      const r = hitOf(o, ks); if (!r) return;
+      if (done.has(o.id)) { skip++; return; }
+      out.push(Object.assign({ o }, r));
+    });
+    out.sort((a, b) => rankHit(a.hit[0], b.hit[0]) || a.o.name.localeCompare(b.o.name, "ko"));
+    return { ks, list: out, skip };
+  }
+  // 기관 상세 '제안할 펀드': 모집 중·상시 모집·모집 예정 펀드 중 이 기관 신호(진행·관심·약정)와 전략이 맞고 아직 약정하지 않은 펀드
+  function fitFor(o) {
+    if (!lpOk(o) || !Object.values(o.signals || {}).some((v) => v && ACT.includes(v.s))) return Promise.resolve([]);
+    return data().then((d) => (d ? links().then(() => d.funds.filter((f) => OPEN.includes(f.status)).map((f) => {
+      const r = hitOf(o, strats(f)); return r && !doneIds(f.no).has(o.id) ? Object.assign({ f }, r) : null;
+    }).filter(Boolean).sort((a, b) => rankHit(a.hit[0], b.hit[0]) || OPEN.indexOf(a.f.status) - OPEN.indexOf(b.f.status) || a.f.no - b.f.no)) : []));
+  }
+  const sgTag = (k, v) => `<span class="sg s-${h(v.s)}${isOld(v) ? " old" : ""}" title="${h(`${k}: ${v.s}${v.note ? " — " + v.note : ""}${v.date ? ` (${v.date})` : ""}`)}">${h(v.s)} <i>${h(shortK(k))}</i></span>`;
+  const oeTag = (v) => (v && v.s ? `<em class="lu-oe${/보류|불가/.test(v.s) ? " no" : ""}" title="${h(`${OE}: ${v.s}${v.note ? " — " + v.note : ""}`)}">오픈엔드 ${h(v.s)}</em>` : "");
+  // 서랍 '제안 후보 기관' 칸
+  function fitHtml(f, m) {
+    const c = cands(f); if (!c.list.length) return "";
+    const fundMt = new Set((m.mt || []).map((x) => x.m.id));
+    const row = (x) => {
+      const ms = typeof meetingsOf === "function" ? meetingsOf(x.o).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+      const fm = ms.find((y) => fundMt.has(y.id)), v = x.hit[0][1];
+      return `<li><button type="button" class="lu-fo" data-oid="${h(x.o.id)}"><span class="o"><b>${h(x.o.name)}</b><small>${h(x.o.type || "")}</small></span>
+        <span class="k">${x.hit.map(([k, vv]) => sgTag(k, vv)).join("")}${oeTag(x.ov)}${fm ? `<em class="lu-mk on">이 펀드 언급 미팅 ${h(dot(fm.date).slice(5))}</em>` : ""}</span>
+        ${v.note ? `<span class="s">${h(v.note)}</span>` : ""}<span class="d">${v.date ? `신호 ${h(dot(v.date))}` : "신호 날짜 없음"}${isOld(v) ? " · 6개월 넘음" : ""} · ${ms[0] ? `최근 미팅 ${h(dot(ms[0].date))}` : "미팅 기록 없음"}</span></button></li>`;
+    };
+    const now = c.list.filter((x) => !isOld(x.hit[0][1])), old = c.list.filter((x) => isOld(x.hit[0][1]));
+    const ksTxt = c.ks.filter((k) => k !== OE).map(shortK).join("·");
+    return `<section class="blk pnl lu-fit"><div class="bh"><h3>제안 후보 기관</h3><small class="bu">이 펀드 전략(${h(ksTxt)}${c.ks.includes(OE) ? " · 오픈엔드" : ""})에 진행·관심·약정 신호가 있는 기관 ${c.list.length}곳 · 최근 6개월 ${now.length}곳${c.skip ? ` · 이미 약정한 ${c.skip}곳 뺌` : ""} · 누르면 기관 상세</small></div>
+      ${now.length ? `<ul class="lu-ml">${now.map(row).join("")}</ul>` : `<p class="dd-none">최근 6개월 안의 신호는 없습니다.</p>`}
+      ${old.length ? `<ul class="lu-ml lu-old" hidden>${old.map(row).join("")}</ul><button type="button" class="btn sm lu-fmore">6개월 넘은 신호 ${old.length}곳 더 보기</button>` : ""}</section>`;
+  }
+
+  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag };
 })();

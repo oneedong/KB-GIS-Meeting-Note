@@ -97,3 +97,15 @@
 - 새 표기 때문에 빠지거나 잘못 붙으면 `lineup-link.js` 의 규칙(GEN·COMMON·GENERIC 낱말, `score`)을 고치고, 스크래치패드에서 실제 데이터로 `LuLink.build` 를 돌려 펀드별 연결을 확인한다.
   대시보드 표 id·열 키(cm·hi·og·ct·cth·mk·mon·cash·hist·cf·rf·sd·si·rs·led)를 바꾸면 `lineup-link.js`·`lineup.js` `model` 도 맞춘다.
 - 점검: smoke '라인업 연동 요약'·'연동 서랍'(가상: Sample Fund I ↔ 가상 기관별 약정 2건, 번호가 다른 Test Fund III 는 빠짐).
+
+## 펀드 ↔ 수요 기관 (사용자 요청 2026-12-21 '2단계' — 개선 점검 7번: 모집 중인데 약정이 없는 펀드에 그 전략을 보는 기관이 안 보였음)
+- 펀드 → 수요판 전략(`lineup.js` `strats`, 공개 코드라 업계 일반어로만): 자산군 + 투자유형·전략·투자대상 글자.
+  PE = Secondary·Co-invest·Growth/VC·그 밖 Buyout / Private Credit = GP·NAV Financing → GP Financing, CLO·Structured Credit·ABF → ABF/CLO/구조화, Secondary → Credit Secondary,
+  Opportunistic·Capital/Credit Solutions·Hybrid·Structured Equity → Opp Credit/SS, Direct Lending·Senior·Unitranche·Private Credit 등(또는 아무것도 안 맞으면) → PD/DL /
+  부동산·인프라 = 유형 Debt·Equity(인프라 Secondary) / Aviation → 항공기 / Multi-Asset = Secondary·Co-invest 낱말. 구조가 BDC·Evergreen·Open-end·Perpetual 이면 Open-end/BDC 를 더한다.
+- **펀드 서랍 '제안 후보 기관'**(모집 완료 펀드 빼고): 펀드 전략에 진행·관심·약정 신호가 있는 앱 기관(GP·내부·개인 제외) — 이미 이 펀드에 약정한 기관(약정 기관 칩과 같은 기관)은 뺀다.
+  Open-end/BDC 신호만으로는 후보가 아니고, 후보 옆에 '오픈엔드 관심'·'오픈엔드 불가/보류'(주황)로. 순서 = 진행 → 관심 → 약정, 6개월 안 신호 먼저(넘은 것은 '더 보기'),
+  줄마다 신호 근거·날짜·최근 미팅·'이 펀드 언급 미팅'(관련 미팅의 펀드 언급과 같은 기관). 카드의 '연동' 단추에도 '후보 n곳'.
+- **기관 상세 '제안할 펀드'**(app.js `fillOFit` → `Lineup.fitFor`): 모집 중·상시 모집·모집 예정 펀드 중 이 기관 신호와 전략이 맞고 아직 약정하지 않은 펀드, 6개 + 더 보기 → 누르면 펀드 연동 서랍.
+- 새 전략 표기가 엉뚱한 전략으로 가면 `strats` 의 낱말을 고치고 smoke '라인업 → 수요판 전략 맞추기'에 예를 더한다. 점검 smoke '제안할 펀드'·'제안 후보 기관'.
+

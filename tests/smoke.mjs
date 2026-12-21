@@ -98,7 +98,7 @@ const server = createServer((req, res) => {
 const URL_ = `http://localhost:${server.address().port}/`;
 
 let fail = 0;
-const ok = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); if (!cond) fail++; };
+const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); if (!cond) { fail++; if (dbg !== undefined) console.log('      ', dbg); } };
 
 // 원문 보존 검사: body 가 raw 에 글자 그대로면 통과, 다듬으면 저장 거부
 {
@@ -728,6 +728,26 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#luDd button[data-oid]').first().click();
   ok('연동 서랍 → 기관 상세(서랍 닫힘)', await page.locator('#p-orgs').waitFor({ timeout: 3000 }).then(() => true, () => false) && await page.locator('#luDd').isHidden()
     && (await page.locator('#oMain h2').textContent().catch(() => '')).includes('샘플공제회'));
+  // 라인업 펀드 ↔ 수요 기관(2026-12-21 '2단계' 7번): 펀드 전략 → 수요판 전략, 제안 후보 기관(이미 약정한 기관 뺌)·기관 상세 '제안할 펀드'
+  const st7 = await page.evaluate(() => {
+    const S = (x) => Lineup.strats(Object.assign({ type: '', strategy: '', target: '', structure: '' }, x)).join(',');
+    return [S({ ac: 'Private Credit', strategy: 'NAV Financing (GP Solutions)' }), S({ ac: 'Private Credit', strategy: 'Direct Lending (BDC)', structure: 'Perpetual BDC' }),
+      S({ ac: 'Private Equity', strategy: 'Secondaries (LP·GP-led)' }), S({ ac: 'Infrastructure', type: 'Debt', strategy: 'Infrastructure Debt' }), S({ ac: 'Real Estate', type: 'Equity', strategy: 'Value-Add' }),
+      S({ ac: 'Private Credit', strategy: 'Structured Credit (CLO Equity)' }), S({ ac: 'Aviation', strategy: 'Aircraft Leasing' })];
+  });
+  ok('라인업 → 수요판 전략 맞추기', st7.join('|') === 'GP Financing|PD/DL,Open-end/BDC|PE Secondary|인프라 Debt|부동산 Equity|ABF/CLO/구조화|항공기', st7.join('|'));
+  await page.evaluate(() => { const o = O.find((x) => x.name === '샘플공제회'); o.signals['인프라 Equity'] = { s: '관심', note: '가상 인프라 관심', date: today() }; o.signals['Open-end/BDC'] = { s: '불가', note: '가상 환매 이슈', date: today() }; renderOMain(); });
+  await page.locator('#oFit:not([hidden]) .fitrow').first().waitFor({ timeout: 8000 }).catch(() => {});
+  const fit = await page.evaluate(() => [...document.querySelectorAll('#oFit .fitrow')].map((b) => b.dataset.lu + ':' + b.textContent.replace(/\s+/g, ' ')));
+  ok('기관 상세 제안할 펀드: 신호 맞는 모집 중 펀드(가상 Core Fund) · 오픈엔드 불가 표시', fit.some((x) => x.startsWith('4:') && /가상 Core Fund/.test(x) && /관심/.test(x) && /오픈엔드 불가/.test(x)), JSON.stringify(fit));
+  ok('기관 상세 제안할 펀드: 이미 약정한 펀드(Sample Fund I)·모집 완료 펀드는 빼기', !fit.some((x) => /^(1|3):/.test(x)));
+  await page.locator('#oFit .fitrow[data-lu="4"]').click();
+  await page.locator('#luDd .lu-fit .lu-fo').first().waitFor({ timeout: 8000 }).catch(() => {});
+  const fd = await page.locator('#luDd .lu-fit').textContent().catch(() => '');
+  ok('펀드 서랍 제안 후보 기관: 샘플공제회 관심(최근)·오픈엔드 불가', /샘플공제회/.test(fd) && /관심/.test(fd) && /오픈엔드 불가/.test(fd) && /최근 6개월 1곳/.test(fd), fd.slice(0, 200));
+  await page.locator('#luDd .lu-fit button[data-oid]').first().click();
+  ok('제안 후보 기관 → 기관 상세(서랍 닫힘)', await page.locator('#luDd').isHidden() && (await page.locator('#oMain h2').textContent().catch(() => '')).includes('샘플공제회'));
+  await page.evaluate(() => { const o = O.find((x) => x.name === '샘플공제회'); delete o.signals['인프라 Equity']; delete o.signals['Open-end/BDC']; renderOMain(); });
   await page.locator(`${tabSel}[data-tab="lineup"]`).click();
   await page.locator('#luBody .lu-f').first().waitFor();
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup.png`), fullPage: vp.width < 760 });
@@ -894,6 +914,17 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       $('#oq').value = ''; O.pop(); renderOList(); return { a, cnt, b, c, n: O.length }; });
     ok('기관 목록: 업권 개인은 기본 목록·건수에서 빠지고, 개인 고르기·검색으로는 보임', !r.a && r.cnt.endsWith(`전체 ${r.n}곳`) && r.b.length === 1 && r.b[0] === 'p-solo' && r.c);
   }
+  { // 6개월 무미팅·정렬(2026-12-21 '2단계' 8번): 샘플공제회 = PD/DL 진행 신호 + 마지막 미팅 2026-01-15(180일 넘음) → 무미팅
+    const r = await page.evaluate(() => { const q = quietOf(O.find((o) => o.name === '샘플공제회'));
+      $('#oQuiet').click(); const a = [...document.querySelectorAll('#oList .item')].map((b) => b.dataset.id + ':' + ((b.querySelector('.qt') || {}).textContent || ''));
+      const chip = $('#oQuiet span').textContent, pressed = $('#oQuiet').getAttribute('aria-pressed'); $('#oQuiet').click();
+      O.push({ id: 'q-tmp', name: '가나다 가상공제회', type: '공제회', aliases: [], signals: {} });
+      $('#oSort').value = 'name'; $('#oSort').dispatchEvent(new Event('input')); const n = [...document.querySelectorAll('#oList .item')].map((x) => O.find((o) => o.id === x.dataset.id).name);
+      O.pop(); $('#oSort').value = ''; $('#oSort').dispatchEvent(new Event('input')); let saved = ''; try { saved = localStorage.getItem('kbnote-osort'); } catch (e) {}
+      return { q: !!q && q.sig, a, chip, pressed, n, saved }; });
+    ok('기관 목록 6개월 무미팅: 신호 있는 LP 의 마지막 미팅이 180일 넘으면 칩 숫자·거르기·n일 표시', r.q && r.chip === '1' && r.pressed === 'true' && r.a.length === 1 && /^sample:\d+일 무미팅$/.test(r.a[0]), JSON.stringify(r));
+    ok('기관 목록 정렬: 이름순(기기에 기억, 되돌리면 최근 미팅순)', r.n.length >= 2 && r.n.every((t, i, a) => !i || a[i - 1].localeCompare(t, 'ko') <= 0) && r.saved === '', JSON.stringify(r.n));
+  }
   { // 전략 신호: 6개월 넘은 신호는 흐리게, 신호 날짜 뒤 미팅에 나온 전략 = '신호 확인'
     const r = await page.evaluate(() => { const day = today(); M.push({ id: 'sig-tmp', date: day, org: '샘플공제회', category: 'LP', assets: ['PD/DL', '인프라 Debt'], body: '', attendees: '' });
       renderOMain(); const o = { old: !!document.querySelector('#oMain .sigrow.old'), up: [...document.querySelectorAll('#oMain .sigup-r')].map((b) => b.textContent), mid: (document.querySelector('#oMain .sigup-r') || {}).dataset?.mid };
@@ -910,6 +941,22 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   const fs2 = (await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').allInnerTexts()).filter((t) => /Sample Fund I 합계/.test(t));
   ok('약정내역 펀드별 묶음 + 펀드 합계 줄(약정 통화별·수수료)', fs2.length === 1 && fs2[0].includes('USD 7,000,000.00') && fs2[0].includes('4,500.00')
     && (await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').count()) === 2 && (await page.locator('#dzBody tr.sec .sec-n, #dzBody .sec-h .sec-n').count()) === 4);
+  { // 대시보드 기관 이름 → 기관 상세 + 180일 넘게 미팅이 없으면 'n일 무미팅'(사용자 요청 2026-12-21 '2단계' 9번)
+    const r = await page.evaluate(() => { const bs = [...document.querySelectorAll('#dzBody .dz-org')];
+      return { n: bs.length, ids: [...new Set(bs.map((b) => b.dataset.oid))].join(), lm: [...document.querySelectorAll('#dzBody .dz-lm.old')].map((x) => x.textContent), tip: (bs[0] || {}).title || '',
+        no: [...document.querySelectorAll('#dzBody .tx, #dzBody .cd-2')].some((x) => /가상기관B/.test(x.textContent) && x.querySelector('.dz-org') && /가상기관B/.test(x.querySelector('.dz-org').textContent)) }; });
+    ok('대시보드 기관 이름 → 앱 기관(약칭 샘공) 연결 + 180일 넘으면 n일 무미팅(앱에 없는 기관은 글자만)', r.n >= 2 && r.ids === 'sample' && r.lm.length >= 1 && r.lm.every((t) => /^\d+일 무미팅$/.test(t))
+      && /최근 미팅 2026-01-\d\d/.test(r.tip) && !r.no, JSON.stringify(r));
+    await page.locator('#dzBody .dz-org').first().click();
+    await page.locator('#p-orgs').waitFor({ timeout: 4000 }).catch(() => {});
+    ok('대시보드 기관 이름 누르면 기관 상세', await page.locator('#p-orgs').isVisible() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
+    const bar = await page.evaluate(() => { const b = { t: 'bars', id: 'tmp-lp', title: '기관별 약정 Top 3 [가상]', sub: 'USD M', f: 'eok1', rank: true, items: [{ l: '샘공', v: 3 }, { l: '샘플공제회', v: 2 }, { l: '없는기관', v: 1 }] };
+      const el = document.createElement('div'); document.body.appendChild(el); Dash.blocks([b], el, 'tmp-lp');
+      const o = { link: [...el.querySelectorAll('.hb-r:not(.hb-f) .dz-org')].map((x) => x.dataset.oid).join(), m: [...el.querySelectorAll('.hb-r:not(.hb-f) .hb-m')].map((x) => x.textContent).join('|'), org: !!el.querySelector('.hb.org'), sub: el.textContent.includes('끝 칸 = 최근 미팅') };
+      const g = Object.assign({}, b, { title: 'Top 3 GP', items: [{ l: 'Sample Capital', v: 3 }, { l: '샘공', v: 2 }, { l: 'Demo Partners', v: 1 }] }); el.innerHTML = ''; Dash.blocks([g], el, 'tmp-gp');
+      o.gp = el.querySelectorAll('.dz-org').length; el.remove(); return o; });
+    ok('LP 순위 막대: 이름 → 기관 상세 + 끝 칸 최근 미팅(GP 순위는 그대로)', bar.link === 'sample,sample' && /^\d+일\|\d+일\|$/.test(bar.m) && bar.org && bar.sub && bar.gp === 0, JSON.stringify(bar));
+  }
   await page.locator(`${tabSel}[data-tab="meetings"]`).click();
   await page.locator('#mStarOnly').click();
   ok('관심 모아보기(관심 기관 + 관심 미팅)', (await page.locator('#mList .so').count()) === 1 && (await page.locator('#mList .item').count()) === 1);

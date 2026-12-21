@@ -130,7 +130,7 @@ const Dash = (() => {
   }
   // 다른 탭에서 시트를 골라 연다(앱이 대시보드 탭으로 옮긴 뒤 그린다). q = 그 시트 첫 표의 찾기 칸에 넣을 말
   function open(name, q) { toLive(); sel = name; LS.set("kbnote-dzsel", name); pendingQ = q || ""; if (q) mode[name] = "v"; }
-  function render() { if (!D) { if (state !== "loading" && state !== "error") ensure(); paint(); return; } paint(); }
+  function render() { OIX = null; OIXa = null; LMC = null; if (!D) { if (state !== "loading" && state !== "error") ensure(); paint(); return; } paint(); }
 
   function index(d) {
     // 표 행마다 고정 번호(펼침 상태용)·찾기용 글자
@@ -658,9 +658,44 @@ const Dash = (() => {
   }
   const isNum = (c) => /^(won|wk|eok|eok1|usd|usd2|usdk|usdk2|n\d|m2|pct\d?|bar|x2|amt|amt2|int)$/.test(c.f);
   const TONE = { ok: "ok", warn: "warn", info: "info", bad: "bad", muted: "muted" };
+  // ── 대시보드 기관 이름 → 기관 상세(사용자 요청 2026-12-21 '2단계' 9번) ─────────────
+  // 표의 기관 열(약정내역·월별 발생·기관별 약정·국내 LP별·KPI·RFP 등)과 LP 순위 막대 이름이 앱 기관(이름·약칭·부서 꼬리 뗀 표기 — app.js lpKeys·orgKeys)과 맞으면
+  // 누르면 기관 상세(app.js goOrg). 표에는 180일 넘게 미팅이 없을 때만 'n일 무미팅', 순위 막대에는 끝에 최근 미팅 칸. 서랍(.dd) 안 표에서는 글자만.
+  let OIX = null, OIXa = null, OIXn = -1, LMC = null, LMa = null, LMn = -1;
+  const QUIET_D = 180;
+  const orgCol = (c) => c.f === "text" && (/^(lp|lp1)$/.test(c.k) || /^(기관|기관명|기관\(표기\)|실시 LP 기관)$/.test(String(c.l || "").trim()));
+  function orgByLabel(l, gp) {
+    if (typeof O === "undefined" || typeof orgKeys !== "function" || !l) return null;
+    if (OIXa !== O || OIXn !== O.length) { OIX = { lp: new Map(), gp: new Map() }; OIXa = O; O.forEach((o) => { if (/^(내부|개인)$/.test(o.type || "")) return; const m = o.type === "GP" ? OIX.gp : OIX.lp; orgKeys(o).forEach((k) => { if (!m.has(k)) m.set(k, o); }); }); OIXn = O.length; }
+    const m = gp ? OIX.gp : OIX.lp, keys = typeof lpKeys === "function" ? lpKeys(l) : [String(l).toLowerCase().replace(/\s+/g, "")];
+    for (const k of keys) if (m.has(k)) return m.get(k);
+    return null;
+  }
+  function lastMeetOf(o) {
+    if (typeof lastMeet !== "function" || typeof M === "undefined") return "";
+    if (!LMC || LMa !== M || LMn !== M.length) { LMC = new Map(); LMa = M; LMn = M.length; }
+    if (!LMC.has(o.id)) LMC.set(o.id, lastMeet(o));
+    return LMC.get(o.id);
+  }
+  const sinceD = (d) => (d ? Math.floor((Date.parse(typeof today === "function" ? today() : new Date().toISOString().slice(0, 10)) - Date.parse(d)) / 864e5) : Infinity);
+  const lmTip = (o, lm) => `${o.name} — 누르면 기관 상세 · ${lm ? `최근 미팅 ${lm} (${sinceD(lm)}일 전)` : "기록된 미팅 없음"}`;
+  function orgCell(v, o) {
+    o = o || orgByLabel(v); if (!o) return h(v);
+    const lm = lastMeetOf(o), d = sinceD(lm);
+    return `<button type="button" class="dz-org" data-oid="${h(o.id)}" title="${h(lmTip(o, lm))}">${h(v)}</button>${d > QUIET_D ? `<small class="dz-lm old">${lm ? `${d}일 무미팅` : "미팅 없음"}</small>` : ""}`;
+  }
+  // 기관으로 묶은 표의 묶음 머리('1. NPS' 처럼 번호 + 기관) — 기관 열이 있거나 제목에 기관·LP 가 있는 표만
+  const secHead = (b, t) => { if (!t || !(/기관|LP/.test(b.title || "") || (b.cols || []).some(orgCol))) return h(t);
+    const o = orgByLabel(String(t).replace(/^\s*\d+[.)]\s*/, "")); return o ? orgCell(String(t), o) : h(t); };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(".dz-org[data-oid]"); if (!b || b.closest(".dd")) return;
+    e.preventDefault(); e.stopPropagation(); if (typeof goOrg === "function") goOrg(b.dataset.oid);
+  });
+
   function cell(c, r, unit) {
     const v = r[c.k];
     if (v == null || v === "") return "";
+    if (orgCol(c) && typeof v === "string") return orgCell(v);
     if (c.f === "tag") return `<span class="tg${c.tone && c.tone[v] ? " t-" + TONE[c.tone[v]] : ""}">${h(v)}</span>`;
     if (c.f === "bool") return `<span class="tg ${v === true ? "t-ok" : v === false ? "t-bad" : ""}">${fmt(v, "bool")}</span>`;
     if (c.f === "bar" && typeof v === "number") return `<span class="pbar"><i style="width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%"></i></span><span class="pv">${fmt(v, "pct")}</span>`;
@@ -781,8 +816,18 @@ const Dash = (() => {
       const tl = /top\s*\d/i.test(b.title || "") ? `Top ${items.length} 합계` : /상위/.test(`${b.title || ""} ${b.sub || ""}`) ? `상위 ${items.length} 합계` : "합계";
       // 동점은 같은 순위(1·2·3·3·5 — 사용자 요청 2026-12-16)
       const rk = items.map((x) => 1 + items.filter((y) => Math.round((y.v || 0) * 100) > Math.round((x.v || 0) * 100)).length);
-      el.innerHTML = `${head(b, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${rk[i]}</span>` : ""}<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span><span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span></div>`).join("")
-        + (tsum != null ? `<div class="hb-r hb-f"><span class="hb-n"></span><span class="hb-y">${tl}</span><span class="hb-v">${fmt(tsum, b.f)}${b.cu ? `<small class="krw">${krw(tsum, b.cu)}</small>` : ""}</span></div>` : "") : `<div class="empty">값 없음</div>`}</div>`;
+      // LP 순위(제목·단위에 LP·기관): 이름 → 기관 상세 + 끝에 최근 미팅 칸(사용자 요청 2026-12-21 '2단계' 9번)
+      // 순위 막대 중 이름의 40% 이상(2곳 이상)이 앱 LP 기관과 맞는 것만(GP·자산군·펀드 순위는 빼고)
+      const lpb = b.rank && !/GP|운용사|자산군|펀드|전략/.test(`${b.title || ""} ${b.sub || ""}`);
+      let og = lpb ? items.map((x) => orgByLabel(x.l)) : [];
+      if (og.filter(Boolean).length < Math.max(2, Math.ceil(items.length * 0.4))) og = [];
+      const orgOn = og.some(Boolean);
+      const lmCell = (o) => { if (!o) return `<span class="hb-m"></span>`; const lm = lastMeetOf(o), d = sinceD(lm);
+        return `<span class="hb-m${d > QUIET_D ? " old" : ""}" title="${h(lmTip(o, lm))}">${lm ? (d > QUIET_D ? `${d}일` : md(lm)) : "없음"}</span>`; };
+      const yl = (x, i) => og[i] ? `<button type="button" class="hb-y dz-org" data-oid="${h(og[i].id)}" title="${h(lmTip(og[i], lastMeetOf(og[i])))}">${h(x.l)}</button>` : `<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span>`;
+      const hb = orgOn ? Object.assign({}, b, { sub: `${b.sub ? b.sub + " · " : ""}끝 칸 = 최근 미팅(주황 = ${QUIET_D}일 넘음)` }) : b;
+      el.innerHTML = `${head(hb, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}${orgOn ? " org" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${rk[i]}</span>` : ""}${yl(x, i)}<span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span>${orgOn ? lmCell(og[i]) : ""}</div>`).join("")
+        + (tsum != null ? `<div class="hb-r hb-f"><span class="hb-n"></span><span class="hb-y">${tl}</span><span class="hb-v">${fmt(tsum, b.f)}${b.cu ? `<small class="krw">${krw(tsum, b.cu)}</small>` : ""}</span>${orgOn ? `<span class="hb-m"></span>` : ""}</div>` : "") : `<div class="empty">값 없음</div>`}</div>`;
       $$("[data-p]", el).forEach((x) => x.onclick = () => { const mo = motionSnap(el); st.pick = x.dataset.p; draw(); motionPlay(el, mo); const r = el.closest(".prow"); if (r) requestAnimationFrame(() => fillRow(r)); });
     };
     draw();
@@ -984,7 +1029,7 @@ const Dash = (() => {
     let body = "";
     secs.forEach((s) => {
       if (!s.rows.length && (fl || !s.h || b.secsum)) return;
-      if (s.h) body += `<tr class="sec"><th colspan="${nc}"><b>${h(s.h)}</b>${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</th></tr>`;
+      if (s.h) body += `<tr class="sec"><th colspan="${nc}"><b>${secHead(b, s.h)}</b>${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</th></tr>`;
       body += s.rows.map(row).join("");
       if (b.secsum && s.rows.length > 1) body += footRow(sums(b, st, [s], cols, `${s.h} 합계`), "sf ss");   // 펀드별 합계(보이는 행)
       else if (!fl && !sk) (s.foot || []).forEach((f) => { body += footRow(f, "sf"); });
@@ -1039,7 +1084,8 @@ const Dash = (() => {
       const leftover = cols.filter((c) => !skip.has(c.k) && !c.d && r.c[c.k] != null && r.c[c.k] !== "");
       const ex = !r.c._fl && ((r.x && r.x.length) || leftover.length || detCols(b, st).some((c) => r.c[c.k] != null && r.c[c.k] !== ""));
       const open = st.open.has(r._i);
-      const sub = subs.map((k) => r.c[k]).filter((v) => v != null && v !== "").map((v, i) => byK[subs[i]] && byK[subs[i]].f !== "text" && byK[subs[i]].f !== "tag" ? fv(subs[i], r) : h(v)).join(" · ");
+      const sub = subs.filter((k) => r.c[k] != null && r.c[k] !== "").map((k) => { const c = byK[k], v = r.c[k];
+        return c && orgCol(c) && typeof v === "string" ? orgCell(v) : c && c.f !== "text" && c.f !== "tag" ? fv(k, r) : h(v); }).join(" · ");
       const amt = ak && r.c[ak] != null ? fv(ak, r) : "";
       const meta = metas.filter((k) => r.c[k] != null && r.c[k] !== "").map((k) => `<span><small>${h(byK[k] ? byK[k].l : k)}</small> ${fv(k, r)}</span>`).join("");
       const ch = chips.map((k) => r.c[k] != null && r.c[k] !== "" ? cell(byK[k] && byK[k].f === "tag" ? byK[k] : { k, f: "tag" }, r.c) : "").join("");
@@ -1060,7 +1106,7 @@ const Dash = (() => {
     const sc = b.cols.filter((c) => vc.has(c.k));
     secs.forEach((s) => {
       if (!s.rows.length && (fl || !s.h || b.secsum)) return;
-      if (s.h) out += `<div class="sec-h"><b>${h(s.h)}</b>${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</div>`;
+      if (s.h) out += `<div class="sec-h"><b>${secHead(b, s.h)}</b>${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</div>`;
       out += s.rows.map(card).join("");
       if (b.secsum && s.rows.length > 1) out += footCard(sums(b, st, [s], sc, `${s.h} 합계`), "sf ss");   // 펀드별 합계(보이는 행)
       else if (!fl && !sk) (s.foot || []).forEach((f) => { out += footCard(f, "sf"); });

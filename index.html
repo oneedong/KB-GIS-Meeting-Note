@@ -94,8 +94,9 @@
         <input id="oq" class="full" type="search" placeholder="기관명·약칭 검색">
         <select id="oType"><option value="">업권 전체</option></select>
         <select id="oGroup" aria-label="그룹" hidden><option value="">그룹 전체</option></select>
+        <select id="oSort" aria-label="정렬"><option value="">최근 미팅순</option><option value="quiet">오래 안 만난 순</option><option value="name">이름순</option><option value="usd">약정 많은 순</option></select>
       </div>
-      <div class="count"><span id="oCnt"></span><button class="qbtn star" id="oStarOnly" type="button" aria-pressed="false" title="★ 표시한 기관만 (이 기기에만 저장)">★ 관심 <span></span></button><button class="btn sm" id="oNew" type="button">+ 기관 추가</button></div>
+      <div class="count"><span id="oCnt"></span><button class="qbtn" id="oQuiet" type="button" aria-pressed="false" title="진행·관심 신호나 대시보드 약정이 있는데 180일 넘게 미팅이 없는 LP">6개월 무미팅 <span></span></button><button class="qbtn star" id="oStarOnly" type="button" aria-pressed="false" title="★ 표시한 기관만 (이 기기에만 저장)">★ 관심 <span></span></button><button class="btn sm" id="oNew" type="button">+ 기관 추가</button></div>
       <div class="list" id="oList"></div>
     </aside>
     <main class="main" id="oMain"><div class="empty">왼쪽에서 기관을 선택하세요.</div></main>
