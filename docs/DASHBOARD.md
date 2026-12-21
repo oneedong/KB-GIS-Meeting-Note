@@ -11,10 +11,17 @@
    '경고 — 정리 화면을 만들지 못해…'가 나오면 그 시트 구조가 바뀐 것 → `scripts/dash_views.py`의 해당 `v_…` 함수를 고친다)
 2. `node scripts/vault.mjs encrypt <SP>/dash.json dash.enc.json --salt-from data.enc.json`
    (반드시 `--salt-from` — 미팅노트와 같은 비밀번호·salt 여야 앱이 기억된 키로 연다. 비밀번호가 다르면 스크립트가 멈춘다)
-3. `git status`로 dash.enc.json 만 올라가는지 확인 → 커밋(`dash: 대시보드 MM/DD 기준`, 숫자·기관명 쓰지 말 것) → push. 평문 dash.json 삭제.
+3. `git status`로 dash.enc.json 만 올라가는지 확인 → 커밋(`dash: 대시보드 MM/DD 기준`, 숫자·기관명 쓰지 말 것) → push. 평문 dash.json 삭제(아래 5번 약정 LP 연결 보고 뒤에).
 4. 약정내역(2022~현재·2010~2021) 시트가 바뀌었으면 수수료 원장 쪽의 약정 연결도 갱신(2026-11-18, 사용자 요청 — 엑셀을 꾸준히 고침):
    `node scripts/vault.mjs decrypt fees.enc.json <SP>/fees_prev.json` → `python3 scripts/fees_build.py --from <SP>/fees_prev.json <SP>/fees.json --dash <SP>/dash.json`
    ('대시보드에서 못 찾은 행' 이 나오면 docs/FEES.md) → `vault.mjs encrypt … fees.enc.json --salt-from data.enc.json` → 같이 커밋. 평문 fees*.json 삭제.
+5. **약정 LP ↔ 앱 기관 연결 보고(사용자 요청 2026-12-21 '데이터가 덜 새게' 19번 — 약정 고객인데 앱 기관 프로필이 없으면 기관 상세 약정·수수료, 대시보드 이름 → 기관 상세,
+   '6개월 무미팅' 칩이 모두 비어 보인다. 첫 점검: LP 84곳 중 33곳·약정 USD 27.9%·2024년 이후 약정 19곳이 안 붙음)**: `node scripts/vault.mjs decrypt data.enc.json <SP>/data.json` →
+   `node scripts/dash_lp_link.mjs <SP>/dash.json <SP>/data.json --seen <작업 폴더>/lplink_seen.txt`(저장소 밖, 지우지 않음 — 보고한 표기의 해시만, 이름은 남지 않음)
+   → 업데이트 보고 끝에 첫 줄(LP 수·연결·안 됨·약정 USD 비율·최근 약정 곳 수) + '새로 연결 안 됨' 목록이 있으면 그것만(매일 같은 목록을 되풀이하지 않게. 처음 실행은 기억만 —
+   첫 전체 목록은 2026-12-21 사용자에게 보고함, 전체가 필요하면 `--seen` 없이).
+   연결 규칙은 앱과 같다(app.js `lpKeys`·`orgKeys`). 같은 기관을 다르게 적은 것이면 그 기관 `aliases` 에 대시보드 표기를 더하고(upsert 패치 — 공개 코드에 기관명을 쓰지 않음),
+   앱에 없는 고객이면 기관 프로필을 만들지 사용자에게 묻는다(스크립트는 아무것도 바꾸지 않음. 출력에 기관 이름이 나오니 커밋·공개 문서에 옮기지 않는다). 평문 data.json 삭제. smoke '약정 LP 연결 점검:'.
 - **월말 대시보드(사용자 요청 2026-11-23: '월말일 기준으로 각각 대시보드 볼 수 있게')**: 대시보드 머리의 '기준' = 'YYYY-MM' 드롭다운(`#dzAsof` — 맨 위 이번 달 '(최신 M/D)', 아래로 지난 월말, `dash-hist/index.json`, 최신과 같은 달은 뺌. 2026-12-16 사용자 요청 '드롭박스 형태로 2026-09 이렇게'). 머리 위 줄(`.dz-top`) = 업데이트 시각(왼쪽) · 기준일·USDKRW·EURKRW(오른쪽 끝 — 환율은 그 기준일 매매기준율, 휴대폰도 한 줄).
   지난 달을 고르면 `dash-hist/YYYY-MM.enc.json` 을 열어 위에 노랑 왼쪽 줄 안내(수수료 원장 쪽은 최신에만, 기관 상세·통합 검색은 늘 최신 — dash.js `LIVE`/`cur`/`setAsof`/`loadSnap`).
   **전월 말 대비·움직임(사용자 요청 2026-12-16: '동적 차트 — 바뀔 때마다 차트가 맞춰서 움직이게')**: 지표 카드(정리 화면 `kc-d`·한눈에 지표 값 오른쪽 `a3dl`) = 바로 앞 월말 보관본의 같은 시트·같은 블록 id·같은 이름 지표와의 차이(`kpiCtx`·`kDelta`, 이름이 여럿인 탭 안 지표·비율은 뺌).

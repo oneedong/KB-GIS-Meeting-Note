@@ -247,6 +247,18 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
   }
 }
 
+// 대시보드 약정 LP ↔ 앱 기관 연결 점검(scripts/dash_lp_link.mjs — '데이터가 덜 새게' 19번, 대시보드를 업데이트할 때마다 보고)
+{
+  const j = JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/dash_lp_link.mjs'), join(ROOT, 'tests/dash-fixture.json'), join(ROOT, 'tests/fixture.json'), '--json'], { encoding: 'utf8' }));
+  ok('약정 LP 연결 점검: 약칭·괄호 표기로 붙는 기관은 연결, 안 되는 곳은 약정 USD 순(약정내역에만 있는 표기 포함)',
+    j.lp === 3 && j.linked === 1 && j.unlinked.map((x) => x.l).join() === '가상분할,가상기관B' && j.unlinked[0].onlyCm && !j.unlinked[1].onlyCm && j.unlinked[0].y1 === '2026');
+  const seen = join(ROOT, 'tests', '_lplink-seen.txt'), lr = () => execFileSync(process.execPath, [join(ROOT, 'scripts/dash_lp_link.mjs'), join(ROOT, 'tests/dash-fixture.json'), join(ROOT, 'tests/fixture.json'), '--seen', seen], { encoding: 'utf8' });
+  try { unlinkSync(seen); } catch {}
+  const r1 = lr(), r2 = lr(); writeFileSync(seen, readFileSync(seen, 'utf8').split('\n').slice(1).join('\n')); const r3 = lr();
+  ok('약정 LP 연결 점검: --seen 은 처음엔 기억만, 다음부터 새로 안 붙는 표기만(이름 대신 해시)', /처음 실행/.test(r1) && /새로 안 붙는 표기 없음/.test(r2) && /새로 연결 안 됨[^\n]*\n +1\. 가상/.test(r3) && !/가상/.test(readFileSync(seen, 'utf8')));
+  try { unlinkSync(seen); } catch {}
+}
+
 // 보안 정책(CSP): 인라인 스크립트 해시가 index.html 과 맞는지
 ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT, 'scripts/csp.mjs'), '--check'], { stdio: 'pipe' }); return true; } catch { return false; } })());
 
