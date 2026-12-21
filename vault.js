@@ -91,7 +91,15 @@ const Vault = (() => {
     b.title = t; b.setAttribute("aria-label", t + " (이 기기에서 비밀번호 지우기)");
   }
   const NOTE = "kbnote-locknote";   // 잠근 까닭 → 다시 열린 비밀번호 화면에 한 번 보여 줌
-  const lockNow = async (why) => { await delKey(); try { if (typeof why === "string") sessionStorage.setItem(NOTE, why); } catch (e) {} location.reload(); };
+  const FIXQ = "kbnote-fix";   // 앱의 '보낼 정정'(그 밖에 ⑤) — DB 내용이 들어 있으므로 잠그면 같이 지운다
+  const lockNow = async (why) => { await delKey(); try { localStorage.removeItem(FIXQ); sessionStorage.removeItem(FIXQ); if (typeof why === "string") sessionStorage.setItem(NOTE, why); } catch (e) {} location.reload(); };
+  // 잠그기 단추: 보낼 정정이 남아 있으면 한 번 알리고 두 번째에 잠근다(안드로이드 앱 WebView 는 confirm 창이 안 뜸)
+  let lockArm = 0;
+  const lockClick = () => {
+    const n = typeof Fix !== "undefined" && Fix.n ? Fix.n() : 0;
+    if (n && Date.now() - lockArm > 4000) { lockArm = Date.now(); if (typeof toast === "function") toast(`보낼 정정 ${n}건이 지워집니다 — 한 번 더 누르면 잠급니다.`); return; }
+    lockNow();
+  };
   const PWCHG = "비밀번호가 바뀌었습니다. 새 비밀번호를 넣어 주세요.", EXPIRED = `기억 기간(${KEEP_DAYS}일)이 지났습니다. 비밀번호를 한 번 다시 넣어 주세요.`;
 
   // 열어 둔 화면: 앱으로 돌아올 때 기억 기간·비밀번호 변경을 다시 본다(force = 시간 조건 없이 — 점검용)
@@ -149,7 +157,7 @@ const Vault = (() => {
   }
 
   async function boot(onData) {
-    el("#lockBtn").onclick = lockNow;
+    el("#lockBtn").onclick = lockClick;
     if (!(window.crypto && crypto.subtle)) return showGate(null, onData, "보안 연결(https) 주소에서만 열 수 있습니다.");
     let env;
     try {

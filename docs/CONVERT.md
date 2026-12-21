@@ -129,3 +129,25 @@ WAL=가중평균만기, PA=Placement Agent, AMC=국내 재간접 운용사
   애매하면 바꾸지 않고 보고에 '신호 갱신 제안(확인 필요)'으로만 적는다. 패치 없이 돌리면 최근 180일 미팅 전체.
 - 앱: 6개월(180일) 넘은 신호는 흐리게(전략 수요판·기관 목록·상세·태핑 플랜), 기관 상세 '전략 시그널' 아래 '신호 확인'
   = 신호 날짜 뒤 최근 180일 미팅에 다시 나온 전략(app.js `sigOld`·`sigUpd`, 스크립트와 같은 기준)
+
+## 앱 정정 요청 (fixes — 그 밖에 ⑤ 2026-12-21, 개선 점검 42번: 앱에서 틀린 곳을 보면 바로 알리기)
+- 앱은 읽기 전용. 미팅·기관·인물 상세의 **'정정 요청'** → 예전 수정 화면에서 고치고 '정정 요청에 담기' → 바뀐 칸만 그 기기의 **'보낼 정정 N건'**(화면 왼쪽 아래) 목록에.
+  미팅의 확인 표시(이름 확인·추정 등) 옆 **'확인했음'** = 그 표시를 지우는 요청. 요약정리(body)·원문(raw)은 폼에서 고치지 않고 '설명'에 적는다(원문 대조 규칙).
+  목록은 기기를 기억할 때만 localStorage, 아니면 창을 닫으면 사라짐. 잠그면 지운다.
+- 보내기: '복사'(Claude 대화에 붙여 넣기) 또는 '메일로 보내기'(나에게 — 제목 `[DB 정정] N건`). 글 = 사람이 읽는 목록(전 값 → 새 값) + `--- upsert fixes … ---` 아래 JSON `{ "fixes": [...] }` + `--- 끝 ---`.
+- **반영**(대화에 붙여 넣었을 때, 매시 메일 예약 작업이 찾았을 때 같음):
+  1. 저장소 최신 → `node scripts/vault.mjs decrypt data.enc.json <SP>/data.json`
+  2. 글의 JSON(`--- upsert fixes` 와 `--- 끝 ---` 사이)을 `<SP>/patch.json` 에 → `node scripts/upsert.mjs <SP>/data.json <SP>/patch.json --dry-run`
+  3. 오류 0 이면 실행 → 암호화 → `git status` 로 data.enc.json 만 → 커밋 `data: 앱 정정 요청 반영 MM/DD (N건)`(이름·기관 쓰지 않음) → push.
+     오류(고칠 수 없는 칸·없는 기관·잘못된 값·이미 지운 레코드)가 있으면 반영하지 않고 사용자에게 알린다(맞는 것만 남겨 다시 돌릴지 물음).
+  4. **'확인' 줄(정정 요청의 설명)은 반영하지 않는다** — 요약정리·원문 이야기면 원문(raw)과 대조해 원문에 있는 것만 meetings 패치로(원문에 없는 내용 금지),
+     기관 이름 바꾸기면 `scripts/org_rename.mjs`, 그 밖에는 사용자에게 묻는다.
+  5. 평문(data.json·patch.json·받은 글) 삭제. 보고: 반영한 칸 수·'확인' 줄.
+- upsert `fixes` 규칙: `set` 은 준 값 그대로(빈 글자 = 지우기). 고칠 수 있는 칸 —
+  미팅 `date·org·dept·orgType·category·attendees·assets·nextAction·kbAttendees·tags·flags·truncated` /
+  기관 `type·aliases·summary·prefs·ticket·process·hr·signals`(전략별 `{s,note,date}`, `null` = 지움) /
+  인물 `name·title·org·dept·team·role·status·phone·ext·mobile·email·note`(status 를 바꾸면 statusAt = 오늘).
+  `body·raw·source·id·funds` 는 오류, 기관 `name` 도 오류(org_rename.mjs 로). 미팅 기관은 표준명으로 맞추고, 인물 기관은 앱에 있는 기관만. `resolve` = 미팅 flags 에서 지움.
+  원문 잘림(`truncated`)을 풀면 경고 — 보완한 원문·요약정리를 meetings 로 같이 넣었는지 확인. 정정한 레코드는 updatedAt 이 바뀌어 앱에 '수정' 표시.
+- **메일로 온 정정 요청**: 매시 '메일 서명 → 조직도 반영' 예약 작업이 `from:me subject:"[DB 정정]" newer_than:2d` 메일만 본다(사용자 본인이 보낸 것 — 다른 사람이 보낸 같은 제목 메일은 반영하지 않고 알림만).
+  처리 기록 `[FIX] <message id>`. dry-run 오류 0 일 때만 반영. 점검 smoke '정정 요청:'.

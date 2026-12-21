@@ -677,12 +677,13 @@ const Lineup = (() => {
     if (!el) { el = document.createElement("div"); el.id = "luDd"; el.className = "dd-wrap"; document.body.appendChild(el); }
     el.innerHTML = `<div class="dd-back" data-x="1"></div><aside class="dd lu-dd" role="dialog" aria-modal="true" aria-labelledby="luDdT">
       <header class="dd-h"><div><div class="eyebrow">펀드 연동 정보 · ${h(f.ac)}${f.status && f.status !== "-" ? " · " + h(f.status) : ""}</div><h3 id="luDdT">${h(f.fund)}</h3><div class="lu-dgp">${h(f.gp)}</div></div>
-        <span class="lu-dbt"><button type="button" class="btn sm lu-add" data-add="${f.no}" aria-pressed="${inCart(f)}" title="LP용 요약(카톡·메일 글·인쇄)에 담기">${addLabel(inCart(f))}</button><button type="button" class="btn sm" data-x="1">닫기</button></span></header>
+        <span class="lu-dbt"><button type="button" class="btn sm lu-shr" title="이 펀드 요약(엑셀 칸 글자 그대로)을 카톡·메일로 — 휴대폰은 공유 창, PC 는 복사">${typeof canShare === "function" && canShare() ? "공유" : "요약 복사"}</button><button type="button" class="btn sm lu-add" data-add="${f.no}" aria-pressed="${inCart(f)}" title="LP용 요약(카톡·메일 글·인쇄)에 담기">${addLabel(inCart(f))}</button><button type="button" class="btn sm" data-x="1">닫기</button></span></header>
       <div id="luDdB"><div class="dd-none">연동 정보를 모으는 중…</div></div></aside>`;
     el.hidden = false; document.body.classList.add("dd-on-body");
     if (!(history.state && history.state.lu)) { try { history.pushState({ lu: no }, "", location.hash); } catch (e) {} }
     $$("[data-x]", el).forEach((b) => b.onclick = () => closeLink());
     $(".lu-add", el).onclick = () => toggleCart(f);
+    $(".lu-shr", el).onclick = () => { if (typeof shareText === "function") shareText(f.fund, cartText([f]), "펀드 요약을 복사했습니다 — 카톡·메일에 붙여 넣으세요."); };   // 그 밖에 ⑤(53번 ③)
     $(".dd-h [data-x]", el).focus();
     Promise.all([links(), news()]).then(() => { if (cur === no && !el.hidden) paintLink(f); });
   }

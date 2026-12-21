@@ -33,6 +33,8 @@ import java.io.OutputStream;
  * 앱 주소 밖의 링크는 기본 브라우저로 넘긴다.
  * WebView 는 파일 내려받기를 스스로 못 하므로, 웹앱이 만든 PDF(리서치 요약 A4 1쪽)는
  * window.KBApp.savePdf(이름, base64) 로 넘겨받아 '다운로드' 폴더에 저장한다(안드로이드 9 이하는 인쇄 화면의 'PDF로 저장').
+ * WebView 는 window.print() 도 못 하므로, 지금 화면 인쇄(기관 한 장 요약·라인업 LP 요약·상세 화면 — 웹앱의 인쇄용 CSS)는
+ * window.KBApp.printPage(이름) 로 안드로이드 인쇄 화면을 연다 — 프린터 대신 'PDF로 저장'을 고르면 PDF(2026-12-21 추가, version 3).
  */
 public class MainActivity extends Activity {
     static final String HOST = "oneedong.github.io";
@@ -90,7 +92,7 @@ public class MainActivity extends Activity {
     class Bridge {
         @JavascriptInterface
         public int version() {
-            return 2;
+            return 3;
         }
 
         @JavascriptInterface
@@ -101,6 +103,28 @@ public class MainActivity extends Activity {
                     MainActivity.this.savePdf(name, base64);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void printPage(final String name) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.printPage(name);
+                }
+            });
+        }
+    }
+
+    /** 지금 화면을 안드로이드 인쇄로(웹앱의 @media print 모양). 문서 이름 = PDF 파일 이름. */
+    void printPage(String name) {
+        try {
+            String safe = (name == null || name.trim().isEmpty() ? "KB_GIS" : name.trim()).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+            if (safe.length() > 80) safe = safe.substring(0, 80);
+            PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+            pm.print(safe, web.createPrintDocumentAdapter(safe), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+        } catch (Exception e) {
+            Toast.makeText(this, "인쇄 화면을 열지 못했습니다", Toast.LENGTH_LONG).show();
         }
     }
 

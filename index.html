@@ -43,6 +43,7 @@
     <div class="hsearch" id="hsearch" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input id="gsq" type="search" placeholder="전체 검색 — 미팅·기관·인물·대시보드·리서치·운용보고서·라인업" aria-label="통합 검색 (미팅·기관·인물·대시보드·리서치·운용보고서·라인업)" autocomplete="off" enterkeyhint="search"><kbd class="hs-k" aria-hidden="true">Ctrl K</kbd><button class="hs-x" id="gsClose" type="button">닫기</button></div>
     <div class="hr">
       <div class="meta-r"><div class="stats" id="stats">불러오는 중…</div><div class="asof" id="asof"></div></div>
+      <button class="iconbtn prtbtn" id="printBtn" type="button" aria-label="이 화면 인쇄·PDF" title="이 화면 인쇄·PDF (A4)"><svg viewBox="0 0 24 24"><path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8.5" rx="1.5"/><path d="M7 13.5h10V21H7z"/></svg></button>
       <button class="iconbtn fsbtn" id="fsBtn" type="button" aria-label="글자 크기" title="글자 크기"><span aria-hidden="true">가</span></button>
       <button class="iconbtn" id="themeBtn" type="button" aria-label="다크 모드로" title="다크 모드로"><svg class="moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.6 7.6 0 0 1 9.4 4.5a7.6 7.6 0 1 0 10.1 10.1z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5"/></svg></button>
       <button class="iconbtn lockbtn" id="lockBtn" type="button" aria-label="잠그기 (이 기기에서 비밀번호 지우기)" title="잠그기"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></button>
@@ -127,7 +128,7 @@
         <input id="pq" class="full" type="search" placeholder="이름·기관·메모 검색">
         <select id="pOrg" class="full"><option value="">기관 전체</option></select>
       </div>
-      <div class="count"><span id="pCnt"></span><button class="btn sm" id="pNew" type="button">+ 인물 추가</button></div>
+      <div class="count"><span id="pCnt"></span><button class="qbtn" id="pHasC" type="button" aria-pressed="false" title="전화·휴대폰·메일·내선 중 하나라도 있는 사람만">연락처 있음</button><button class="btn sm" id="pNew" type="button">+ 인물 추가</button></div>
       <div class="list" id="pList"></div>
     </aside>
     <main class="main" id="pMain"><div class="empty">기관을 고르면 조직도가, 인물을 고르면 상세가 보입니다.</div></main>

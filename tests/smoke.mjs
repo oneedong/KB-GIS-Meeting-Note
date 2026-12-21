@@ -303,6 +303,62 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
   }
 }
 
+// 앱 정정 요청(upsert fixes — 그 밖에 ⑤ 2026-12-21, docs/CONVERT.md '앱 정정 요청'): 준 값 그대로(빈칸 = 지우기)·고칠 수 있는 칸만·요약정리·원문·기관 이름은 거부·설명은 '확인' 줄
+{
+  const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
+  const f = tmp('fix-db', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
+  const up = (patch, dry) => { try { return { ok: true, out: execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, tmp('fix-patch', patch), ...(dry ? ['--dry-run'] : [])], { encoding: 'utf8', stdio: 'pipe' }) }; }
+    catch (e) { return { ok: false, out: String(e.stdout || '') + String(e.stderr || '') }; } };
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const a = up({ fixes: [
+    { k: 'meeting', id: '20260115-sample-lp', set: { dept: '대체투자2팀', assets: ['PD/DL'], org: '샘공' }, note: '가상 설명' },
+    { k: 'org', id: 'sample', set: { prefs: '가상 선호', signals: { 'PD/DL': { s: '관심', note: '가상 근거', date: '2026-02-01' } } } },
+    { k: 'person', id: 'p-test1', set: { mobile: '', status: '휴직', org: '샘공' } },
+    { k: 'meeting', id: '20260110-sample-gp', resolve: ['원문 잘림', '없는 표시'] }] });
+  const D = JSON.parse(readFileSync(f, 'utf8')), m = D.meetings.find((x) => x.id === '20260115-sample-lp'), g = D.meetings.find((x) => x.id === '20260110-sample-gp'), o = D.orgs[0], q = D.people[0];
+  ok('정정 요청(upsert fixes): 준 값 그대로(빈칸 = 지우기)·기관은 표준명·전략 시그널 전략별·확인했음 = 표시 지움·설명은 확인 줄',
+    a.ok && m.dept === '대체투자2팀' && m.assets.join() === 'PD/DL' && m.org === '샘플공제회' && a.out.includes('기관 "샘공" → 표준명 "샘플공제회"') && /^20\d\d-/.test(m.updatedAt)
+    && o.prefs === '가상 선호' && o.signals['PD/DL'].s === '관심' && q.mobile === '' && q.status === '휴직' && q.statusAt === day && q.org === '샘플공제회'
+    && !g.flags.includes('원문 잘림') && a.out.includes('지울 확인 표시 "없는 표시" 가 없음') && /확인  미팅 20260115-sample-lp: 가상 설명/.test(a.out), a.out);
+  const b = up({ fixes: [{ k: 'meeting', id: '20260115-sample-lp', set: { body: 'x' } }] }, true), c = up({ fixes: [{ k: 'org', id: 'sample', set: { name: '새 이름' } }] }, true);
+  const d = up({ fixes: [{ k: 'person', id: 'p-test1', set: { org: '없는가상기관' } }] }, true), e = up({ fixes: [{ k: 'meeting', id: 'no-such', set: { dept: 'x' } }] }, true);
+  const h = up({ fixes: [{ k: 'meeting', id: '20260115-sample-lp', set: { date: '2026/01/15', source: 'x' } }, { k: 'person', id: 'p-test1', set: { status: '출장' } }, { k: 'org', id: 'sample', set: { signals: { 'PD/DL': { s: '좋음' } } } }] }, true);
+  ok('정정 요청(upsert fixes): 요약정리·기관 이름·없는 기관·없는 레코드·날짜·출처·재직 상태·신호 값이 틀리면 저장 거부',
+    !b.ok && b.out.includes('요약정리(body)는 정정 요청으로 바꾸지 않음') && !c.ok && c.out.includes('org_rename.mjs') && !d.ok && d.out.includes('기관 "없는가상기관" 프로필 없음')
+    && !e.ok && e.out.includes('meeting no-such 없음') && !h.ok && h.out.includes('date "2026/01/15"') && h.out.includes('source — 출처는') && h.out.includes('status "출장"') && h.out.includes('전략 시그널 PD/DL='),
+    JSON.stringify({ b, c, d, e, h }));
+}
+
+// 명함 → 인물(scripts/cards.mjs → mailsig --card, 그 밖에 ⑤ — docs/MAILSIG.md '명함 → 인물'): 명함 앱 CSV(EUC-KR)·vCard·옮겨 적은 명함, 칸 나누기, 앱 정보가 더 최근이면 빈 칸만
+{
+  const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
+  const db = tmp('cards-db', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
+  const run = (file, ...a) => { try { return execFileSync(process.execPath, [join(ROOT, 'scripts/cards.mjs'), db, file, ...a], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { return 'ERR ' + String(e.stdout || '') + String(e.stderr || ''); } };
+  // EUC-KR(명함 앱·예전 엑셀 CSV) — Node 에 EUC-KR 인코더가 없어 디코더로 표를 만든다
+  const ek = new Map(), dec = new TextDecoder('euc-kr');
+  for (let x = 0xb0; x <= 0xc8; x++) for (let y = 0xa1; y <= 0xfe; y++) { const ch = dec.decode(Uint8Array.from([x, y])); if (ch.length === 1 && !ek.has(ch)) ek.set(ch, [x, y]); }
+  const euc = (t) => Buffer.from([...t].flatMap((ch) => (ch.charCodeAt(0) < 128 ? [ch.charCodeAt(0)] : ek.get(ch) || [63])));
+  const csv = join(ROOT, 'tests', '_cards.csv'), vcf = join(ROOT, 'tests', '_cards.vcf');
+  writeFileSync(csv, euc('이름,회사명,부서,직책,휴대폰,회사전화,이메일,주소,등록일\n김명함,샘공,대체투자본부 인프라팀,차장/팀장,+82 10-1234-5678,02-123-4567 (내선 89),card@sample.example,가상시 가상로,2026.12.01\n'
+    + '박외부,없는가상회사,투자팀,VP,,,park@nowhere.example,,2026-12-02\n,샘플공제회,,,,,,,\n'));
+  const o1 = run(csv, '--dry-run');
+  ok('명함: EUC-KR CSV 머리글 읽기·직급/직책·부서/팀 나누기·+82 → 010·내선, 앱에 없는 기관은 알림, 이름 없는 줄은 건너뜀',
+    o1.includes('명함 3장 읽음 · 넣을 것 2 · 건너뜀 1') && o1.includes('인물 추가 샘플공제회 김명함 (대체투자본부 · 인프라팀 · 차장)') && /앱에 없는 기관\(GP·기타[^\n]*\n  없는가상회사/.test(o1), o1);
+  run(csv);
+  const k = JSON.parse(readFileSync(db, 'utf8')).people.find((p) => p.name === '김명함') || {};
+  ok('명함: 저장 — 직책·휴대폰·전화·내선·출처 명함', k.role === '팀장' && k.mobile === '010-1234-5678' && k.phone === '02-123-4567' && k.ext === '89' && k.source === '명함 2026-12-01' && k.sigAt === '2026-12-01', JSON.stringify(k));
+  const qpe = (t) => [...Buffer.from(t)].map((x) => '=' + x.toString(16).toUpperCase().padStart(2, '0')).join('');
+  writeFileSync(vcf, ['BEGIN:VCARD', 'VERSION:2.1', `N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:${qpe('홍')};${qpe('길동')};;;`, 'ORG:샘플공제회;가상다른팀', 'TITLE:상무',
+    'TEL;CELL:010-0000-0000', 'TEL;WORK;VOICE:02-555-6666', 'TEL;FAX:02-555-6667', 'REV:20251201T000000Z', 'END:VCARD', ''].join('\r\n'));
+  const o2 = run(vcf, '--dry-run');
+  ok('명함: vCard(QP 한글 이름·ORG 부서·팩스 뺌) — 앱 정보(미팅 2026-01-15)보다 예전 명함이면 빈 칸(전화)만, 부서·직급은 그대로',
+    o2.includes("dept '대체투자팀' 그대로(앱 정보가 명함보다 최근") && o2.includes("title '팀장' 그대로") && o2.includes('인물 수정 샘플공제회 홍길동: phone (빈칸) → 02-555-6666') && !o2.includes('6667'), o2);
+  const ph = tmp('cards-photo', { cards: [{ raw: '샘플공제회 대체투자팀 과장 최명함 010-2222-3333', name: '최명함', orgText: '샘플공제회', dept: '대체투자팀', title: '차장', mobile: '010-2222-3333' }] });
+  const o3 = run(ph, '--dry-run');
+  ok('명함: 옮겨 적은 명함(JSON)은 명함 글자(raw)에 없는 값이면 저장 거부', o3.startsWith('ERR') && o3.includes('명함에 없는 값: title "차장"'), o3);
+  for (const x of [csv, vcf, ph, db]) { try { unlinkSync(x); } catch {} }
+}
+
 // 대시보드 약정 LP ↔ 앱 기관 연결 점검(scripts/dash_lp_link.mjs — '데이터가 덜 새게' 19번, 대시보드를 업데이트할 때마다 보고)
 {
   const j = JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/dash_lp_link.mjs'), join(ROOT, 'tests/dash-fixture.json'), join(ROOT, 'tests/fixture.json'), '--json'], { encoding: 'utf8' }));
@@ -1893,6 +1949,163 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   ok('캐시 우선: 늦게 온 새 사본이 비밀번호를 바꾼 것이면 잠그고 까닭을 알림', (await page.textContent('#gateMsg')).includes('비밀번호가 바뀌었습니다'));
   serveRekeyed = false; slowData = 0;
   ok('캐시 우선 점검 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  await ctx.close();
+}
+// 그 밖에 ⑤(2026-12-21): 인쇄·PDF(보고 있는 상세만 A4 · 다크 모드여도 흰 종이 · 파일 이름 · 안드로이드 앱 KBApp.printPage) · 기관 '한 장 요약'
+// · 정정 요청(바뀐 칸만 → 왼쪽 아래 '보낼 정정' → 복사·메일 → scripts/upsert.mjs fixes) · '연락처 있음' · 휴대폰 '공유'(요약 + 주소)
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block', colorScheme: 'dark' });
+  const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/pretendard|ERR_|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
+  page.route(/cdn\.jsdelivr\.net/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  const until = (fn, t = 4000) => page.waitForFunction(fn, null, { timeout: t }).then(() => true, () => false);
+  const toastT = () => page.evaluate(() => document.querySelector('#toast').textContent);
+  await page.goto(URL_ + '#orgs/sample');
+  await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
+  await page.evaluate(() => { window.__cp = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__cp = t; } } }); });
+  await until(() => !!document.querySelector('#oPaper'));
+  // 한 장 요약 — 브리핑과 같은 내용을 A4 한 쪽, 인쇄하면 요약만, 뒤로가기 = 닫기
+  await page.click('#oPaper');
+  const pp = await page.evaluate(() => { const el = document.querySelector('#paper');
+    return { vis: !!el && !el.hidden, h1: el?.querySelector('h1')?.textContent, secs: [...(el?.querySelectorAll('section h2') || [])].map((x) => x.firstChild.textContent), st: history.state && history.state.pp }; });
+  ok('한 장 요약: 기관 브리핑을 A4 한 쪽 보기로(최근 미팅·인물)', pp.vis && pp.h1 === '샘플공제회' && pp.secs.includes('최근 미팅') && pp.secs.includes('인물') && pp.st === 1, JSON.stringify(pp));
+  await page.emulateMedia({ media: 'print' });
+  const ppr = await page.evaluate(() => [...document.body.children].filter((x) => x.id !== 'paper' && !/^(SCRIPT|STYLE|LINK|TEMPLATE|NOSCRIPT)$/.test(x.tagName) && getComputedStyle(x).display !== 'none').map((x) => `${x.tagName}#${x.id}.${x.className}`));
+  ok('한 장 요약: 인쇄하면 요약만(앱 화면은 숨김)', ppr.length === 0 && await page.evaluate(() => getComputedStyle(document.querySelector('#paper')).display !== 'none'), JSON.stringify(ppr));
+  await page.emulateMedia({ media: null });
+  await page.goBack();
+  ok('한 장 요약: 뒤로가기 = 닫기(기관 상세 그대로)', await until(() => document.querySelector('#paper').hidden && !document.body.classList.contains('pp-printing') && location.hash === '#orgs/sample' && !!document.querySelector('#oPaper')));
+  // 인쇄 — 보고 있는 미팅 상세만, 다크 모드여도 흰 종이 · 파일 이름 = 문서 제목 · 안드로이드 앱은 KBApp.printPage
+  await page.evaluate(() => gotoMeeting('20260115-sample-lp'));
+  await until(() => !!document.querySelector('#mPrint'));
+  await page.emulateMedia({ media: 'print' });
+  const pr = await page.evaluate(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : 'x'; }, c = getComputedStyle(document.querySelector('#mMain h2')).color.match(/\d+/g).slice(0, 3).map(Number);
+    return { band: d('.band'), side: d('#p-meetings>.side'), orgs: d('#p-orgs'), tools: d('#mMain .m-tools'), main: d('#mMain'), bg: getComputedStyle(document.body).backgroundColor, ink: c[0] + c[1] + c[2] }; });
+  ok('인쇄: 보고 있는 상세만(머리줄·목록·다른 탭·단추 숨김) · 다크 모드여도 흰 종이에 어두운 글자', pr.band === 'none' && pr.side === 'none' && pr.orgs === 'none' && pr.tools === 'none' && pr.main !== 'none'
+    && pr.bg === 'rgb(255, 255, 255)' && pr.ink < 300, JSON.stringify(pr));
+  await page.emulateMedia({ media: null });
+  const nm = await page.evaluate(() => printName()), t0 = await page.title();
+  await page.evaluate(() => { window.__pt = []; window.print = () => window.__pt.push(document.title); });
+  await page.click('#printBtn');
+  const pt = await page.evaluate(() => window.__pt.slice());
+  await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+  ok('인쇄: 머리줄 인쇄 단추 — PDF 파일 이름 = 문서 제목(KB_GIS_미팅_날짜_기관), 인쇄 뒤 제목 되돌림', nm === 'KB_GIS_미팅_20260115_샘플공제회' && pt[0] === nm && (await page.title()) === t0, JSON.stringify({ nm, pt, t0 }));
+  await page.evaluate(() => { window.__kp = []; window.KBApp = { printPage: (n) => window.__kp.push(n) }; });
+  await page.click('#mPrint');
+  ok('인쇄: 안드로이드 앱(KBApp.printPage)이면 앱의 인쇄 화면에 이름을 넘김', JSON.stringify(await page.evaluate(() => window.__kp)) === JSON.stringify([nm]));
+  await page.evaluate(() => { delete window.KBApp; });
+  // 연락처 있음 — 휴대폰·전화·메일 중 하나라도 있는 인물만 · 점 표시 · 기관 상세 인물 머리에 연락처 n명
+  await page.evaluate(() => { P.push({ id: 'p-nocontact', name: '가상무연락', org: '샘플공제회', title: '과장', dept: '대체투자팀' }); setTab('people'); renderPList(); });
+  await until(() => !document.querySelector('#p-people').hidden);
+  const c0 = await page.textContent('#pCnt');
+  await page.click('#pHasC');
+  const c1 = await page.textContent('#pCnt'), dots = await page.locator('#pList .oc-has').count(), pr2 = await page.getAttribute('#pHasC', 'aria-pressed');
+  ok("연락처: '연락처 있음'으로 연락처가 있는 인물만 · 점 표시", c0.startsWith('2명') && c1.startsWith('1명') && dots === 1 && pr2 === 'true', JSON.stringify({ c0, c1, dots, pr2 }));
+  await page.click('#pHasC');
+  await page.evaluate(() => gotoOrg('샘플공제회'));
+  ok('연락처: 기관 상세 인물 머리에 연락처 n명', await until(() => /연락처 1명/.test(document.querySelector('#oMain .o-ppl h3')?.textContent || '')));
+  await page.evaluate(() => { P.splice(P.findIndex((p) => p.id === 'p-nocontact'), 1); });
+  // 정정 요청 — 미팅: 수정 화면을 정정 요청으로(요약정리·삭제 없음), 바뀐 칸만 담음
+  await page.evaluate(() => gotoMeeting('20260115-sample-lp'));
+  await until(() => !!document.querySelector('#mFix'));
+  await page.click('#mFix');
+  const ff = await page.evaluate(() => ({ eb: document.querySelector('#mFrm .eyebrow')?.textContent, hint: !!document.querySelector('#mFrm .fx-hint'), body: !!document.querySelector('#fBody'),
+    save: document.querySelector('#fSave')?.textContent, del: !!document.querySelector('#dDel'), dept: document.querySelector('#fDept')?.value }));
+  ok('정정 요청: 미팅 — 수정 화면을 정정 요청으로(요약정리 칸·삭제 없음, 지금 값이 들어 있음)', ff.eb === '정정 요청 — 미팅노트' && ff.hint && !ff.body && ff.save === '정정 요청에 담기' && !ff.del && ff.dept === '대체투자팀', JSON.stringify(ff));
+  await page.click('#fSave');
+  ok('정정 요청: 바꾼 칸이 없으면 담지 않음', (await toastT()) === '바뀐 칸이 없습니다.' && (await page.evaluate(() => Fix.n())) === 0);
+  await page.click('#mFix');
+  await page.fill('#fDept', '대체투자2팀'); await page.fill('#fxNote', '가상 설명');
+  await page.click('#fSave');
+  const t1 = await toastT();
+  ok("정정 요청: 바뀐 칸만 담음 → 왼쪽 아래 '보낼 정정 n건' · 단추 ✓", t1 === '정정 요청에 담았습니다(부서·팀) — 보낼 정정 1건' && await page.isVisible('#fixQ') && /1건/.test(await page.textContent('#fixQ'))
+    && (await page.textContent('#mFix')) === '정정 요청 ✓' && JSON.stringify(await page.evaluate(() => Fix.L[0].set)) === '{"dept":"대체투자2팀"}', t1);
+  await page.evaluate(() => { M.find((x) => x.id === '20260115-sample-lp').flags = ['이름 확인: 가상']; renderMMain(); });
+  await page.click('#mMain .wb-ok');
+  const wb = await page.evaluate(() => { const b = document.querySelector('#mMain .wb-ok'); return { d: b.disabled, t: b.textContent, r: (Fix.of('meeting', '20260115-sample-lp') || {}).resolve, n: Fix.n() }; });
+  ok("정정 요청: 확인 표시 '확인했음' = 표시 지우기 요청", wb.d && wb.t === '확인 요청됨 ✓' && JSON.stringify(wb.r) === '["이름 확인: 가상"]' && wb.n === 1, JSON.stringify(wb));
+  await page.evaluate(() => gotoOrg('샘플공제회'));
+  await until(() => !!document.querySelector('#oFix'));
+  await page.click('#oFix');
+  const ro = await page.getAttribute('#gName', 'readonly');
+  await page.fill('#gPref', '가상 선호'); await page.click('#gSave');
+  const t2 = await toastT();
+  ok('정정 요청: 기관 — 이름은 고치지 않음(설명에) · 바뀐 칸만', ro !== null && t2 === '정정 요청에 담았습니다(선호·제약) — 보낼 정정 2건', t2);
+  await page.evaluate(() => gotoPerson('p-test1'));
+  await until(() => !!document.querySelector('#pFix'));
+  await page.click('#pFix');
+  await page.fill('#hMob', ''); await page.selectOption('#hSt', '휴직'); await page.click('#hSave');
+  const t3 = await toastT();
+  ok('정정 요청: 인물 — 빈칸으로 고치기(지우기)·재직 상태', /^정정 요청에 담았습니다\((재직·휴대폰|휴대폰·재직)\) — 보낼 정정 3건$/.test(t3), t3);
+  const st1 = await page.evaluate(() => [!!localStorage.getItem('kbnote-fix'), !!sessionStorage.getItem('kbnote-fix')]);
+  ok("정정 요청: '이 기기에서 기억하기'면 목록을 이 기기에(localStorage)", st1[0] && !st1[1], JSON.stringify(st1));
+  // 보낼 정정 서랍 — 복사 = 사람이 읽는 목록 + upsert fixes JSON → 그 JSON 그대로 scripts/upsert.mjs 에(가상 DB 사본)
+  await page.click('#fixQ');
+  await until(() => !!document.querySelector('#fixDd') && !document.querySelector('#fixDd').hidden);
+  ok('정정 요청: 보낼 정정 서랍 — 항목 3개', (await page.locator('#fixDd .fx-it').count()) === 3);
+  await page.click('#fxCopy');
+  await until(() => !!window.__cp);
+  const cp = String(await page.evaluate(() => window.__cp) || '');
+  let js = null; try { js = JSON.parse(cp.split('--- upsert fixes')[1].split('\n').slice(1).join('\n').split('--- 끝 ---')[0]); } catch {}
+  ok('정정 요청: 복사 = 사람이 읽는 목록(지금 → 고칠 값) + upsert fixes JSON', cp.startsWith('[DB 정정] 3건') && cp.includes('부서·팀: 대체투자팀 → 대체투자2팀') && cp.includes('확인했음(표시 지우기): 이름 확인: 가상')
+    && cp.includes('설명: 가상 설명') && cp.includes('휴대폰: 010-0000-0000 → (빈칸)') && !!js && js.fixes.length === 3, cp);
+  {
+    const d0 = JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')); d0.meetings.find((x) => x.id === '20260115-sample-lp').flags = ['이름 확인: 가상'];
+    const fdb = join(ROOT, 'tests', '_fixe2e-db.json'), fpt = join(ROOT, 'tests', '_fixe2e-patch.json');
+    writeFileSync(fdb, JSON.stringify(d0)); writeFileSync(fpt, JSON.stringify(js || {}));
+    let out = ''; try { out = execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), fdb, fpt], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { out = 'ERR ' + String(e.stdout || '') + String(e.stderr || ''); }
+    const D = JSON.parse(readFileSync(fdb, 'utf8')), m = D.meetings.find((x) => x.id === '20260115-sample-lp'), q = D.people.find((x) => x.id === 'p-test1');
+    ok('정정 요청: 앱이 만든 JSON 그대로 upsert fixes 에 넣으면 반영(확인 표시 지움 · 설명은 확인 줄)', !out.startsWith('ERR') && m.dept === '대체투자2팀' && !m.flags.length && D.orgs[0].prefs === '가상 선호'
+      && q.mobile === '' && q.status === '휴직' && out.includes('확인  미팅 20260115-sample-lp: 가상 설명'), out);
+    for (const x of [fdb, fpt]) { try { unlinkSync(x); } catch {} }
+  }
+  await page.click('#fixDd [data-fxgo="1"]');
+  ok("정정 요청: 서랍 '보기' = 그 항목으로(서랍 닫힘)", await until(() => location.hash === '#orgs/sample' && document.querySelector('#fixDd').hidden && !!document.querySelector('#oFix')));
+  await page.click('#fixQ');
+  await until(() => !document.querySelector('#fixDd').hidden);
+  await page.click('#fxDone');
+  const arm = await page.evaluate(() => ({ t: document.querySelector('#fxDone').textContent, n: Fix.n() }));
+  await page.click('#fxDone');
+  const cl = await page.evaluate(() => ({ n: Fix.n(), q: !document.querySelector('#fixQ') || document.querySelector('#fixQ').hidden, ls: localStorage.getItem('kbnote-fix'), ss: sessionStorage.getItem('kbnote-fix') }));
+  ok("정정 요청: '보냈음 · 비우기'는 두 번 눌러야 비움(안드로이드 앱은 확인 창이 안 뜸)", arm.t === '한 번 더 누르면 비움' && arm.n === 3 && cl.n === 0 && cl.q && cl.ls === null && cl.ss === null, JSON.stringify({ arm, cl }));
+  await page.evaluate(() => { if (!document.querySelector('#fixDd').hidden) closeFixDd(); Fix.add('meeting', '20260115-sample-lp', { dept: '가상' }); });
+  await page.click('#lockBtn');
+  const lt = await toastT(), g1 = await page.locator('#gate').isVisible();
+  await Promise.all([page.waitForEvent('load'), page.click('#lockBtn')]);
+  await page.locator('#gate').waitFor({ state: 'visible' });
+  const st2 = await page.evaluate(() => [localStorage.getItem('kbnote-fix'), sessionStorage.getItem('kbnote-fix')]);
+  ok('정정 요청: 보낼 정정이 있으면 잠그기는 두 번 — 잠그면 이 기기의 목록도 지움', lt === '보낼 정정 1건이 지워집니다 — 한 번 더 누르면 잠급니다.' && !g1 && st2[0] === null && st2[1] === null, JSON.stringify({ lt, g1, st2 }));
+  ok('인쇄·정정 요청 점검 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  await ctx.close();
+}
+{ // 휴대폰(손가락 화면): '공유' = 공유 창(카톡·메일)에 요약 + 이 항목 주소 · 인쇄는 상세의 단추 · 펀드 연동 서랍 '공유' = 펀드 요약
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', hasTouch: true });
+  const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/pretendard|ERR_|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
+  page.route(/cdn\.jsdelivr\.net/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  const until = (fn, t = 4000) => page.waitForFunction(fn, null, { timeout: t }).then(() => true, () => false);
+  await page.addInitScript(() => { window.__sh = []; Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => { window.__sh.push(d); } }); });
+  await page.goto(URL_ + '#orgs/sample');
+  await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
+  await until(() => !!document.querySelector('#oMain [data-link]'));
+  const lb = await page.textContent('#oMain [data-link]');
+  await page.click('#oMain [data-link]');
+  await until(() => window.__sh.length > 0);
+  const sh = await page.evaluate(() => window.__sh[0]);
+  ok("공유: 휴대폰은 '공유' — 공유 창에 요약 + 이 항목 주소", lb === '공유' && !!sh && String(sh.url).endsWith('#orgs/sample') && sh.title === '샘플공제회' && String(sh.text).startsWith('[기관] 샘플공제회'), JSON.stringify({ lb, sh }));
+  ok('인쇄: 휴대폰은 머리줄 인쇄 단추를 숨김', await page.evaluate(() => getComputedStyle(document.querySelector('#printBtn')).display === 'none'));
+  await page.evaluate(() => gotoMeeting('20260115-sample-lp'));
+  ok('인쇄: 휴대폰 미팅 상세에 인쇄·PDF 단추', await until(() => { const b = document.querySelector('#mPrint'); return !!b && b.getBoundingClientRect().width > 0; }));
+  await page.evaluate(() => luOpenByName('Sample Fund I'));
+  await until(() => !!document.querySelector('#luDd .lu-shr') && !document.querySelector('#luDd').hidden);
+  const ls = await page.textContent('#luDd .lu-shr');
+  await page.click('#luDd .lu-shr');
+  await until(() => window.__sh.length > 1);
+  const sh2 = await page.evaluate(() => window.__sh[1]);
+  ok("공유: 펀드 연동 서랍 '공유' = 펀드 요약", ls === '공유' && !!sh2 && sh2.title === 'Sample Fund I' && String(sh2.text).includes('Sample Fund I') && !sh2.url, JSON.stringify({ ls, sh2 }));
+  ok('공유 점검 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
   await ctx.close();
 }
 rmSync(RKD, { recursive: true, force: true });

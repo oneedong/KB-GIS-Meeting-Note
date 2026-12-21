@@ -15,14 +15,16 @@
 // - 부서·팀이 바뀌었으면 기관 reorg 에 '이동', 직급이 오르면 '승진'(출처 '메일 서명' + 메일 날짜 — 실제 변동일은 그 전) → 조직도 이름 옆 'MM.DD 이동'.
 //   직급이 내려간 것처럼 보이면 고치지 않고 알린다. 더 최근 메일 서명으로 이미 고친 사람은 예전 메일로 되돌리지 않는다(sigAt).
 // - KB증권(당부서)·개인 메일 주소만 있고 기관 이름이 없는 서명은 건너뛴다.
+// --card (명함, 2026-12-21 그 밖에 ⑤ — scripts/cards.mjs 가 부름): 같은 규칙으로 명함을 넣는다. mails[] 한 칸 = 명함 한 장(date = 명함 받은 날·등록일,
+//   raw = 명함 글자). 출처·변동 기록은 '명함'. 앱에 그 날짜보다 최근 정보(미팅·메일 서명)가 있는 사람은 빈 칸만 채운다(이동·승진·직급은 건드리지 않음).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { deptBase as base, deptNear, deptSplits } from './dept.mjs';
 
 const [dataPath, sigPath] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const DRY = process.argv.includes('--dry-run');
-if (!dataPath || !sigPath) { console.error('사용법: node scripts/mailsig.mjs <평문 data.json> <sig.json> [--dry-run]'); process.exit(2); }
+const DRY = process.argv.includes('--dry-run'), CARD = process.argv.includes('--card'), SRC = CARD ? '명함' : '메일 서명';
+if (!dataPath || !sigPath) { console.error('사용법: node scripts/mailsig.mjs <평문 data.json> <sig.json> [--dry-run] [--card]'); process.exit(2); }
 const db = JSON.parse(readFileSync(resolve(dataPath), 'utf8'));
 const input = JSON.parse(readFileSync(resolve(sigPath), 'utf8'));
 const now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
@@ -94,12 +96,12 @@ for (const m of input.mails || []) {
     const tag = `[${m.date} ${s.name || '?'}]`;
     if (!s.raw || !s.name) { errors.push(`${tag} raw·name 필요`); continue; }
     if (body && !body.includes(sq(s.raw))) { errors.push(`${tag} 서명(raw)이 메일 본문에 없음 — 본문에서 글자 그대로 옮길 것`); continue; }
-    if (!body) warns.push(`${tag} 메일 본문(body)이 없어 서명을 본문과 대조하지 못함`);
+    if (!body && !CARD) warns.push(`${tag} 메일 본문(body)이 없어 서명을 본문과 대조하지 못함`);
     const R = sq(s.raw), RD = digits(s.raw);
     const hdr = (m.from || '').toLowerCase();                       // 메일 주소는 서명에 없어도 보낸 사람 주소(머리글)면 된다
     const bad = ['name', 'en', 'orgText', 'dept', 'team', 'title', 'role', 'email'].filter((f) => s[f] && !R.includes(sq(s[f])) && !(f === 'email' && s.email.trim().toLowerCase() === hdr))
       .concat(['phone', 'ext', 'mobile'].filter((f) => s[f] && !telIn(RD, digits(s[f]))));
-    if (bad.length) { errors.push(`${tag} 서명에 없는 값: ${bad.map((f) => `${f} "${s[f]}"`).join(', ')}`); continue; }
+    if (bad.length) { errors.push(`${tag} ${CARD ? '명함' : '서명'}에 없는 값: ${bad.map((f) => `${f} "${s[f]}"`).join(', ')}`); continue; }
     const email = (s.email || '').trim(), d = dom(email);
     if (SELF_DOM.test(d) || (SELF.test(s.orgText || '') && (!d || SHARED.has(d)))) { log.push(`${tag} KB증권 — 건너뜀`); continue; }
 
@@ -136,9 +138,11 @@ for (const m of input.mails || []) {
       q = { id: 'p-' + createHash('sha1').update(`${org.name}|${nm}`).digest('hex').slice(0, 10), name: shown, org: org.name, dept: '', team: '', role: '', title: '', ext: '', phone: '', mobile: '', email: '', note: '', lastSeen: '', source: '', createdAt: now };
       if (elsewhere.length) ask.push(`${tag} 다른 기관에 같은 이름(${elsewhere.map((x) => x.org).join(', ')}) — 같은 사람(이동)이면 알려 줄 것. ${org.name} 에 새로 넣음`);
     }
-    if (q.sigAt && q.sigAt > m.date) { log.push(`${tag} ${org.name} ${q.name}: 더 최근 메일 서명(${q.sigAt})으로 이미 고침 — 건너뜀`); continue; }
+    if (q.sigAt && q.sigAt > m.date && !CARD) { log.push(`${tag} ${org.name} ${q.name}: 더 최근 메일 서명(${q.sigAt})으로 이미 고침 — 건너뜀`); continue; }
+    // 명함: 앱에 이 명함보다 최근 정보(메일 서명·미팅)가 있으면 빈 칸만 채운다 — 예전 명함으로 부서·직급을 되돌리지 않게
+    const fill = CARD && !fresh && ((q.sigAt || '') > m.date || (q.lastSeen || '') > m.date);
     // 앱에 휴직·퇴사·이동으로 적힌 사람의 새 서명 — 돌아왔을 수 있다. 상태는 사람이 정한다(연락처 등은 그대로 반영)
-    if (q.status && m.date >= (q.statusAt || '')) ask.push(`${tag} ${org.name} ${q.name}: 앱에는 '${q.status}'(${q.statusAt || '날짜 없음'})인데 새 메일 서명 — 돌아왔으면 재직으로 바꿀지(upsert 패치 status: "")`);
+    if (q.status && m.date >= (q.statusAt || '')) ask.push(`${tag} ${org.name} ${q.name}: 앱에는 '${q.status}'(${q.statusAt || '날짜 없음'})인데 새 ${CARD ? '명함' : '메일 서명'} — 돌아왔으면 재직으로 바꿀지(upsert 패치 status: "")`);
     const dc = canon(org.name, 'dept', s.dept, fresh ? '' : q.dept);
     const tc = canon(org.name, 'team', s.team, !fresh && (!dc.v || !q.dept || base(dc.v) === base(q.dept)) ? q.team : '', dc.v || (fresh ? '' : q.dept));
     for (const [w, c] of [['부서', dc], ['팀', tc]]) {
@@ -147,6 +151,7 @@ for (const m of input.mails || []) {
     }
     touched.add(org);
     const v = { dept: dc.v, team: tc.v, title: s.title, role: s.role, phone: s.phone, ext: s.ext, mobile: s.mobile, email };
+    if (fill) for (const f of Object.keys(v)) if (q[f] && v[f] && v[f] !== q[f]) { log.push(`${tag} ${org.name} ${q.name}: ${f} '${q[f]}' 그대로(앱 정보가 명함보다 최근 — 명함 '${v[f]}')`); v[f] = ''; }
     const diff = [];
     // 부서·팀: 비어 있던 칸은 채우고, 다르면 '이동'
     const from = [q.dept, q.team].filter(Boolean).join(' · '), moved = !fresh && ((v.dept && q.dept && base(v.dept) !== base(q.dept)) || (v.team && q.team && base(v.team) !== base(q.team)));
@@ -160,7 +165,7 @@ for (const m of input.mails || []) {
       else { promo = !fresh && a >= 0 && b > a; diff.push(`title ${q.title || '(빈칸)'} → ${v.title}`); q.title = v.title; }
     }
     for (const f of ['role', 'phone', 'ext', 'mobile', 'email']) if (v[f] && v[f] !== q[f]) { diff.push(`${f} ${q[f] || '(빈칸)'} → ${v[f]}`); q[f] = v[f]; }
-    const src = `메일 서명 ${m.date}`;
+    const src = `${SRC} ${m.date}`;
     if (fresh) { db.people.push(q); log.push(`인물 추가 ${org.name} ${q.name} (${[q.dept, q.team, q.title].filter(Boolean).join(' · ')})`); changed++; }
     else if (diff.length) { log.push(`인물 수정 ${org.name} ${q.name}: ${diff.join(', ')}`); changed++; }
     else log.push(`${tag} ${org.name} ${q.name}: 바뀐 것 없음`);
@@ -169,14 +174,14 @@ for (const m of input.mails || []) {
       if (!(q.source || '').includes(src)) q.source = ((q.source || '') + '; ' + src).replace(/^; /, '');
       q.updatedAt = now;
     }
-    q.sigAt = m.date;
+    if (!fill) q.sigAt = m.date;
     if (m.date > (q.lastSeen || '')) q.lastSeen = m.date;
     // 조직도 표시용 변동(이름 옆 'MM.DD 이동·승진')
     const ev = [];
     if (moved) ev.push({ d: m.date, k: '이동', who: q.name, from, to: [q.dept, q.team].filter(Boolean).join(' · '), unit: q.dept || undefined, t: `${q.name} ${q.title || ''} 부서 이동`.replace(/\s+/g, ' ') });
     if (promo) ev.push({ d: m.date, k: '승진', who: q.name, from: t0, to: q.title, unit: q.dept || undefined, t: `${q.name} ${q.title} 승진` });
     for (const e of ev) {
-      Object.assign(e, { note: '메일 서명으로 확인 — 실제 변동일은 메일 날짜 이전', src: [{ t: '메일 서명', date: m.date }] });
+      Object.assign(e, { note: CARD ? '명함으로 확인 — 실제 변동일은 명함 받은 날 이전' : '메일 서명으로 확인 — 실제 변동일은 메일 날짜 이전', src: [{ t: SRC, date: m.date }] });
       const cur = Array.isArray(org.reorg) ? org.reorg : [];
       if (!cur.some((x) => x.who === e.who && x.k === e.k && x.t === e.t)) { org.reorg = [...cur, e].sort((a, b) => b.d.localeCompare(a.d)); log.push(`기관 ${org.name}: 조직·인사 변동 ${e.k} — ${e.t}`); }
     }

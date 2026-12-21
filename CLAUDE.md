@@ -25,7 +25,7 @@
 
 | 요청·작업 (예전 CLAUDE.md 절 제목) | 문서 |
 |---|---|
-| "미팅노트 업데이트해줘" — txt·텍스트 → 미팅·인물·기관, 전략 신호, 기관 이름 정리 | `docs/CONVERT.md` (맨 앞 작업 순서 + 변환 규칙) |
+| "미팅노트 업데이트해줘" — txt·텍스트 → 미팅·인물·기관, 전략 신호, 기관 이름 정리 · 앱 '정정 요청'(`[DB 정정]` 글·메일 → upsert `fixes`) | `docs/CONVERT.md` (맨 앞 작업 순서 + 변환 규칙, '앱 정정 요청') |
 | "대시보드 업데이트" — 엑셀 xlsm → `dash.enc.json`, 월말 보관(dash-hist)·지난 달 채우기·A3 PDF, 정리 화면(dash_curate·dash_views), 한눈에(A3)·근거 서랍·엑셀 원본(F2 수식) | `docs/DASHBOARD.md` |
 | "수수료 원장 앱에 반영" — `fees.enc.json`, 계약 조건 terms, 계약 → 입금 흐름(flow.js) | `docs/FEES.md` |
 | "리서치 업데이트" — 리포트 PDF → `research.enc.json` | `docs/RESEARCH.md` |
@@ -33,7 +33,7 @@
 | "라인업 업데이트해서 앱에 반영" — 라인업 엑셀 → `lineup.enc.json`, LP용 PDF, 펀드 연동 서랍 | `docs/LINEUP.md` |
 | "판매 펀드 기사 반영" — 마켓 앱 기사 중 판매(약정내역)·라인업 펀드 기사 → `fundnews.enc.json`, 라인업 탭 목록·서랍 '관련 기사' | `docs/FUNDNEWS.md` |
 | "태핑 플랜 업데이트" — DB 의 `tap`, PDF, 플랜 밖 신호 주간 알림 | `docs/TAP.md` |
-| "메일 서명 → 인물·조직도" — 서명 → `people`, 매시 예약 작업 | `docs/MAILSIG.md` |
+| "메일 서명 → 인물·조직도" — 서명 → `people`, 매시 예약 작업 · "명함 넣어줘" — 명함 앱·주소록 파일·명함 사진 → `people`(`scripts/cards.mjs`) | `docs/MAILSIG.md` |
 | "조직개편·인사 기사 반영" — `orgs[].reorg`, 주간 기사 점검 | `docs/REORG.md` |
 | "위탁 공고 이력" — 기관별 해외대체 RFP·선정 결과 `orgs[].rfp`, 기관 상세 '해외대체 위탁 공고' | `docs/RFP.md` |
 | 화면 수정 — 디자인(KB GIS Market 과 같은 토큰)·메뉴·검색·조직도·지분·기준일 줄·기관 목록 등 화면 규칙 | `docs/UI.md` |

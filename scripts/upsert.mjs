@@ -13,7 +13,11 @@
 //     "people":   [ {name, org, title, note, lastSeen, …} ],  id 없으면 org|name 으로 찾음. 빈 연락처만 채우고
 //                                                           note·source 는 덧붙이고, 더 최근 lastSeen 이면 직급 갱신
 //     "orgs":     [ {id 또는 name, …바꿀 필드, signals:{전략:{s,note,date}}} ],  aliases 는 합치고 signals 는 전략별로 덮어쓰기
-//     "delete":   { "meetings": [id…], "people": [id…], "orgs": [id…] } }
+//     "delete":   { "meetings": [id…], "people": [id…], "orgs": [id…] },
+//     "fixes":    [ {k:"meeting"|"org"|"person", id, set:{칸: 새 값}, resolve?:[지울 확인 표시], note?:"설명"} ] }
+//   fixes = 앱의 '정정 요청'(그 밖에 ⑤, docs/CONVERT.md '앱 정정 요청'): set 은 준 값 그대로(빈 글자 = 지우기), 고칠 수 있는 칸만.
+//   요약정리(body)·원문(raw)·출처·id 는 정정 요청으로 바꾸지 않는다(원문 대조는 meetings 로). 기관 이름은 scripts/org_rename.mjs.
+//   note(설명)는 반영하지 않고 '확인' 줄로 보여 준다 — 사람이 읽고 따로 처리
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { deptNear } from './dept.mjs';
@@ -215,9 +219,96 @@ for (const p of patch.people || []) {
   q.updatedAt = now;
 }
 
+// ── 앱 정정 요청(그 밖에 ⑤ 2026-12-21, docs/CONVERT.md '앱 정정 요청') ──
+// 앱 폼에서 바뀐 칸만 모은 것 — 준 값 그대로 넣는다(빈 글자 = 지우기). 고칠 수 있는 칸은 앱 FXF 와 같다
+const FX_OK = {
+  meeting: ['date', 'org', 'dept', 'orgType', 'category', 'attendees', 'assets', 'nextAction', 'kbAttendees', 'tags', 'flags', 'truncated'],
+  org: ['type', 'aliases', 'summary', 'prefs', 'ticket', 'process', 'hr', 'signals'],
+  person: ['name', 'title', 'org', 'dept', 'team', 'role', 'status', 'phone', 'ext', 'mobile', 'email', 'note'],
+};
+const FX_NO = { body: '요약정리(body)는 정정 요청으로 바꾸지 않음 — 원문(raw)과 대조해 meetings 로', raw: '원문(raw)은 고치지 않음', legacyBody: '예전 정리본은 고치지 않음', source: '출처는 정정 요청으로 바꾸지 않음', id: 'id 는 바꾸지 않음', funds: '논의한 펀드는 meetings 의 funds 로(원문 근거)' };
+const FX_ARR = new Set(['assets', 'tags', 'flags', 'aliases']);
+const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const show = (v) => (v === undefined ? '(없음)' : JSON.stringify(v));
+const fixNotes = [];
+for (const [i, f] of (patch.fixes || []).entries()) {
+  const at = `정정 ${i + 1}`;
+  const e0 = errors.length;
+  if (!f || !FX_OK[f.k]) { errors.push(`${at}: k 는 meeting·org·person — ${JSON.stringify(f).slice(0, 80)}`); continue; }
+  const col = { meeting: 'meetings', org: 'orgs', person: 'people' }[f.k], r = db[col].find((x) => x.id === f.id);
+  if (!r) { errors.push(`${at}: ${f.k} ${f.id} 없음(이미 지웠거나 id 가 바뀜)`); continue; }
+  const label = f.k === 'meeting' ? `미팅 ${r.id}` : f.k === 'org' ? `기관 ${r.name}` : `인물 ${r.org} ${r.name}`;
+  const set = f.set && typeof f.set === 'object' ? f.set : {};
+  let changed = false;
+  for (const [k, v0] of Object.entries(set)) {
+    if (f.k === 'org' && k === 'name') { errors.push(`${label}: 기관 이름 바꾸기는 정정 요청으로 하지 않음 — scripts/org_rename.mjs 로(미팅·인물·대시보드 연결까지 같이)`); continue; }
+    if (FX_NO[k]) { errors.push(`${label}: ${k} — ${FX_NO[k]}`); continue; }
+    if (!FX_OK[f.k].includes(k)) { errors.push(`${label}: 정정 요청으로 고칠 수 없는 칸 "${k}" — ${FX_OK[f.k].join('·')} 만`); continue; }
+    let v = v0;
+    if (FX_ARR.has(k)) { if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) { errors.push(`${label}: ${k} 는 글자 목록`); continue; } v = [...new Set(v.map((x) => x.trim()).filter(Boolean))]; }
+    else if (k === 'truncated') { if (typeof v !== 'boolean') { errors.push(`${label}: truncated 는 true·false`); continue; } }
+    else if (k === 'signals') { if (!v || typeof v !== 'object' || Array.isArray(v)) { errors.push(`${label}: signals 는 {전략: {s,note,date} 또는 null}`); continue; } }
+    else if (typeof v !== 'string') { errors.push(`${label}: ${k} 는 글자`); continue; }
+    else v = v.trim();
+    // 값 검사
+    if (k === 'date' && !isDate(v)) { errors.push(`${label}: date "${v}" — YYYY-MM-DD`); continue; }
+    if (k === 'category' && !CATS.includes(v)) { errors.push(`${label}: category "${v}" — ${CATS.join('·')}`); continue; }
+    if ((k === 'orgType' || k === 'type') && !TYPES.includes(v)) { errors.push(`${label}: ${k} "${v}" — ${TYPES.join('·')}`); continue; }
+    if (k === 'assets' && v.some((a) => !STRATS.includes(a))) { errors.push(`${label}: 전략 키 ${v.filter((a) => !STRATS.includes(a)).join(',')}`); continue; }
+    if (k === 'status' && v && !['휴직', '퇴사', '이동'].includes(v)) { errors.push(`${label}: status "${v}" — 휴직·퇴사·이동 또는 빈칸("")만`); continue; }
+    if (k === 'name' && !v) { errors.push(`${label}: 이름을 비울 수 없음`); continue; }
+    if (k === 'org' && !v) { errors.push(`${label}: 기관을 비울 수 없음`); continue; }
+    if (k === 'signals') {
+      const bad = Object.entries(v).filter(([s, x]) => !STRATS.includes(s) || (x !== null && (!x || !STATES.includes(x.s) || (x.date && !isDate(x.date)))));
+      if (bad.length) { errors.push(`${label}: 전략 시그널 ${bad.map(([s, x]) => `${s}=${JSON.stringify(x)}`).join(', ')} — 전략 키·상태(${STATES.join('·')})·날짜 확인`); continue; }
+      const sg = { ...(r.signals || {}) };
+      for (const [s, x] of Object.entries(v)) {
+        if (x === null) { if (s in sg) { log.push(`정정 ${label}: 전략 시그널 ${s} 지움 (${show(sg[s])})`); delete sg[s]; changed = true; } continue; }
+        const nx = { s: x.s, note: String(x.note || '').trim(), date: x.date || today };
+        if (JSON.stringify(sg[s]) !== JSON.stringify(nx)) { log.push(`정정 ${label}: 전략 시그널 ${s} ${show(sg[s])} → ${show(nx)}`); sg[s] = nx; changed = true; }
+      }
+      r.signals = sg; continue;
+    }
+    if (f.k === 'meeting' && k === 'org') {   // 표준 기관명으로
+      const canon = orgByName().get(v);
+      if (canon && canon.name !== v) { warns.push(`${label}: 기관 "${v}" → 표준명 "${canon.name}"`); v = canon.name; }
+      if (!canon && (set.category || r.category) !== '내부') warns.push(`${label}: 기관 "${v}" 프로필 없음 → orgs 에 추가하거나 aliases 에 넣기`);
+    }
+    if (f.k === 'person' && k === 'org') {
+      const canon = orgByName().get(v);
+      if (!canon) { errors.push(`${label}: 기관 "${v}" 프로필 없음 — 기존 기관 이름·약칭으로(또는 orgs 에 먼저 추가)`); continue; }
+      v = canon.name;
+    }
+    const cur = r[k] === undefined ? (FX_ARR.has(k) ? [] : k === 'truncated' ? false : '') : r[k];
+    if (JSON.stringify(cur) === JSON.stringify(v)) { log.push(`정정 ${label}: ${k} 이미 ${show(v)} — 그대로`); continue; }
+    log.push(`정정 ${label}: ${k} ${show(cur)} → ${show(v)}`);
+    if (f.k === 'person' && k === 'status') { if (v) { r.status = v; r.statusAt = today; } else { delete r.status; delete r.statusAt; } }
+    else if (f.k === 'meeting' && k === 'truncated') { r.truncated = v; if (!v) { r.truncAt = ''; warns.push(`${label}: '원문 잘림'을 풀었음 — 보완한 원문(raw)·요약정리(body)를 meetings 로 같이 넣었는지 확인`); } }
+    else r[k] = v;
+    changed = true;
+  }
+  if (f.resolve !== undefined) {
+    if (f.k !== 'meeting' || !Array.isArray(f.resolve)) errors.push(`${label}: resolve 는 미팅의 확인 표시(flags) 목록`);
+    else for (const t of f.resolve) {
+      const fl = r.flags || [];
+      if (fl.includes(t)) { r.flags = fl.filter((x) => x !== t); log.push(`정정 ${label}: 확인 표시 "${t}" 지움(확인했음)`); changed = true; }
+      else if (!('flags' in set)) warns.push(`${label}: 지울 확인 표시 "${t}" 가 없음(이미 지워졌는지 확인)`);
+    }
+  }
+  if (f.k === 'person' && ('name' in set || 'org' in set)) {
+    const dup = db.people.filter((x) => x !== r && x.org === r.org && x.name === r.name);
+    if (dup.length) errors.push(`${label}: 같은 기관에 같은 이름 인물 ${dup.map((x) => x.id).join(',')} — 같은 사람이면 하나로 합치기(따로 처리)`);
+  }
+  if (f.note) fixNotes.push(`${label}: ${f.note}`);
+  if (changed) r.updatedAt = now;
+  else if (!f.note && errors.length === e0) log.push(`정정 ${label}: 바뀐 칸 없음`);
+}
+if ((patch.fixes || []).length) db.meetings.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
 db.generatedAt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 log.forEach((l) => console.log('  ' + l));
 warns.forEach((w) => console.log('경고  ' + w));
+fixNotes.forEach((n) => console.log('확인  ' + n + '  ← 정정 요청 설명 — 반영하지 않음: 읽고 따로 처리(요약정리·원문은 원문과 대조)'));
 if (errors.length) { errors.forEach((e) => console.error('오류  ' + e)); console.error('오류가 있어 저장하지 않았습니다.'); process.exit(1); }
 console.log(`미팅 ${db.meetings.length} · 기관 ${db.orgs.length} · 인물 ${db.people.length} (${db.generatedAt})`);
 if ((patch.meetings || []).some((p) => Array.isArray(p.funds) && p.funds.length) && !LU) console.log('알림  논의한 펀드(funds) 이름은 대조하지 않았습니다 — --lineup <SP>/lineup.json 을 주면 라인업 이름 그대로인지 봅니다');

@@ -38,3 +38,7 @@ fundnews.json
 fundnews.new.json
 fn-cand*.json
 fn-ok*.json
+# 명함·주소록(그 밖에 ⑤ — scripts/cards.mjs): 명함 앱 엑셀·CSV·vCard·옮겨 적은 명함 JSON 은 평문 — 저장소에 넣지 않는다
+*.vcf
+*.vcard
+cards*.json
