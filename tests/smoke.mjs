@@ -934,6 +934,38 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('글자 크기 크게', await page.evaluate(() => document.documentElement.dataset.fs) === 'l');
   await page.click('#fsBtn'); await page.click('#fsBtn');
   ok('글자 크기 보통으로 돌아옴', await page.evaluate(() => document.documentElement.dataset.fs) === 'm');
+  if (vp.width < 760) {   // 3단계(2026-12-21) 16번: 아래 메뉴 글자 = 글자 크기 설정을 따름 · 알림은 아래 메뉴 위
+    const bf = () => page.evaluate(() => getComputedStyle(document.querySelector('.bnav button')).fontSize);
+    const f0 = await bf(); await page.click('#fsBtn'); const f1 = await bf(); await page.click('#fsBtn'); const f2 = await bf(); await page.click('#fsBtn');
+    ok(`아래 메뉴 글자 11.5px → 크게·아주 크게 따라 커짐(${f0}·${f1}·${f2})`, f0 === '11.5px' && parseFloat(f1) > 11.5 && parseFloat(f2) >= parseFloat(f1) && (await page.evaluate(() => document.documentElement.dataset.fs)) === 'm');
+    await page.evaluate(() => toast('가상 알림'));
+    ok('알림(toast)은 아래 메뉴 위', await page.evaluate(() => { const t = document.querySelector('#toast').getBoundingClientRect(); return t.height > 0 && t.bottom <= document.querySelector('.bnav').getBoundingClientRect().top; }));
+  }
+  { // 3단계(2026-12-21) 17번: 메뉴로 돌아온 탭은 그린 그대로(다시 그리지 않음) · 다른 곳에서 상태를 바꿔 열거나 글자 크기를 바꾸면 다시 그림
+    const mark = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (e) e.__keep = 1; return !!e; }, sel);
+    const kept = (sel) => page.evaluate((s) => !!(document.querySelector(s) || {}).__keep, sel);
+    await page.locator(`${tabSel}[data-tab="orgs"]`).click();   // 글자 크기를 바꾼 뒤라 한 번은 다시 그림
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+    if (vp.width < 760 && await page.locator('#p-meetings.detail').count()) await page.locator('#mMain [data-back]').click();
+    await mark('#mList .item');
+    await page.locator(`${tabSel}[data-tab="orgs"]`).click();
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+    ok('탭: 메뉴로 돌아오면 그린 그대로(미팅 목록 다시 안 그림)', await kept('#mList .item'));
+    await page.evaluate(() => gotoMeeting('20260110-sample-gp'));
+    ok('탭: 다른 곳에서 항목을 바꿔 열면 다시 그림', !(await kept('#mList .item')));
+    if (vp.width < 760) await page.locator('#mMain [data-back]').click();
+    await page.locator(`${tabSel}[data-tab="dash"]`).click();
+    await page.locator('#dzMain > *').first().waitFor();
+    await mark('#dzMain > *');
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+    await page.locator(`${tabSel}[data-tab="dash"]`).click();
+    ok('탭: 대시보드도 메뉴로 돌아오면 그대로', await kept('#dzMain > *'));
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+    await page.click('#fsBtn'); await page.click('#fsBtn'); await page.click('#fsBtn');
+    await page.locator(`${tabSel}[data-tab="dash"]`).click();
+    ok('탭: 글자 크기를 바꾸고 오면 다시 그림', !(await kept('#dzMain > *')) && (await page.evaluate(() => document.documentElement.dataset.fs)) === 'm');
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+  }
 
   // 긴 목록 이동: 월 이동 상자 · 맨 위로 단추 · 탭을 오가도 보던 자리 · 현재 탭 다시 누르면 맨 위 · 누르는 대상 크기
   ok('월 이동: 한 달뿐이면 숨김', await page.locator('#mJump').isHidden());
@@ -1118,7 +1150,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await ctx.close();
 }
 { // 3단계(2026-12-21) 14번: 받은 링크(#orgs/기관)로 열면 비밀번호 뒤 그 항목 · 새로고침해도 보던 상세 · 주소를 고치면 그 항목
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', hasTouch: true });   // 손가락(pointer:coarse) — 16번 누르는 자리
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/pretendard|ERR_|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
@@ -1145,6 +1177,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('주소: 없는 항목이면 그 탭 목록(오류 없이)', await until(() => !document.querySelector('#p-meetings').hidden && !document.querySelector('#p-meetings').classList.contains('detail') && location.hash === '#meetings'));
   await page.evaluate(() => { location.hash = '#dash'; });
   ok('주소: #dash = 대시보드 탭', await until(() => !document.querySelector('#p-dash').hidden));
+  await page.evaluate(() => setTab('tap'));
+  ok('손가락: 작은 글자 단추(태핑 플랜 근거 미팅 날짜)는 6px 위를 눌러도 그 단추', await page.evaluate(() => { const b = document.querySelector('#tpMain .tp-src'); if (!b || !matchMedia('(pointer:coarse)').matches) return false;
+    b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top - 6) === b; }));
   ok('주소·링크 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
   await ctx.close();
 }

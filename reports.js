@@ -111,7 +111,7 @@ const Reports = (() => {
   // ── 그리기 ──────────────────────────────────────────────
   function paint() {
     const sec = $("#p-reports"), top = $("#rpTop"), body = $("#rpBody");
-    if (!sec || sec.hidden || !body) return;   // 탭이 보일 때만(통합 검색이 데이터만 읽을 때는 그리지 않음)
+    if (!sec || sec.hidden || !body) { if (sec && typeof tabStale === "function") tabStale("reports"); return; }   // 탭이 보일 때만(통합 검색이 데이터만 읽을 때는 그리지 않음 — 못 그린 것은 app.js 에 알림)
     if (typeof syncSoon === "function") syncSoon();   // 주소 = 보고 있는 펀드(app.js)
     let nav = $("#rpNav");
     if (!nav) { nav = document.createElement("nav"); nav.id = "rpNav"; nav.className = "rp-nav"; nav.setAttribute("aria-label", "운용보고서 펀드"); sec.prepend(nav); }
@@ -182,12 +182,13 @@ const Reports = (() => {
   }
   // 펀드 쪽 = 주소 #reports/펀드id(app.js syncUrl). 뒤로가기(← 전체·안드로이드 뒤로) = app.js route → go('') → 들어온 보기·스크롤 자리로
   let backView = "", backY = 0;
-  function go(id) {
+  function go(id) {   // 바뀌었으면 true(app.js route — 안 바뀌었으면 그린 그대로)
     id = id || "";
-    if (id === scope) return;
-    if (id) { if (!scope) { const sec = $("#p-reports"); backView = view; backY = sec && !sec.hidden ? window.scrollY : 0; } scope = id; wantDetail = true; return; }
+    if (id === scope) return false;
+    if (id) { if (!scope) { const sec = $("#p-reports"); backView = view; backY = sec && !sec.hidden ? window.scrollY : 0; } scope = id; wantDetail = true; return true; }
     scope = ""; if (backView) { view = backView; LS.set("kbnote-rpview", view); } backView = "";
     const y = backY; requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y })));
+    return true;
   }
   function goFund(id) {
     if (!scope) { backView = view; backY = window.scrollY; }

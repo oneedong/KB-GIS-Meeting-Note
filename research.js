@@ -55,7 +55,7 @@ const Research = (() => {
   }
 
   function paint() {
-    const el = $("#rsMain"), sec = $("#p-research"); if (!el || (sec && sec.hidden)) return;   // 리서치 탭이 보일 때만
+    const el = $("#rsMain"), sec = $("#p-research"); if (!el || (sec && sec.hidden)) { if (sec && typeof tabStale === "function") tabStale("research"); return; }   // 리서치 탭이 보일 때만(못 그린 것은 app.js 에 알림)
     if (!D) {
       const msg = state === "error"
         ? ({ missing: "아직 올라온 리서치 자료가 없습니다.", mismatch: "리서치 자료가 다른 비밀번호로 잠겨 있습니다. Claude에 리서치 업데이트를 다시 요청해 주세요.",

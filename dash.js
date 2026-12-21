@@ -146,7 +146,7 @@ const Dash = (() => {
 
   function paint() {
     const nav = $("#dzNav"), main = $("#dzMain"), sec = $("#p-dash");
-    if (!nav || (sec && sec.hidden)) return;     // 대시보드 탭이 보일 때만 그린다(다른 탭이 데이터만 읽을 때)
+    if (!nav || (sec && sec.hidden)) { if (sec && typeof tabStale === "function") tabStale("dash"); return; }     // 대시보드 탭이 보일 때만 그린다(다른 탭이 데이터만 읽을 때 — 못 그린 것은 app.js 에 알림: 메뉴로 와도 다시 그림)
     if (!D) {
       nav.innerHTML = "";
       const msg = state === "error"

@@ -41,10 +41,10 @@ function route(h){const s=String(h||"").replace(/^#/,""),i=s.indexOf("/"),t=i<0?
     else if(t==="orgs"&&id&&O.some(x=>x.id===id)){oSel=id;oMode="view";ok=true}
     else if(t==="people"&&id){const o=id[0]==="@"&&O.find(x=>x.id===id.slice(1));if(o){pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;ok=true}
       else{const p=P.find(x=>x.id===id),f=$("#pOrg");if(p){pSel=id;pMode="view";ok=true;if(f.value&&f.value!==p.org){f.value=p.org;pOrg=p.org}}}}
-    if(t==="reports"&&typeof Reports!=="undefined"&&Reports.go)Reports.go(id);
+    const rch=t==="reports"&&typeof Reports!=="undefined"&&Reports.go?Reports.go(id):false;
     const sec=$("#p-"+t),dk=isMob()&&["meetings","orgs","people"].includes(t);
     if(dk&&ok&&!sec.classList.contains("detail")){if(tab===t)listY[t]=scrollY;sec.classList.add("detail")}
-    if(t!==tab)setTab(t,false);else renderTab();
+    if(t!==tab)setTab(t,false,!id&&!rch);else renderTab();   /* 항목 없이 탭만 바뀌면 그린 그대로(17번) */
     if(dk){if(ok)scrollTo({top:0});else if(sec.classList.contains("detail"))closeDetail(true)}
   }finally{routing=false}
   fabSync();syncSoon()}
@@ -108,12 +108,18 @@ function memoText(r){const {m,d}=md(r.date),att=parseAtt(r.attendees);
 
 // ── 탭 ──
 const tabY={};
-function setTab(t,push=true){if(t!==tab)tabY[tab]=scrollY;tab=t;document.querySelectorAll(".tab,.bnav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t?"true":"false"));
+/* 3단계 17번(사용자 요청 2026-12-21: 탭을 다시 누르면 처음부터 다시 그림 — 휴대폰 대시보드 1초쯤): 메뉴로 돌아온 탭(keep)은 그린 그대로 둔다 — painted[탭] === uiVer 일 때만.
+   다른 곳에서 그 탭 상태를 바꾸고 여는 길(goto*·X.open·통합 검색·주소의 항목)은 늘 다시 그림. uiVer 올림 = 데이터 열기·글자 크기·휴대폰↔PC·화면 폭,
+   tabStale(탭) = 숨어 있어 못 그린 것(늦게 온 데이터 — 각 탭 paint 가 부름)·관심 기관 표시(미팅 목록 맨 위 카드) */
+let uiVer=1;const painted={};
+function tabStale(t){painted[t]=0}
+{let w0=innerWidth;addEventListener("resize",()=>{if(Math.abs(innerWidth-w0)>1){w0=innerWidth;uiVer++}})}
+function setTab(t,push=true,keep=false){if(t!==tab)tabY[tab]=scrollY;tab=t;document.querySelectorAll(".tab,.bnav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t?"true":"false"));
   ["meetings","orgs","demand","tap","people","dash","research","reports","lineup"].forEach(k=>$("#p-"+k).hidden=k!==t);document.body.classList.toggle("dashmode",t==="dash");document.body.classList.toggle("rpmode",t==="reports");
-  renderTab();asofBar();window.scrollTo({top:tabY[t]||0});fabSync();if(push)syncUrl(true)}   /* 다른 탭에 다녀와도 보던 자리 그대로 */
+  if(!(keep&&painted[t]===uiVer))renderTab();asofBar();window.scrollTo({top:tabY[t]||0});fabSync();if(push)syncUrl(true)}   /* 다른 탭에 다녀와도 보던 자리 그대로 */
 document.querySelectorAll(".tab,.bnav button").forEach(b=>b.onclick=()=>{if(b.dataset.tab===tab){const sec=$("#p-"+tab);   /* 현재 탭을 다시 누르면: 상세 닫기 → 맨 위로 */
-  if(isMob()&&sec&&sec.classList.contains("detail"))closeDetail();else{scrollTo({top:0,behavior:smooth()});const L=sec&&sec.querySelector(".list");if(L)L.scrollTo({top:0,behavior:smooth()})}return}setTab(b.dataset.tab)});
-mq.addEventListener?.("change",()=>{if(!isMob())document.querySelectorAll(".split.detail").forEach(s=>s.classList.remove("detail"));if(tab==="demand")renderDemand();fabSync()});
+  if(isMob()&&sec&&sec.classList.contains("detail"))closeDetail();else{scrollTo({top:0,behavior:smooth()});const L=sec&&sec.querySelector(".list");if(L)L.scrollTo({top:0,behavior:smooth()})}return}setTab(b.dataset.tab,true,true)});
+mq.addEventListener?.("change",()=>{uiVer++;if(!isMob())document.querySelectorAll(".split.detail").forEach(s=>s.classList.remove("detail"));if(tab==="demand")renderDemand();fabSync()});
 // 탭별 데이터 기준일(사용자 요청 2026-12-18): 탭 맨 위 한 줄 — 무엇의 언제 기준인지 + 보통 갱신 주기보다 오래되면 '오래됨'.
 // 미팅노트 DB 탭(미팅·기관·인물·수요판)은 늘, 자기 머리에 날짜가 있는 탭은 오래됐을 때만 보인다
 const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"]};
@@ -136,7 +142,7 @@ function asofBar(){const el=$("#asofLn");if(!el)return;const t=tab;
   if(t==="tap"){const T=Tap.data();return set("tap",T&&T.asof,T&&T.asof?`작성 뒤 미팅 ${M.filter(m=>m.date>T.asof&&m.category!=="시장정보").length}건`:"")}
   el.hidden=true;const mod={dash:Dash,research:Research,reports:Reports,lineup:Lineup}[t];
   if(mod)mod.data().then(D=>{if(D)set(t,t==="lineup"?(D.asof||D.generatedAt):D.generatedAt,t==="dash"&&D.asof?`기준일 ${esc(D.asof)}`:"")})}
-function renderTab(){({meetings:()=>{renderMList();renderMMain()},orgs:()=>{renderOList();renderOMain()},demand:renderDemand,tap:()=>Tap.render(),people:()=>{renderPList();renderPMain()},dash:()=>Dash.render(),research:()=>Research.render(),reports:()=>Reports.render(),lineup:()=>Lineup.render()})[tab]();syncSoon()}
+function renderTab(){({meetings:()=>{renderMList();renderMMain()},orgs:()=>{renderOList();renderOMain()},demand:renderDemand,tap:()=>Tap.render(),people:()=>{renderPList();renderPMain()},dash:()=>Dash.render(),research:()=>Research.render(),reports:()=>Reports.render(),lineup:()=>Lineup.render()})[tab]();painted[tab]=uiVer;syncSoon()}
 function gotoOrg(name){const o=orgOf(name);if(!o){toast("기관 프로필이 아직 없습니다. 기관 탭에서 추가하세요.");return}oSel=o.id;oMode="view";setTab("orgs");openDetail()}
 function goOrg(id){oSel=id;oMode="view";setTab("orgs");openDetail()}   /* 다른 탭(태핑 플랜 등)에서 기관 상세로 */
 function gotoMeeting(id){mSel=id;mMode="view";setTab("meetings");if(isMob()){openDetail();return}setTimeout(()=>{const el=document.querySelector(`#mList [data-id="${CSS.escape(id)}"]`);if(el)el.scrollIntoView({block:"nearest"})},30)}
@@ -623,7 +629,7 @@ const starBtn=(k,id,cls="btn")=>{const on=STAR[k].has(id);return `<button type="
 document.addEventListener("click",e=>{const b=e.target.closest("[data-sk]");if(!b)return;const k=b.dataset.sk,id=b.dataset.sid,S=STAR[k],on=!S.has(id);
   on?S.add(id):S.delete(id);starSave();toast(on?"★ 관심에 넣었습니다":"관심에서 뺐습니다");
   document.querySelectorAll(`[data-sk="${k}"][data-sid="${CSS.escape(id)}"]`).forEach(x=>{x.setAttribute("aria-pressed",String(on));x.querySelector("span").textContent=on?"★":"☆"});
-  const L=k==="m"?$("#mList"):$("#oList"),y=L.scrollTop;if(k==="m")renderMList();else renderOList();L.scrollTop=y;if(k==="o"&&tab==="meetings")renderMList()});
+  const L=k==="m"?$("#mList"):$("#oList"),y=L.scrollTop;if(k==="m")renderMList();else renderOList();L.scrollTop=y;if(k==="o"){if(tab==="meetings")renderMList();else tabStale("meetings")}});
 
 // ═════ 기관 ↔ 대시보드 약정·수수료 ═════
 // 대시보드 '기관별 약정(2010~현재)'(표 id og: 기관마다 묶음)과 '약정내역(2022~현재)'(표 id cm: 연도별 수수료)를 기관 상세에 붙인다.
@@ -883,7 +889,7 @@ function setTheme(t){const r=document.documentElement;r.dataset.theme=t;try{loca
   const band=getComputedStyle(r).getPropertyValue("--kb-gray").trim();document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.content=band)}
 $("#themeBtn").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
 const FS=[["m","보통"],["l","크게"],["xl","아주 크게"]];
-function setFs(v,say){document.documentElement.dataset.fs=v;try{localStorage.setItem("kbnote-fs",v)}catch(e){}
+function setFs(v,say){if(document.documentElement.dataset.fs!==v)uiVer++;document.documentElement.dataset.fs=v;try{localStorage.setItem("kbnote-fs",v)}catch(e){}
   const n=FS.find(x=>x[0]===v)||FS[0],b=$("#fsBtn"),lbl=`글자 크기: ${n[1]} (누르면 바꿈)`;b.setAttribute("aria-label",lbl);b.title=lbl;if(say)toast(`글자 크기: ${n[1]}`)}
 $("#fsBtn").onclick=()=>{const i=FS.findIndex(x=>x[0]===document.documentElement.dataset.fs);setFs(FS[(i+1)%FS.length][0],true);if(tab==="demand")renderDemand()};
 setFs(document.documentElement.dataset.fs||"m");
@@ -893,7 +899,7 @@ function markNew(){let seen="";try{seen=localStorage.getItem("kbnote-seen")||""}
   if(seen)M.forEach(r=>{if((r.createdAt||"")>seen)NEWS.add(r.id);else if((r.updatedAt||"")>seen)UPDS.add(r.id)});
   try{if(latest)localStorage.setItem("kbnote-seen",latest)}catch(e){}  // 다음에 열 때는 이번 것 이후만 새 소식
   if(NEWS.size||UPDS.size)toast(`지난번 이후 새 미팅 ${NEWS.size}건${UPDS.size?` · 수정 ${UPDS.size}건`:""}`)}
-function load(j){M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];Tap.set(j.tap);indexPosters();indexSearch();markNew();
+function load(j){uiVer++;M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];Tap.set(j.tap);indexPosters();indexSearch();markNew();
   mSel=M.length?M[0].id:null;oSel=null;pSel=null;
   authorsRefresh();orgSelRefresh();oGroups();stats();renderTab();
   $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";DBGEN=j.generatedAt||"";asofBar();renderMList();document.body.classList.add("ready");readyAt=Date.now();

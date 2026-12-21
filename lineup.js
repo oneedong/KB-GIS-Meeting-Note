@@ -65,7 +65,7 @@ const Lineup = (() => {
   }
 
   function paint() {
-    const el = $("#luMain"), sec = $("#p-lineup"); if (!el || (sec && sec.hidden)) return;   // 라인업 탭이 보일 때만
+    const el = $("#luMain"), sec = $("#p-lineup"); if (!el || (sec && sec.hidden)) { if (sec && typeof tabStale === "function") tabStale("lineup"); return; }   // 라인업 탭이 보일 때만(못 그린 것은 app.js 에 알림)
     if (!D) {
       const msg = state === "error"
         ? ({ missing: "아직 올라온 라인업이 없습니다.", mismatch: "라인업이 다른 비밀번호로 잠겨 있습니다. Claude에 라인업 업데이트를 다시 요청해 주세요.",
