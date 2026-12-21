@@ -16,6 +16,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - name: Screen files changed → sw.js CACHE bumped
+        # 앱 파일은 서비스워커가 버전 캐시에서 바로 준다(캐시 우선 — 2026-12-21 '3단계' 13번).
+        # 화면 파일(index.html·루트 .js/.css·아이콘·manifest)을 바꾸고 sw.js 의 CACHE 를 올리지 않으면 기기에 반영되지 않는다.
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$BEFORE" in ""|0000000000000000000000000000000000000000) exit 0;; esac
+          git fetch -q --depth=1 origin "$BEFORE" || { echo "이전 커밋을 받지 못해 건너뜀"; exit 0; }
+          ch=$(git diff --name-only "$BEFORE" HEAD | grep -E '^(index\.html|manifest\.webmanifest|icons/.+|[^/]+\.(js|css))$' | grep -v '^sw\.js$' || true)
+          [ -z "$ch" ] && exit 0
+          old=$(git show "$BEFORE:sw.js" | grep -m1 '^const CACHE' || true); new=$(grep -m1 '^const CACHE' sw.js || true)
+          if [ "$old" = "$new" ]; then
+            echo "::error::화면 파일이 바뀌었는데 sw.js 의 CACHE 버전을 올리지 않았습니다(앱 파일은 기기에 저장한 것으로 바로 열려 새 화면이 반영되지 않음): $(echo $ch)"; exit 1
+          fi
       - name: Block plaintext data
         run: |
           bad=$(git ls-files | grep -Ei '(^|/)(data|dash)\.json$|(^|/)(patch|posts)[^/]*\.json$|(^|/)research(\.src)?\.json$|(^|/)reports(\.src)?\.json$|(^|/)lineup\.json$|(^|/)fees\.json$|(^|/)fundnews(\.new)?\.json$|(^|/)fn-(cand|ok)[^/]*\.json$|^reports-src/|\.pdf$|\.xlsm$|\.xlsx?$|\.plain\.json$|\.csv$|\.txt$|\.eml$|\.zip$|^live/|^export/' || true)

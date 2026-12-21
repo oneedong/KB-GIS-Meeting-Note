@@ -43,7 +43,7 @@
 ## 모든 작업 공통
 - 저장소를 최신으로 시작한다: `git fetch origin && git rebase origin/main`(dash-hist bot 커밋·다른 예약 작업의 커밋이 자주 생김). 암호문은 합칠 수 없으니 push 가 거절되면 fetch·rebase 뒤 암호문을 다시 만든다.
 - 커밋 메시지에 기관명·사람 이름·펀드명·숫자를 쓰지 않는다. push 뒤 GitHub Actions 'App check' 성공을 확인한다.
-- 화면 파일을 바꾸면 `sw.js` 의 `CACHE` 버전을 올린다. 인라인 `<script>`를 고치거나 외부 주소를 더하면 `node scripts/csp.mjs`(점검은 `--check`).
+- 화면 파일을 바꾸면 `sw.js` 의 `CACHE` 버전을 올린다(앱 파일은 기기 캐시에서 바로 열려 — 안 올리면 반영 안 됨, App check 가 막음). 인라인 `<script>`를 고치거나 외부 주소를 더하면 `node scripts/csp.mjs`(점검은 `--check`).
 - 점검: `node tests/smoke.mjs`(Playwright, 가상 데이터) — 끝 줄 '모두 통과'.
 - 공개 코드·문서에 고객 기관명·인물 이름을 새로 쓰지 않는다(검색 `SYN` 도 일반 GP명·업계 용어만). 기관별 사정은 암호화된 DB(`ref.convertSpec`·`orgs`)에.
 - 평문은 스크래치패드에만 두고, 쓰고 나면 지운다.

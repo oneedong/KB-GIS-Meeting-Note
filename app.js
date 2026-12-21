@@ -821,7 +821,7 @@ function markNew(){let seen="";try{seen=localStorage.getItem("kbnote-seen")||""}
 function load(j){M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];Tap.set(j.tap);indexPosters();indexSearch();markNew();
   mSel=M.length?M[0].id:null;oSel=null;pSel=null;
   authorsRefresh();orgSelRefresh();oGroups();stats();renderTab();
-  $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";DBGEN=j.generatedAt||"";asofBar();renderMList();document.body.classList.add("ready");
+  $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";DBGEN=j.generatedAt||"";asofBar();renderMList();document.body.classList.add("ready");readyAt=Date.now();
   const ht=(location.hash||"").replace("#","");if(ht!==tab&&["dash","research","reports","lineup"].includes(ht))setTab(ht,false)}   /* 데이터가 필요한 탭은 연 뒤에(새로고침 때 보던 탭) */
 // 월 이동 · 맨 위로 · 고정 머리(월·기관 구분줄)가 붙을 자리 = 헤더 바로 아래
 $("#mJump").onchange=e=>{const k=e.target.value;e.target.value="";const hd=k&&document.querySelector(`#mList .mhead[data-ym="${k}"]`);if(!hd)return;
@@ -842,4 +842,18 @@ addEventListener("offline",()=>toast("오프라인 — 마지막으로 받은 �
 /* 머리줄·왼쪽 메뉴의 'KB증권 | GIS' 로고 = 새로고침(사용자 요청 2026-12-14). 보던 탭은 주소 #탭 으로 다시 열고(load 끝), 키는 기억돼 있어 비밀번호 없이 열린다 */
 document.querySelectorAll("[data-reload]").forEach(el=>{const go=()=>{try{history.replaceState(null,"","#"+tab)}catch(e){}location.reload()};
   el.onclick=go;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
+/* 캐시 우선 표시(사용자 요청 2026-12-21 '3단계' 13번): 서비스워커가 저장해 둔 사본으로 바로 열고, 새 사본이 늦게 와서 다르면(vault.js onFresh)
+   열고 FRESH_MS 안·아직 손대기 전이거나 앱을 내렸을 때 = 새로 열기(기억된 키라 비밀번호 없이, 주소 #탭 그대로), 그 밖엔 아래 알림 줄 '반영'.
+   이 기기에 기억하지 않았으면 알림 줄만(다시 열면 비밀번호) */
+const FRESH=new Set(),FRESH_MS=6000,FRESH_N={"data.enc.json":"미팅노트","dash.enc.json":"대시보드","fees.enc.json":"수수료 원장","research.enc.json":"리서치","reports.enc.json":"운용보고서","lineup.enc.json":"라인업","fundnews.enc.json":"펀드 기사"};
+let readyAt=0,touched=false;
+["pointerdown","keydown","wheel"].forEach(t=>addEventListener(t,()=>{if(readyAt)touched=true},{capture:true,passive:true}));
+function freshGo(){location.reload()}
+function freshBar(){const b=$("#fresh"),n=[...new Set([...FRESH].map(f=>FRESH_N[f]||(f.startsWith("dash-hist/")?"대시보드 월말":f)))];
+  const go=b.querySelector(".fr-go");b.querySelector(".fr-t").textContent=`새 데이터가 왔습니다 · ${n.join("·")}`;go.textContent=Vault.kept()?"반영":"다시 열기";
+  go.title=Vault.kept()?"새로 열어 반영":"새로 열어 반영(비밀번호를 다시 넣음)";b.hidden=false;document.body.classList.add("fresh-on")}
+$("#fresh .fr-go").onclick=freshGo;$("#fresh .fr-x").onclick=()=>{$("#fresh").hidden=true;document.body.classList.remove("fresh-on")};
+Vault.onFresh(f=>{FRESH.add(f);const kept=Vault.kept();
+  if(kept&&(document.visibilityState==="hidden"||(!touched&&readyAt&&Date.now()-readyAt<FRESH_MS)))return freshGo();freshBar()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&FRESH.size&&Vault.kept())freshGo()});
 Vault.boot(j=>{load(j);if(!navigator.onLine)setTimeout(()=>toast("오프라인 — 마지막으로 받은 사본입니다"),2600)});

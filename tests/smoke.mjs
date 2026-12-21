@@ -61,6 +61,15 @@ const HENC = join(ROOT, 'tests', '_hist.enc.json'), HPENC = join(ROOT, 'tests', 
   writeFileSync(HIDX, JSON.stringify({ v: 1, months: [{ m: '2026-01', asof: '2026-01-01', gen: '' }, { m: '2025-12', asof: '2025-12-31', gen: '' }, { m: '2025-11', asof: '2025-11-30', gen: '' }] }));
 }
 let serveFees = false;
+// 캐시 우선 표시(2026-12-21 '3단계' 13번): 새 미팅이 1건·2건 더 든 가상 DB(같은 비밀번호·salt — 기억된 키로 열림)
+const ENC2 = join(ROOT, 'tests', '_fixture2.enc.json'), ENC3 = join(ROOT, 'tests', '_fixture3.enc.json');
+for (const [f, n] of [[ENC2, 1], [ENC3, 2]]) {
+  const d = JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')), m0 = d.meetings[0];
+  for (let i = 1; i <= n; i++) d.meetings.push({ ...m0, id: `20260120-sw-${i}`, date: `2026-01-2${i}`, nextAction: '', createdAt: `2026-12-2${i}T00:00:00.000Z`, updatedAt: `2026-12-2${i}T00:00:00.000Z` });
+  const tj = join(ROOT, 'tests', '_fixture-sw.json'); writeFileSync(tj, JSON.stringify(d));
+  execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', tj, f, '--salt-from', ENC], { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
+}
+let slowAll = 0, slowData = 0, dataAlt = null, inflight = 0;   // 느린 망 흉내(모든 응답 · data.enc.json 만) · data.enc.json 대신 낼 파일 · 늦게 보내는 중인 응답 수
 // 한눈에(A3) 근거 보기: 가상 대시보드에 A3 배치(제목·값 칸) + 가상 입금 내역 표(id cash)를 붙인 판 — 맨 뒤 점검 때만 내보낸다
 const AENC = join(ROOT, 'tests', '_a3.enc.json');
 {
@@ -93,12 +102,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
-  const file = p === '/data.enc.json' ? (serveRekeyed ? join(RKD, 'data.enc.json') : ENC) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC
+  const file = p === '/data.enc.json' ? (dataAlt || (serveRekeyed ? join(RKD, 'data.enc.json') : ENC)) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC
     : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
-  res.end(readFileSync(file));
+  const body = readFileSync(file), send = () => { res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }); res.end(body); };
+  const wait = slowAll + (p === '/data.enc.json' ? slowData : 0);
+  if (wait) { inflight++; setTimeout(() => { inflight--; send(); }, wait); } else send();
 }).listen(0);
 const URL_ = `http://localhost:${server.address().port}/`;
 
@@ -1288,6 +1298,62 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   await page.reload(); await page.locator('#gate').waitFor({ state: 'visible' });
   ok('보안: 기억된 키와 salt 가 다르면 기억을 지우고 다시 묻는다', (await page.textContent('#gateMsg')).includes('비밀번호가 바뀌었습니다') && (await idbT()) === null);
   ok('보안 점검 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  await ctx.close();
+}
+// 캐시 우선 표시(사용자 요청 2026-12-21 '3단계' 13번): 서비스워커를 켠 창 — 두 번째부터는 저장한 사본으로 바로 열고, 늦게 온 새 데이터는
+// 손대기 전이면 새로 열기 · 손댄 뒤면 아래 알림 줄 '반영' · 알림 줄이 있을 때 앱을 내리면 새로 열기 · 비밀번호를 바꾼 새 사본이면 잠금
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });   // serviceWorkers 기본 = 켬
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/ERR_|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
+  await page.goto(URL_);
+  await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
+  await page.waitForFunction(async () => !!(await (await caches.open('kbnote-data')).match(new URL('data.enc.json', location).href)), null, { timeout: 20000 });
+  // 저장한 사본을 '오래전에 확인한 것'으로(방금 확인한 사본이면 서비스워커가 네트워크를 기다리지 않음) · 앞 요청의 늦은 네트워크 확인이 끝날 때까지 기다림
+  const age = () => page.evaluate(async () => { const c = await caches.open('kbnote-data'), k = new URL('data.enc.json', location).href, r = await c.match(k);
+    if (r) await c.put(k, new Response(await r.arrayBuffer(), { headers: { 'content-type': 'application/json', 'x-kb-at': '0' } })); });
+  const settle = async () => { for (let i = 0; i < 120 && inflight > 0; i++) await page.waitForTimeout(100); await page.waitForTimeout(300); };
+  const nM = () => page.evaluate(() => M.length);
+  const ready = () => page.locator('body.ready').waitFor({ timeout: 15000 });
+  const n0 = await nM();
+  const ver = await page.evaluate(async () => (await caches.keys()).join());
+  ok('캐시 우선: 서비스워커가 앱 파일(버전 캐시)과 암호문(데이터 캐시)을 저장', /kbnote-v\d+/.test(ver) && ver.includes('kbnote-data'), ver);
+  slowAll = 3000; await age();
+  let t0 = Date.now(); await page.reload(); await ready();
+  const dt = Date.now() - t0;
+  ok('캐시 우선: 느린 망(응답마다 3초)에서도 저장한 사본으로 바로 열림(비밀번호 없이)', dt < 2600 && await page.locator('#gate').isHidden() && (await nM()) === n0, dt);
+  await settle(); slowAll = 0;
+  slowData = 2500; dataAlt = ENC2; await age();
+  t0 = Date.now(); await page.reload(); await ready();
+  const nStale = await nM(), nav1 = page.waitForEvent('load', { timeout: 15000 });
+  await nav1; await ready();
+  ok('캐시 우선: 저장한 사본으로 먼저 열고, 늦게 온 새 데이터는 손대기 전이면 새로 열어 반영', nStale === n0 && (await nM()) === n0 + 1, { nStale, n: await nM() });
+  await settle(); dataAlt = ENC3; await age();
+  t0 = Date.now(); await page.reload(); await ready();
+  await page.keyboard.press('Shift');   // 손댐
+  await page.locator('#fresh').waitFor({ state: 'visible', timeout: 15000 });
+  const fb = await page.evaluate(() => { const f = document.querySelector('#fresh').getBoundingClientRect(), n = document.querySelector('.bnav').getBoundingClientRect();
+    return { t: document.querySelector('#fresh').textContent, ok: f.bottom <= n.top + 1 && f.left >= 0 && f.right <= innerWidth }; });
+  ok('캐시 우선: 손댄 뒤 온 새 데이터 → 아래 메뉴 위 알림 줄(지금 화면 그대로)', fb.t.includes('미팅노트') && fb.t.includes('반영') && fb.ok && (await nM()) === n0 + 1, fb);
+  const nav2 = page.waitForEvent('load', { timeout: 15000 }); await page.click('#fresh .fr-go'); await nav2; await ready();
+  ok("캐시 우선: 알림 줄 '반영' → 새로 열림(비밀번호 없이)", (await nM()) === n0 + 2 && await page.locator('#gate').isHidden());
+  await settle(); dataAlt = ENC2; await age();
+  await page.reload(); await ready();
+  await page.keyboard.press('Shift');
+  await page.locator('#fresh').waitFor({ state: 'visible', timeout: 15000 });
+  const nav3 = page.waitForEvent('load', { timeout: 15000 });
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await nav3; await ready();
+  ok('캐시 우선: 알림 줄이 있을 때 앱을 내리면(다른 앱·홈) 새로 열림', (await nM()) === n0 + 1);
+  await settle(); dataAlt = null; serveRekeyed = true; slowData = 3500; await age();
+  await page.reload(); await ready();   // 저장한 사본(예전 비밀번호)으로 먼저 열림
+  await page.locator('#gate').waitFor({ state: 'visible', timeout: 15000 });   // 늦게 온 새 사본의 salt 가 다름 → 잠금
+  ok('캐시 우선: 늦게 온 새 사본이 비밀번호를 바꾼 것이면 잠그고 까닭을 알림', (await page.textContent('#gateMsg')).includes('비밀번호가 바뀌었습니다'));
+  serveRekeyed = false; slowData = 0;
+  ok('캐시 우선 점검 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
   await ctx.close();
 }
 rmSync(RKD, { recursive: true, force: true });

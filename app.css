@@ -266,6 +266,16 @@ label{display:grid;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
 .sigedit .r{display:grid;grid-template-columns:130px 90px minmax(0,1fr) 140px;gap:6px;align-items:center;font-size:12px}
 @media (max-width:640px){.sigedit .r{grid-template-columns:1fr 1fr}}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--kb-ink);color:#fff;padding:9px 16px;border-radius:2px;font-size:13px;z-index:20}
+/* 새 데이터 알림 줄(캐시 우선 표시 — 3단계 13번): 토스트 자리, 휴대폰은 아래 메뉴 위. 있으면 토스트는 그 위로 */
+.fresh{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:21;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);background:var(--kb-ink);color:#fff;padding:5px 4px 5px 14px;border-radius:2px;font-size:13px}
+.fresh[hidden]{display:none}
+.fresh .fr-t{min-width:0}
+.fresh button{font:inherit;cursor:pointer;border:0;border-radius:4px;min-height:32px}
+.fresh .fr-go{background:var(--kb-yellow);color:#2A2621;font-weight:700;padding:0 12px;white-space:nowrap}
+.fresh .fr-go:hover{background:var(--yellow-press)}
+.fresh .fr-x{background:none;color:#fff;opacity:.8;font-size:17px;line-height:1;padding:0 9px}
+.fresh button:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
+body.fresh-on .toast{bottom:calc(70px + env(safe-area-inset-bottom,0px))}
 .ro{font-size:12px;color:var(--muted)}
 /* 원문 잘림 */
 .trunc{border:1.5px dashed var(--s-hold);background:var(--s-hold-bg);color:var(--s-hold);border-radius:2px;padding:11px 14px;font-size:13px;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
@@ -303,6 +313,9 @@ label{display:grid;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
   .bnav button[aria-selected="true"]{color:var(--fg);font-weight:700}
   .bnav button[aria-selected="true"] svg{stroke-width:2.1}
   .bnav button:focus-visible{outline:2px solid var(--kb-yellow)}
+  .fresh{bottom:calc(58px + 12px + env(safe-area-inset-bottom,0px))}
+  .fresh button{min-height:36px}
+  body.fresh-on .toast{bottom:calc(58px + 66px + env(safe-area-inset-bottom,0px))}
   .asofln{margin:-4px 0 8px}
   body:has(.split.detail:not([hidden])) .asofln{display:none}   /* 휴대폰 상세에서는 숨김 */
   .split>.main{display:none}
