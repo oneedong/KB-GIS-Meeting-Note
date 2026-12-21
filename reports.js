@@ -112,6 +112,7 @@ const Reports = (() => {
   function paint() {
     const sec = $("#p-reports"), top = $("#rpTop"), body = $("#rpBody");
     if (!sec || sec.hidden || !body) return;   // 탭이 보일 때만(통합 검색이 데이터만 읽을 때는 그리지 않음)
+    if (typeof syncSoon === "function") syncSoon();   // 주소 = 보고 있는 펀드(app.js)
     let nav = $("#rpNav");
     if (!nav) { nav = document.createElement("nav"); nav.id = "rpNav"; nav.className = "rp-nav"; nav.setAttribute("aria-label", "운용보고서 펀드"); sec.prepend(nav); }
     sec.classList.toggle("rp-ready", !!D);
@@ -168,7 +169,7 @@ const Reports = (() => {
 
   // 공통 클릭: 펀드로·이슈로·보기 전환·기관으로
   function wire(el) {
-    $$("[data-fund]", el).forEach((b) => b.onclick = (e) => { e.preventDefault(); goFund(b.dataset.fund); });
+    $$("[data-fund]", el).forEach((b) => b.onclick = (e) => { e.preventDefault(); const side = !!scope && !!b.closest(".rp-pn"); goFund(b.dataset.fund); if (side && typeof syncUrl === "function") syncUrl(false); });   // ‹ 이전 · 다음 › = 옆으로(주소만 바꿈)
     $$("tr[data-row]", el).forEach((tr) => tr.onclick = (e) => { if (e.target.closest("button,a,summary")) return; goFund(tr.dataset.row); });
     $$("[data-issue]", el).forEach((b) => b.onclick = (e) => { e.preventDefault(); open({ issue: b.dataset.issue }); paint(); });
     $$("[data-gv]", el).forEach((b) => b.onclick = () => { view = b.dataset.gv; LS.set("kbnote-rpview", view); paint(); window.scrollTo({ top: 0 }); });
@@ -179,13 +180,15 @@ const Reports = (() => {
       if (t) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top + window.scrollY - stick() - 12) }));
     }
   }
-  // 휴대폰: 펀드 쪽은 openDetail 로 기록을 쌓는다 → 뒤로가기(← 전체·안드로이드 뒤로)로 들어온 보기·스크롤 자리로
+  // 펀드 쪽 = 주소 #reports/펀드id(app.js syncUrl). 뒤로가기(← 전체·안드로이드 뒤로) = app.js route → go('') → 들어온 보기·스크롤 자리로
   let backView = "", backY = 0;
-  window.addEventListener("popstate", () => setTimeout(() => {
-    const sec = document.querySelector("#p-reports");
-    if (!scope || !sec || sec.hidden || sec.classList.contains("detail") || !mob()) return;
-    scope = ""; if (backView) { view = backView; LS.set("kbnote-rpview", view); } backView = ""; paint(); requestAnimationFrame(() => window.scrollTo({ top: backY }));
-  }, 0));
+  function go(id) {
+    id = id || "";
+    if (id === scope) return;
+    if (id) { if (!scope) { const sec = $("#p-reports"); backView = view; backY = sec && !sec.hidden ? window.scrollY : 0; } scope = id; wantDetail = true; return; }
+    scope = ""; if (backView) { view = backView; LS.set("kbnote-rpview", view); } backView = "";
+    const y = backY; requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y })));
+  }
   function goFund(id) {
     if (!scope) { backView = view; backY = window.scrollY; }
     scope = id; wantDetail = true; paint(); window.scrollTo({ top: 0 });
@@ -598,5 +601,5 @@ const Reports = (() => {
   let rt = 0, lastMob = mob();
   window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { const sec = document.querySelector("#p-reports"); if (D && sec && !sec.hidden && lastMob !== mob()) { lastMob = mob(); paint(); } }, 200); });
 
-  return { render, data, open, groups: () => (D ? groups() : []), issuesOf, norm };
+  return { render, data, open, go, scope: () => scope, groups: () => (D ? groups() : []), issuesOf, norm };
 })();

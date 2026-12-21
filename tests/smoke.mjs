@@ -892,6 +892,44 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator(`${tabSel}[data-tab="meetings"]`).click();
     if (vp.width < 760) await page.locator('#mMain [data-back]').click();
   }
+  { // 3단계(2026-12-21) 14번: 주소 = 보는 것(#탭/항목) · 기관 → 미팅 → 뒤로 = 그 기관 · 탭을 바꾼 뒤 뒤로 = 앞 탭 · 상세의 '링크 복사'
+    const mob = vp.width < 760, hash = () => page.evaluate(() => location.hash);
+    const until = (fn) => page.waitForFunction(fn, null, { timeout: 3000 }).then(() => true, () => false);
+    await page.locator(`${tabSel}[data-tab="orgs"]`).click();
+    if (mob && await page.locator('#p-orgs.detail').count()) await page.locator('#oMain [data-back]').first().click();
+    await page.locator('#oList .item[data-id="sample"]').click();
+    await page.locator('#oMain h2', { hasText: '샘플공제회' }).waitFor();
+    ok('주소: 기관 상세 = #orgs/기관', (await hash()) === '#orgs/sample');
+    await page.locator('#oMain .tl[data-mid="20260115-sample-lp"]').click();
+    await page.locator('#p-meetings').waitFor();
+    ok('주소: 기관 → 미팅 = #meetings/미팅', (await hash()) === '#meetings/20260115-sample-lp' && (await page.textContent('#mMain h2')).includes('샘플공제회'));
+    await page.evaluate(() => { window.__cp = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__cp = t; } } }); });
+    await page.locator('#mMain [data-link] >> visible=true').first().click();
+    ok('링크 복사: 이 미팅 주소', await until(() => window.__cp === location.origin + location.pathname + '#meetings/20260115-sample-lp'));
+    await page.goBack();
+    ok('뒤로가기: 미팅 → 들어온 기관 상세(미팅 목록 아님)', await until(() => location.hash === '#orgs/sample' && !document.querySelector('#p-orgs').hidden
+      && /샘플공제회/.test(document.querySelector('#oMain h2')?.textContent || '') && (innerWidth >= 760 || document.querySelector('#p-orgs').classList.contains('detail'))));
+    await page.locator(`${tabSel}[data-tab="demand"]`).click();
+    ok('주소: 탭 = #탭', (await hash()) === '#demand');
+    await page.goBack();
+    ok('뒤로가기: 탭을 바꾼 뒤 = 앞 탭·항목(앱이 닫히지 않음)', await until(() => location.hash === '#orgs/sample' && !document.querySelector('#p-orgs').hidden && document.querySelector('#p-demand').hidden));
+    await page.goForward();
+    ok('앞으로가기도 그 탭', await until(() => location.hash === '#demand' && !document.querySelector('#p-demand').hidden));
+    await page.goBack();
+    await until(() => location.hash === '#orgs/sample');
+    if (mob) {
+      await page.locator('#oMain [data-back]').first().click();
+      ok('← 목록: 목록에서 연 상세는 기록을 되돌림(#orgs)', await until(() => location.hash === '#orgs' && !document.querySelector('#p-orgs').classList.contains('detail')));
+      await page.locator('#oList .item[data-id="sample"]').click();
+      await page.locator('#oMain .tl[data-mid="20260115-sample-lp"]').click();
+      await page.locator('#mMain [data-back]').click();
+      ok('← 목록: 다른 탭에서 바로 연 상세는 그 자리를 목록으로(뒤로 = 기관)', await until(() => location.hash === '#meetings' && !document.querySelector('#p-meetings').classList.contains('detail')));
+      await page.goBack();
+      ok('… 그 뒤 뒤로가기 = 기관 상세', await until(() => location.hash === '#orgs/sample' && !document.querySelector('#p-orgs').hidden));
+    }
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+    if (mob && await page.locator('#p-meetings.detail').count()) await page.locator('#mMain [data-back]').click();
+  }
   await page.click('#fsBtn');
   ok('글자 크기 크게', await page.evaluate(() => document.documentElement.dataset.fs) === 'l');
   await page.click('#fsBtn'); await page.click('#fsBtn');
@@ -1052,6 +1090,37 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-gate.png`) });
 
   ok('콘솔 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  await ctx.close();
+}
+{ // 3단계(2026-12-21) 14번: 받은 링크(#orgs/기관)로 열면 비밀번호 뒤 그 항목 · 새로고침해도 보던 상세 · 주소를 고치면 그 항목
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/pretendard|ERR_|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
+  page.route(/cdn\.jsdelivr\.net/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  const until = (fn, t = 4000) => page.waitForFunction(fn, null, { timeout: t }).then(() => true, () => false);
+  await page.goto(URL_ + '#orgs/sample');
+  await page.locator('#gate').waitFor({ state: 'visible' });
+  await page.fill('#pw', PW); await page.click('#unlock');
+  await page.locator('#gate').waitFor({ state: 'hidden' });
+  ok('주소: 링크(#orgs/기관)로 열면 비밀번호 뒤 그 기관 상세', await until(() => !document.querySelector('#p-orgs').hidden && document.querySelector('#p-orgs').classList.contains('detail')
+    && /샘플공제회/.test(document.querySelector('#oMain h2')?.textContent || '')));
+  await page.evaluate(() => gotoMeeting('20260110-sample-gp'));
+  ok('주소: 미팅 상세(#meetings/미팅)', (await page.evaluate(() => location.hash)) === '#meetings/20260110-sample-gp');
+  await page.reload();
+  ok('주소: 새로고침해도 보던 미팅 상세(기억된 키)', await until(() => document.body.classList.contains('ready') && !document.querySelector('#p-meetings').hidden
+    && document.querySelector('#p-meetings').classList.contains('detail') && /Sample Capital/.test(document.querySelector('#mMain h2')?.textContent || ''), 8000));
+  await page.goBack();
+  ok('주소: 새로고침 뒤에도 뒤로가기 = 앞 항목(기관 상세)', await until(() => location.hash === '#orgs/sample' && !document.querySelector('#p-orgs').hidden && document.querySelector('#p-orgs').classList.contains('detail')));
+  await page.evaluate(() => { location.hash = '#people/p-test1'; });
+  ok('주소: 손으로 고치면(#people/인물) 그 인물 상세', await until(() => !document.querySelector('#p-people').hidden && /홍길동/.test(document.querySelector('#pMain h2')?.textContent || '')));
+  await page.evaluate(() => { location.hash = '#people/@sample'; });
+  ok('주소: #people/@기관 = 그 기관 조직도', await until(() => !document.querySelector('#p-people').hidden && /샘플공제회/.test(document.querySelector('#pMain .oc-root')?.textContent || '')));
+  await page.evaluate(() => { location.hash = '#meetings/no-such-id'; });
+  ok('주소: 없는 항목이면 그 탭 목록(오류 없이)', await until(() => !document.querySelector('#p-meetings').hidden && !document.querySelector('#p-meetings').classList.contains('detail') && location.hash === '#meetings'));
+  await page.evaluate(() => { location.hash = '#dash'; });
+  ok('주소: #dash = 대시보드 탭', await until(() => !document.querySelector('#p-dash').hidden));
+  ok('주소·링크 오류 없음' + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
   await ctx.close();
 }
 // 수수료 원장(fees.enc.json): 대시보드 탭에 '수수료 원장' 묶음으로 붙는다 — 엑셀 대시보드와 따로 열고, 없어도 대시보드는 그대로
