@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { deptNear } from './dept.mjs';
+import { stratHints } from './strat.mjs';
 import { resolve } from 'node:path';
 
 const STRATS = ["PE Buyout","PE Secondary","Co-invest","Growth/VC","PD/DL","Opp Credit/SS","Credit Secondary","인프라 Debt","인프라 Equity","인프라 Secondary","부동산 Debt","부동산 Equity","항공기","Open-end/BDC","헤지펀드","ABF/CLO/구조화","GP Financing"];
@@ -122,6 +123,11 @@ for (const p of patch.meetings || []) {
   if (!TYPES.includes(m.orgType)) errors.push(`미팅 ${m.id}: orgType "${m.orgType}"`);
   const bad = (m.assets || []).filter((a) => !STRATS.includes(a));
   if (bad.length) errors.push(`미팅 ${m.id}: 전략 키 ${bad.join(',')}`);
+  // 전략 칸이 빈 LP 미팅은 전략 수요판·신호 갱신 후보에서 빠진다('데이터가 덜 새게' 21번) — 요약정리에 전략 말이 있으면 확인(scripts/strat.mjs)
+  if (m.category === 'LP' && !(m.assets || []).length && ('body' in p || 'assets' in p)) {
+    const h = stratHints(m.body);
+    if (h.length) warns.push(`미팅 ${m.id}: 전략 칸(assets)이 비었는데 요약정리에 ${h.map((x) => `'${x.w}'(${x.k}?)`).join(', ')} — 의향·계획이면 assets 에 전략 키(수요판·신호 후보에 들어감), 설명·안 한다는 말뿐이면 그대로`);
+  }
   // 기관명 정리·중복 확인은 이번 patch 가 기관명·날짜를 준 미팅만(원문만 붙일 때 기존 레코드를 바꾸지 않게)
   const touchesOrg = 'org' in p || 'date' in p, canon = known.get(m.org);
   if (touchesOrg && canon && canon.name !== m.org) { warns.push(`미팅 ${m.id}: 기관 "${m.org}" → 표준명 "${canon.name}"`); m.org = canon.name; }
@@ -149,6 +155,8 @@ for (const p of patch.people || []) {
   const org = known.get(p.org)?.name || p.org;
   const id = p.id || 'p-' + createHash('sha1').update(`${org}|${p.name}`).digest('hex').slice(0, 10);
   let q = db.people.find((x) => x.id === id) || db.people.find((x) => x.org === org && x.name === p.name);
+  // 기관 프로필 없는 기관의 인물은 기관 상세·조직도·참석자 연결에서 빠진다('데이터가 덜 새게' 21번 — GP·PA 쪽 사람이 LP 미팅에 나왔을 때 자주) — 새 인물은 막고, 있던 인물은 경고
+  if (!known.has(org)) (q ? warns : errors).push(`인물 ${org} ${p.name}: 기관 "${org}" 프로필 없음 — 이번 patch orgs 에 기관도 넣거나(GP·PA 면 type "GP", basis "미팅노트에서 자동 생성된 기관 — 프로필 미작성") 기존 기관 이름·약칭으로`);
   if (!q) {
     q = { id, name: p.name, org, dept: '', team: '', role: '', title: '', ext: '', phone: '', mobile: '', email: '', note: '', lastSeen: '', source: '', createdAt: now };
     db.people.push(q); log.push(`인물 추가 ${org} ${p.name}`);

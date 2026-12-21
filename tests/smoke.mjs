@@ -140,6 +140,27 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
     const d = up({ people: [{ name: '홍길동', org: '샘플공제회', status: '' }] }), s3 = st();
     ok('인물 재직 상태(upsert): 휴직·퇴사·이동만 저장(알게 된 날 함께), 다른 말은 거부, 그 뒤 미팅에 나오면 경고, 빈칸 = 재직으로', a.ok && s1 === '휴직|2026-03-02' && !b.ok && b.out.includes('휴직·퇴사·이동') && s2 === s1
       && c.ok && c.out.includes("앱에는 '휴직'(2026-03-02)인데 그 뒤 미팅(2026-04-01)") && d.ok && s3 === '|', JSON.stringify({ a, b, c, d, s1, s2, s3 })); }
+  { // 입력 검사('데이터가 덜 새게' 21번): 프로필 없는 기관의 새 인물은 막고(같은 patch 에 기관을 넣으면 통과), 전략 칸이 빈 LP 미팅에 전략 말이 있으면 경고 + 전체 점검(scripts/lint.mjs)
+    const f = tmp('upsert-db4', JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')));
+    const up = (patch) => { try { return { ok: true, out: execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, tmp('upsert-patch', patch), '--dry-run'], { encoding: 'utf8', stdio: 'pipe' }) }; } catch (e) { return { ok: false, out: String(e.stdout || '') + String(e.stderr || '') }; } };
+    const a = up({ people: [{ name: '박가상', org: '가상운용사', title: '상무' }] }), b = up({ orgs: [{ name: '가상운용사', type: 'GP' }], people: [{ name: '박가상', org: '가상운용사', title: '상무' }] });
+    const c = up({ meetings: [{ ...base, id: '20260202-x', body: '*최근 투자현황/계획\n- 하반기 부동산 세컨더리 1건, PD 2건 정도 검토' }] });
+    const { stratHints } = await import(new URL('../scripts/strat.mjs', import.meta.url));
+    const k = (t) => stratHints(t).map((x) => x.k).join();
+    ok('입력 검사(upsert): 기관 프로필 없는 기관의 새 인물은 저장 거부(같은 patch 에 기관을 넣으면 저장), 전략 칸이 빈 LP 미팅에 전략 말이 있으면 경고',
+      !a.ok && a.out.includes('기관 "가상운용사" 프로필 없음') && b.ok && c.ok && c.out.includes("전략 칸(assets)이 비었는데 요약정리에 '부동산 세컨더리'(부동산 Equity?), 'PD'(PD/DL?)"), JSON.stringify({ a, b, c }));
+    ok('전략 말 힌트(scripts/strat.mjs): 앞 말로 좁힘(부동산·인프라·크레딧 세컨더리), 선례(부동산 세컨더리 = 부동산 Equity)', k('하반기 부동산 세컨더리 계획') === '부동산 Equity' && k('하반기 Secondary 계획') === 'PE Secondary'
+      && k('인프라 Secondary, Credit Secondary') === 'Credit Secondary,인프라 Secondary' && k('Private Credit 위주') === 'PD/DL' && k('인프라 Debt 선호') === '인프라 Debt' && k('조직 개편, 인사 이동') === '');
+    const D = JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')), lf = join(ROOT, 'tests', '_lint-db.json');
+    D.people.push({ id: 'p-l1', name: '최가상', org: '가상운용사', dept: '', team: '', title: '' }, { id: 'p-l2', name: '오가상', org: '샘플공제회', dept: '인프라', team: '', title: '', status: '퇴사', statusAt: '2026-01-01', lastSeen: '2026-02-01' },
+      { id: 'p-l3', name: '유가상', org: '샘플공제회', dept: '인프라투자실', team: '', title: '' });
+    D.meetings.push({ ...base, id: '20260203-x', org: '샘플공제회', assets: [], body: '- Buyout 관심' }, { ...base, id: '20260204-x', org: '없는기관', category: 'LP', assets: ['PE Buyout'], body: '' });
+    writeFileSync(lf, JSON.stringify(D));
+    const L = JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/lint.mjs'), lf, '--json'], { encoding: 'utf8' })), txt = execFileSync(process.execPath, [join(ROOT, 'scripts/lint.mjs'), lf], { encoding: 'utf8' });
+    ok('DB 입력 점검(scripts/lint.mjs): 프로필 없는 기관의 인물·미팅, 전략 칸이 빈 LP 미팅의 전략 말, 상태 뒤에 다시 나온 인물, 갈라진 부서 표기',
+      L.people.map((x) => x.id).join() === 'p-l1' && L.meetings.some((x) => x.id === '20260204-x') && !L.meetings.some((x) => x.id === '20260203-x') && L.assets.some((x) => x.id === '20260203-x' && x.h[0].k === 'PE Buyout')
+      && L.back.map((x) => x.id).join() === 'p-l2' && L.split.some((x) => x.f === '부서' && [x.a, x.b].sort().join() === '인프라,인프라투자실') && /^DB 입력 점검 — 프로필 없는 기관의 인물 1명/.test(txt), JSON.stringify(L));
+    try { unlinkSync(lf); } catch {} }
 }
 
 // 전략 신호 갱신 후보(scripts/signals.mjs): 신호보다 새 미팅에 나온 전략 = 갱신 후보, 신호 없는 전략 = 새 신호 후보, GP 는 빼고

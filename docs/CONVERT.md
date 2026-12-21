@@ -26,6 +26,8 @@
 4. `node scripts/upsert.mjs <SP>/data.json <SP>/patch.json --dry-run` → 오류·경고 확인 → `--dry-run` 빼고 실행
    ("요약정리에 원문에 없는 숫자" 오류는 숫자를 원문대로 고쳐서 해결. `--allow-edits`는 사용자가 직접 고쳐 달라고 한 때만)
    → `node scripts/signals.mjs <SP>/data.json --patch <SP>/patch.json` 로 전략 신호 갱신 후보 확인(CONVERT.md '기관 시그널' — 분명하면 갱신, 애매하면 제안만)
+   → `node scripts/lint.mjs <SP>/data.json` 로 DB 입력 점검(첫 줄 = 건수, '데이터가 덜 새게' 21번): 프로필 없는 기관의 인물·미팅, 전략 칸이 빈데 요약정리에 전략 말이 있는 LP 미팅,
+     재직 상태 뒤에 다시 나온 인물, 갈라진 부서·팀 표기. 이번 patch 로 생긴 것은 고치고(기관 추가·전략 키·status), 예전부터 있던 것은 사용자에게 알린다(힌트일 뿐 — 판단은 원문으로).
 5. `node scripts/vault.mjs encrypt <SP>/data.json data.enc.json` (같은 비밀번호면 salt 유지 → 휴대폰 재입력 없음)
 6. `git add data.enc.json` → 커밋(`data: 미팅노트 N건 추가 (MM/DD 기관…)`, 내용 요약에 민감정보 쓰지 말 것) → push
 7. 사용자에게 추가·수정 목록과 flags(이름 확인·날짜 확인·원문 잘림)를 알려준다. 평문 파일 삭제.
@@ -41,7 +43,7 @@
 | `category` | LP·GP·시장정보·내부. KB증권 운용부서(발행어음·헤지 등)와의 미팅은 LP |
 | `attendees` | 상대측 참석자, 줄마다 `이름 직급 - 소개`. 직급 약어는 풀어도 되지만(분류용), 소개는 원문 표현 그대로 |
 | `kbAttendees` | 게시자 또는 명시된 KB 참석자(예: `홍길동 차장`) |
-| `assets` | 아래 전략 키만 |
+| `assets` | 아래 전략 키만. LP 미팅은 의향·계획·검토가 나온 전략을 빠짐없이(비면 전략 수요판·신호 갱신 후보에서 빠짐 — upsert 가 요약정리의 전략 말로 경고, `scripts/strat.mjs`). 선례: 부동산 세컨더리 = `부동산 Equity`, Private Credit GP 펀드 = `PD/DL`. 포트폴리오 설명·안 한다는 말뿐이면 빈 칸 |
 | `body` | 요약정리(아래 "body — 요약정리") |
 | `raw` | 이 미팅에 해당하는 원문 메시지를 한 글자도 고치지 않고 그대로(카톡이면 날짜·게시자 줄 포함). 앱의 "원문" 보기 |
 | `rawShared` | 한 게시물을 여러 미팅으로 나눈 경우 true — raw 에 다른 미팅 내용도 함께 있다는 표시(원문 탭에 안내) |
@@ -98,6 +100,8 @@ WAL=가중평균만기, PA=Placement Agent, AMC=국내 재간접 운용사
 ## 인물 (people)
 - 미팅에 나온 외부 인물(KB 직원 제외)을 patch `people`에 넣는다: `name`, `org`(표준명), `dept`, `title`, `note`(원문 근거 한 줄),
   `lastSeen`(미팅일), `source`(`미팅노트 YYYY-MM-DD`)
+- `org` 는 `orgs` 에 있는 기관이어야 한다 — LP 미팅에 함께 나온 GP·PA 쪽 사람이면 그 운용사도 patch `orgs` 에 넣는다(`type: "GP"`, `basis: "미팅노트에서 자동 생성된 기관 — 프로필 미작성"`).
+  프로필 없는 기관의 사람은 기관 상세·조직도·참석자 연결에서 빠지므로 upsert 가 새 인물은 저장하지 않는다('데이터가 덜 새게' 21번, 2026-12-21 — 그때까지 12명이 이렇게 들어가 있었음).
 - 이미 있는 사람이면 upsert가 합친다(빈 연락처만 채움, note·source 덧붙임, 더 최근이면 직급 갱신)
 - note 에 부서·팀·직급만 되풀이하지 않는다('인프라 담당'·'기업1팀 팀장' 같은 조각 — 화면 위에 이미 보임, 사용자 요청 2026-12-18. upsert 가 빼고 앱도 안 보임). 담당 업무·경력처럼 칸에 없는 것만.
 - 인사 정보(이동·승진·휴직)는 note에. 기존 표기와 이름이 다르면 flags `이름 확인: …`
