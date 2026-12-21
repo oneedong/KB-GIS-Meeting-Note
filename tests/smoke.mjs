@@ -71,6 +71,11 @@ const AENC = join(ROOT, 'tests', '_a3.enc.json');
     [3, 0, '연도별 자산군별 수익 (Cash)   억원', 1, 5, 1, 10, 'c', 0], [4, 0, '자산군', 2, 2, 1, 9, 'c', 0], [4, 2, '2026', 2, 1, 1, 9, 'c', 0],
     [5, 0, 'PE', 2, 2, 1, 9, 'c', 0], [5, 2, '0.2', 2, 1, 1, 9, 'c', 0], [6, 0, '합계', 2, 2, 1, 9, 'c', 0], [6, 2, '0.3', 2, 1, 1, 9, 'c', 0]] };
   const T = (k, l, f) => ({ k, l, f: f || 'text' });
+  // 정리 화면 숫자 → 근거 서랍(2026-12-21 '2단계' 11번): 지표 카드·월별 수익 1월 Cash = 가상 입금 2건(0.30억), Top 5 GP (Cash) = 운용사별 표
+  demo.view[0].items[0].v = 0.3; demo.view[1].blocks[0].series[0].v = [0.3, 0, 0];
+  demo.view[1].blocks.push({ t: 'bars', id: 'top33', title: 'Top 5 GP (Cash)', sub: '억원', f: 'eok1', rank: true, items: [{ l: 'Demo Partners', v: 0.2 }, { l: 'Sample Capital', v: 0.1 }] });
+  d.sheets.find((x) => x.name === '샘플 수익표').view.push({ t: 'table', id: 'gp', title: '가상 운용사별', cols: [T('nm', '운용사'), T('c2026', '2026 Cash', 'won')],
+    rows: [{ c: { nm: 'Demo Partners', c2026: 20000000 } }, { c: { nm: 'Sample Capital', c2026: 10000000 } }] });
   d.sheets.find((x) => x.name === '샘플 수익표').view.push({ t: 'table', id: 'cash', title: '가상 입금 내역',
     cols: [T('b', '수익인식일', 'date'), T('a', '입금결의일', 'date'), T('gp', '운용사'), T('fd', '펀드'), T('ty', '보수 유형'), T('sr', '전략', 'tag'), T('st', '구분', 'tag'), T('k', '수익(원)', 'won')],
     rows: [{ c: { b: '2026-01-05', a: '2026-01-05', gp: 'Demo Partners', fd: 'Demo Fund I', ty: '판매', sr: 'PE', st: '수취', k: 20000000 } },
@@ -392,6 +397,34 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.fill('#tpq', ''); await page.waitForTimeout(450);
   await page.locator('#tpMain .tp-seg [data-c="PE"]').click();
   ok('태핑 플랜 자산군 전환(빈 자산군은 해당 없음)', (await page.locator('#tpMain .tp-t').count()) === 0 && (await page.textContent('#tpMain')).includes('해당 기관 없음'));
+  { // 기관별 콜 리스트(사용자 요청 2026-12-21 '2단계' 10번): 여러 자산군 플랜에 있는 기관도 한 줄 + 최근 미팅·만난 사람(연락처)·복사 → 칩 누르면 그 자산군 표의 그 줄
+    await page.evaluate(() => { Tap.data().classes[1].items.push({ org: '샘플공제회', orgId: 'sample', tier: 2, strat: '가상 Buyout', said: '가상 PE 발언', act: '가상 PE 액션', src: [] }); });
+    await page.locator('#tpMain .tp-seg [data-c="__org"]').click();
+    await page.locator('#tpMain .tp-call').waitFor();
+    const r = await page.evaluate(() => { const tr = document.querySelectorAll('#tpMain .tp-call tbody tr');
+      return { n: tr.length, ch: [...document.querySelectorAll('#tpMain .tp-ch')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()), lm: (document.querySelector('#tpMain .tp-lm') || {}).textContent || '',
+        pp: (document.querySelector('#tpMain .tp-pp') || {}).textContent || '', tel: (document.querySelector('#tpMain .tp-p a') || {}).href || '', cnt: document.querySelector('#tpMain .tp-cnt').textContent,
+        tx: Tap.callText('sample'), sw: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+    ok('태핑 플랜 기관별 콜 리스트: 두 자산군 기관도 한 줄·구분 칩·최근 미팅·만난 사람(연락처)', r.n === 1 && r.ch.join() === 'PC 1우선,PE 2계획 확인' && r.lm.includes('2026-01-15') && /일 전/.test(r.lm)
+      && r.pp.includes('홍길동 팀장') && r.pp.includes('대체투자팀') && r.tel === 'tel:01000000000' && r.cnt.includes('자산군 2개 이상 1곳') && r.sw <= 1, JSON.stringify(r));
+    ok('콜 메모 복사 글: 자산군별 발언·다음 액션(당부서 제안)·최근 미팅·만난 사람·현재 신호', r.tx.startsWith('샘플공제회 (공제회) — 2027 태핑 플랜') && r.tx.includes('· PC 1 우선 태핑: DL') && r.tx.includes('· PE 2 2027 계획 확인: 가상 Buyout')
+      && r.tx.includes('다음 액션(당부서 제안): 가상 액션') && r.tx.includes('최근 미팅: 2026-01-15') && r.tx.includes('홍길동 팀장 (대체투자팀, 010-0000-0000)') && r.tx.includes('현재 신호: PD·DL 진행'), r.tx);
+    await page.evaluate(() => { window.__cp = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__cp = t; } } }); });
+    await page.locator('#tpMain [data-cp="sample"]').click();
+    await page.locator('#toast', { hasText: '콜 메모를 복사했습니다' }).waitFor({ timeout: 3000 }).catch(() => {});
+    const cp1 = await page.evaluate(() => window.__cp);
+    await page.locator('#tpCopyAll').click();
+    await page.locator('#toast', { hasText: '표로 복사' }).waitFor({ timeout: 3000 }).catch(() => {});
+    const cp2 = await page.evaluate(() => (window.__cp || '').split('\n').map((l) => l.split('\t')));
+    ok('콜 메모 복사·목록 복사(탭으로 나눈 표) → 알림', (cp1 || '').startsWith('샘플공제회 (공제회)') && cp2.length === 2 && cp2[0][0] === '기관' && cp2[0].length === 8 && cp2[1][0] === '샘플공제회'
+      && cp2[1][2] === 'PC 1 우선, PE 2 계획 확인' && cp2[1][7] === '010-0000-0000', JSON.stringify(cp2));
+    await page.fill('#tpq', '홍길동'); await page.waitForTimeout(450);
+    ok('콜 리스트 찾기(만난 사람 이름)', (await page.locator('#tpMain .tp-call tbody tr').count()) === 1);
+    await page.fill('#tpq', ''); await page.waitForTimeout(450);
+    await page.locator('#tpMain .tp-ch[data-c="PE"]').click();
+    ok('콜 리스트 자산군 칩 → 그 자산군 표의 그 기관 줄', (await page.locator('#tpMain .tp-seg [data-c="PE"][aria-pressed="true"]').count()) === 1 && (await page.locator('#tpMain tr.tp-hit [data-go="sample"]').count()) === 1);
+    await page.evaluate(() => { const L = Tap.data().classes[1].items; L.splice(L.findIndex((i) => i.orgId === 'sample'), 1); });
+  }
   await page.locator('#tpMain .tp-seg [data-c="PC"]').click();
   await page.locator('#tpMain [data-go="sample"]').first().click();
   await page.locator('#oMain .o-tap').waitFor();
@@ -1131,6 +1164,34 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   // 처음 보기(2026-12-21): PC = 한눈에, 휴대폰 = 정리 화면(한눈에는 단추로 — 고른 보기는 이 기기에 기억)
   await page.locator('#dzMain .dz-seg button[aria-pressed="true"]').waitFor();
   const firstView = await page.getAttribute('#dzMain .dz-seg button[aria-pressed="true"]', 'data-m');
+  { // 정리 화면 숫자 → 근거 서랍(사용자 요청 2026-12-21 '2단계' 11번): 지표 카드·차트 막대(마우스 = 바로, 손가락 = 말풍선 '근거 ›')·순위 막대
+    if (vp.width >= 760) await page.locator('#dzMain .dz-seg button[data-m="v"]').click();
+    await page.locator('#dzBody .kc.dz-dk').first().waitFor();
+    const ddv = async () => { await page.locator('#dd .dd').waitFor({ timeout: 4000 }).catch(() => {});
+      const r = await page.evaluate(() => { const d = document.querySelector('#dd'); return d && !d.hidden ? { t: document.querySelector('#ddT').textContent, s: document.querySelector('#dd .dd-sum').textContent, n: document.querySelectorAll('#dd .dd-t tbody tr').length } : null; });
+      await page.keyboard.press('Escape'); await page.locator('#dd').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {}); return r; };
+    const nk = await page.locator('#dzBody .kc.dz-dk').count();
+    await page.locator('#dzBody .kc.dz-dk').first().click();
+    const k1 = await ddv();
+    ok(`정리 화면 지표 카드 → 근거 서랍(근거 규칙 있는 카드만)(${vp.name})`, nk === 2 && !!k1 && k1.s.includes('0.30억원') && k1.s.includes('엑셀 값과 일치') && k1.n === 2, JSON.stringify({ nk, k1 }));
+    // 휴대폰: 차트가 화면 아래(고정 아래 메뉴 밑)에 있으면 마우스 누르기가 메뉴에 떨어진다 — 가운데로 올려 두고 잰다
+    await page.locator('#dzBody .ch-blk[data-dr]').first().evaluate((x) => x.scrollIntoView({ block: 'center' }));
+    const bb = await page.locator('#dzBody .ch-blk[data-dr] .cg[data-i="0"] path[data-k^="0|"]').boundingBox();
+    await page.mouse.click(bb.x + bb.width / 2, bb.y + 3);
+    const c1 = await ddv();
+    ok(`차트 막대(마우스) → 그 달·그 계열 근거와 견줌(${vp.name})`, !!c1 && c1.t === 'Cash · 1월' && c1.s.includes('2026-01') && c1.s.includes('엑셀 값과 일치') && c1.n === 2, JSON.stringify(c1));
+    const tp = await page.evaluate(() => { const g = document.querySelector('#dzBody .ch-blk[data-dr] .cg[data-i="0"]'), w = g.closest('.chw');
+      w.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true })); g.querySelector('rect.hit').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const t = w.querySelector('.tip'); return { act: t.classList.contains('act') && !t.hidden, go: [...t.querySelectorAll('.tip-go')].map((x) => x.dataset.j).join(), dd: !document.querySelector('#dd') || document.querySelector('#dd').hidden }; });
+    await page.locator('#dzBody .tip.act .tip-go[data-j="1"]').click();
+    const c2 = await ddv();
+    ok(`차트 막대(손가락) → 말풍선 '근거 ›' → 근거 서랍(${vp.name})`, tp.act && tp.go === '0,1' && tp.dd && !!c2 && c2.t === '발생 · 1월', JSON.stringify({ tp, c2 }));
+    await page.locator('#dzBody .hb-r.hb-dr:not(.hb-f) .hb-v').first().click();
+    const h1 = await ddv();
+    ok(`순위 막대 줄 → 그 운용사 근거(운용사별 표 값과 견줌)(${vp.name})`, !!h1 && h1.t === 'Demo Partners' && h1.s.includes('엑셀 값과 일치') && (await page.locator('#dzBody .hb.rank').count()) >= 2
+      && (await page.locator('#dzBody .hb-r.hb-dr').count()) === 2, JSON.stringify(h1));   // 근거 규칙 있는 'Top 5 GP (Cash)' 두 줄만(가상 'Top 3 GP'는 규칙 없음)
+    if (vp.width >= 760) await page.locator('#dzMain .dz-seg button[data-m="a"]').click();
+  }
   if (vp.width < 760) await page.locator('#dzMain .dz-seg button[data-m="a"]').click();
   await page.locator('#a3 .a3c').first().waitFor();
   ok(`요약 처음 보기: ${vp.width < 760 ? '휴대폰 = 정리 화면 → 고른 한눈에 기억' : 'PC = 한눈에'}(${vp.name})`, vp.width < 760

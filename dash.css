@@ -684,3 +684,19 @@ body.dd-on-body{overflow:hidden}
   .hb.org.rank .hb-r{grid-template-columns:16px minmax(60px,96px) minmax(0,1fr) 64px 36px}
   .hb.org.kr.rank .hb-r{grid-template-columns:16px minmax(60px,96px) minmax(0,1fr) 78px 36px}
 }
+/* 정리 화면 숫자 → 근거 서랍(사용자 요청 2026-12-21 '2단계' 11번) — 요약의 지표 카드·차트 막대·순위 막대·표 숫자 칸 */
+.kc.dz-dk{cursor:pointer;transition:background .15s}
+.kc.dz-dk:hover{background:var(--head)}
+.kc.dz-dk:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:-2px}
+.kc-go{float:right;margin-left:6px;font:600 11px var(--f-body);color:var(--muted);white-space:nowrap}
+.kc.dz-dk:hover .kc-go{color:var(--fg)}
+.ch-blk[data-dr] .cg{cursor:pointer}
+.tip>div.tip-h{display:block;margin-top:5px;padding-top:4px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);line-height:1.4}
+.tip.act{pointer-events:auto}
+.tip-go{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--fg);font:600 12px var(--f-body);border-radius:2px;padding:5px 9px;margin-left:8px;cursor:pointer;white-space:nowrap}
+.hb-r.hb-dr{cursor:pointer}
+.hb-r.hb-dr:hover .hb-v{text-decoration:underline;text-decoration-color:var(--kb-gold);text-underline-offset:2px}
+.hb-r.hb-dr:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
+td.dz-drill{cursor:pointer}
+td.dz-drill:hover{text-decoration:underline;text-decoration-color:var(--kb-gold);text-underline-offset:2px}
+td.dz-drill:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:-2px}

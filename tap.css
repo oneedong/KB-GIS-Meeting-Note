@@ -53,8 +53,9 @@
 /* 휴대폰: 표 줄 → 카드(칸 이름을 앞에) */
 @media (max-width:760px){
   .tp-head h2{font-size:19px}
-  .tp-bar{flex-direction:column;align-items:stretch}
-  .tp-seg{margin:0 -16px;padding:0 8px;max-width:none}
+  .tp-bar{flex-direction:column;align-items:stretch;flex-wrap:nowrap}   /* 여러 줄 flex 면 줄 폭이 내용 폭(686px)이 되어 페이지가 옆으로 넘침 */
+  .tp-seg{margin:0 -16px;padding:0 8px;max-width:none;min-width:0}   /* 줄 안에서 가로로 밀어 보기(페이지가 옆으로 넘치지 않게) */
+  .tp-bar>*{min-width:0}
   .tp-tools select{flex:none;min-height:40px}
   .tp-tools input{flex:1;width:auto;min-width:0;min-height:40px}
   .tp-tw{border:0;background:none;border-radius:0}
@@ -69,4 +70,50 @@
   .tp-t td.tp-said{margin-bottom:4px}
   .tp-t td.tp-sig:not(:has(.tp-sg)){display:none}
   .tp-t td.tp-srcs:not(:has(button)){display:none}
+}
+/* 기관별 콜 리스트(사용자 요청 2026-12-21 '2단계' 10번) — 자산군을 넘어 기관마다 한 줄 */
+.tp-seg .tp-cv{border-left:2px solid var(--rule)}
+.tp-cnt{margin:-4px 0 10px;font-size:13px;color:var(--muted)}
+.tp-cnt b{color:var(--fg)}
+.tp-cnt .old,.tp-lm small.old{color:var(--warn);font-weight:600}
+.tp-call th:nth-child(1){width:13%} .tp-call th:nth-child(2){width:15%} .tp-call th:nth-child(3){width:16%} .tp-call th:nth-child(4){width:21%}
+.tp-call th:nth-child(5){width:11%} .tp-call th:nth-child(6){width:19%} .tp-call th:nth-child(7){width:68px}
+.tp-cp{white-space:nowrap}
+.tp-cls{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}
+.tp-ch{appearance:none;display:inline-flex;align-items:baseline;gap:3px;border:1px solid var(--line);border-radius:2px;background:var(--panel);color:var(--fg);font:600 12px/1.3 var(--f-body);padding:3px 6px;cursor:pointer}
+.tp-ch b{font-weight:800}
+.tp-ch small{font-weight:500;font-size:11px;color:var(--muted)}
+.tp-ch.t1{background:var(--kb-yellow);border-color:var(--kb-yellow);color:#2A2621}.tp-ch.t1 small{color:#5A4E2E}
+.tp-ch.t4{opacity:.6}
+.tp-ch:hover{border-color:var(--fg)}
+.tp-ch:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
+.tp-call .tp-st>div,.tp-call .tp-act>div{margin:0 0 3px}
+.tp-call .tp-st small,.tp-call .tp-act small{display:inline-block;min-width:34px;margin-right:4px;font-size:11px;font-weight:700;color:var(--muted)}
+.tp-call .tp-act{color:var(--fg)}
+.tp-lm .link{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tp-lm small{display:block;color:var(--muted);font-size:11.5px}
+.tp-p{margin:0 0 4px;line-height:1.4}
+.tp-p b{font-weight:600}
+.tp-p small{color:var(--muted);font-size:11.5px;margin-left:5px}
+.tp-p a{display:inline-block;margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--s-go);text-decoration:none}
+.tp-p a:hover{text-decoration:underline}
+.tp-cpc{text-align:right}
+.tp-t tr.tp-hit td{background:var(--kb-yellow-bg,rgba(255,188,0,.16));transition:background .6s}
+@media (max-width:760px){
+  .tp-call tr{position:relative}
+  .tp-call td.tp-o{padding-right:64px}
+  .tp-call td.tp-cpc{position:absolute;top:8px;right:10px;padding:0}
+  .tp-call td.tp-cpc::before{display:none}
+  .tp-call td.tp-cls{display:flex;padding:2px 0 4px}
+  .tp-call td.tp-cls::before{align-self:center}
+  .tp-call .tp-st>div,.tp-call .tp-act>div{display:inline}
+  .tp-call .tp-st>div+div::before,.tp-call .tp-act>div+div::before{content:" · "}
+  .tp-call td.tp-lm small{display:inline;margin-left:6px}
+  .tp-call td.tp-pp:not(:has(.tp-p)){display:none}
+  .tp-p{display:block;margin:2px 0 2px 68px}
+  .tp-call td.tp-pp::before{float:left}
+  .tp-cnt{margin-top:0}
+  .tp-tools .btn{min-height:40px}
+  .tp-tools.call select{flex:1 1 0;min-width:0}
+  .tp-tools.call input{order:9;flex:1 1 100%}
 }
