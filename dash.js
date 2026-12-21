@@ -17,7 +17,10 @@ const Dash = (() => {
   // HIST = dash-hist/index.json 의 지난 달들(최신과 같은 달은 빼고), cur = 보는 달('' = 최신). 다른 탭(기관 상세·통합 검색)은 늘 LIVE.
   let LIVE = null, HIST = [], cur = "", hErr = "";
   const SNAP = {};
-  const mode = {};          // 시트별 '정리 화면'(v) / '엑셀 원본'(g)
+  // 시트별 보기 '한눈에'(a, 요약만) / '정리 화면'(v) / '엑셀 원본'(g). 단추로 고른 보기는 이 기기에 기억(kbnote-dzmode, 2026-12-21 1단계) —
+  // 처음 열 때 요약은 PC = 한눈에, 휴대폰(760px 이하) = 정리 화면(A3 한 장을 폰 폭에 맞추면 글자가 너무 작음)
+  const MODE_SAVED = LS.get("kbnote-dzmode", {}) || {};
+  const mode = { ...MODE_SAVED };
   const T = {};             // 표 상태(찾기·필터·연도·정렬·펼침) — 앱을 닫을 때까지 유지
   let pendingQ = "", lastMob = null, gridView = null;
 
@@ -342,7 +345,7 @@ const Dash = (() => {
     const isSum = sel === SUM, s = isSum ? sheetBy(DEMO) : sheetBy(sel);
     const ck = (D.summary && D.summary.check) || { ok: 0, n: 0, fails: [] }, fx = D.fx || {};
     const canView = hasView(s), canGrid = s && s.rows && s.rows.length, canA3 = isSum && !!(s && s.a3);
-    let m = !canView ? "g" : (mode[sel] || (canA3 ? "a" : "v"));
+    let m = !canView ? "g" : (mode[sel] || (canA3 && !mob() ? "a" : "v"));
     if (m === "a" && !canA3) m = "v";
     if (m === "g" && !canGrid) m = canA3 ? "a" : "v";   // 엑셀 원본이 없는 달(그때 보고한 A3 PDF 에서 옮긴 요약만 — D.partial)
     gridView = null; a3View = null;
@@ -364,7 +367,7 @@ const Dash = (() => {
       ${gs}<div id="dzBody" class="dz-body"></div>`;
     const asel = $("#dzAsof"); if (asel) asel.onchange = () => setAsof(asel.value);
     const lv = $("#dzLive"); if (lv) lv.onclick = () => setAsof("");
-    $$("#dzMain .dz-seg button").forEach((b) => b.onclick = () => { mode[sel] = b.dataset.m; paintPage(); });
+    $$("#dzMain .dz-seg button").forEach((b) => b.onclick = () => { mode[sel] = MODE_SAVED[sel] = b.dataset.m; LS.set("kbnote-dzmode", MODE_SAVED); paintPage(); });
     const ckb = $("#dzMain .ck[data-s]"); if (ckb && sheetBy("검증")) ckb.onclick = () => go("검증");
     const body = $("#dzBody");
     if (m === "g") { paintGrid(s, body); return; }

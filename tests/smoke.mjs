@@ -355,6 +355,32 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   }
   await page.locator(`${tabSel}[data-tab="demand"]`).click();
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-demand.png`) });
+  { // 수요판(2026-12-21): 칸을 누르면 칸 옆 근거 창(휴대폰은 아래 시트) — 근거 미팅·기관 보기, Esc 로 닫힘. '최근 6개월만'이면 오래된 신호는 숨김
+    if (vp.width < 760) await page.locator('#dMx').click();
+    await page.locator('#dBody [data-cell]').first().click();
+    await page.locator('#cellPop:not([hidden])').waitFor({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(150);   // 클릭 때 표 틀이 넘어가면(scroll 이벤트는 다음 프레임) 창이 따라가는지까지
+    const t = await page.textContent('#cellPop');
+    const pos = await page.evaluate(() => { const p = document.querySelector('#cellPop'), c = document.querySelector('#dBody td.on'), a = p.getBoundingClientRect(), cb = c ? c.getBoundingClientRect() : null;
+      return { open: !p.hidden, sheet: p.classList.contains('sheet'), below: !!cb && a.top >= cb.bottom - 1 && a.top <= cb.bottom + 8, inView: a.bottom <= innerHeight + 1 && a.top >= 0, top: Math.round(a.top), cb: cb && Math.round(cb.bottom) }; });
+    ok(`수요판 칸 → 칸 옆 근거 창(상태·근거·날짜·근거 미팅·기관 보기) ${JSON.stringify(pos)}`, t.includes('샘플공제회') && t.includes('PD/DL') && t.includes('검토 중') && t.includes('근거 미팅 1/15') && t.includes('기관 보기')
+      && pos.open && (vp.width < 760 ? pos.sheet && pos.inView : !pos.sheet && pos.below));
+    if (vp.width >= 760) {   // 표 틀을 옆으로 넘기면 창이 칸을 따라가고, 칸이 틀 밖으로 나가면 닫힘
+      const fol = await page.evaluate(async () => { const w = document.querySelector('#dBody .mx-wrap'), p = document.querySelector('#cellPop'), c = () => document.querySelector('#dBody td.on');
+        const fr = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        w.scrollLeft = 60; await fr(); const ca = c() && c().getBoundingClientRect(), pa = p.getBoundingClientRect(), a = !p.hidden && !!ca && pa.left <= ca.left + 1 && pa.right >= ca.right - 1 && Math.abs(pa.top - ca.bottom - 4) < 2;   // 창이 칸 아래·칸을 덮는 폭
+        w.style.width = '520px'; w.scrollLeft = w.scrollWidth; await fr(); const b = p.hidden; w.style.width = ''; w.scrollLeft = 0; await fr(); return { a, b }; });   // 가상 표는 열이 적어 틀을 좁혀 칸을 기관 열 밑으로
+      ok(`근거 창: 표 틀을 넘기면 칸을 따라감·칸이 틀 밖이면 닫힘 ${JSON.stringify(fol)}`, fol.a && fol.b);
+      await page.locator('#dBody [data-cell]').first().click(); await page.locator('#cellPop:not([hidden])').waitFor({ timeout: 3000 }).catch(() => {});
+    }
+    await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-demand-cell.png`) });
+    await page.keyboard.press('Escape');
+    ok('근거 창 Esc 로 닫힘', await page.locator('#cellPop').isHidden());
+    await page.locator('#dRecent').click();
+    ok("수요판 '최근 6개월만': 오래된 신호 숨김", (await page.locator('#dBody [data-cell]').count()) === 0 && (await page.textContent('#dBody')).includes('최근 6개월'));
+    await page.locator('#dRecent').click();
+    ok('수요판 머리에 전략별 기관 수(· 뒤 = 그중 최근 6개월)', (await page.locator('#dBody [data-cell]').count()) === 1 && (await page.textContent('#dBody .mx thead [data-strat="PD/DL"]')).includes('1·0'));
+  }
 
   // 태핑 플랜 탭(2027 자산군별 태핑 대상, DB 의 tap): 우선 태핑 표·현재 신호 → 찾기 → 자산군 전환 → 기관 상세(2027 태핑 플랜 줄) → 다시 탭으로
   await page.locator(`${tabSel}[data-tab="tap"]`).click();
@@ -750,6 +776,12 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   { const t = await page.textContent('#asofLn');
     ok('탭별 기준일: 미팅노트 탭 = DB 업데이트 시각·최근 미팅·오래됨', t.includes('미팅노트 DB') && t.includes('2026-01-01 09:00') && t.includes('최근 미팅 1/15') && (await page.locator('#asofLn.old .al-old').count()) === 1
       && (await page.evaluate(() => asofHtml('lineup', today(), ''))).indexOf('al-old') < 0); }
+  { const r = await page.evaluate(() => { const s0 = M.map((m) => m.source), p0 = P[0].source, t0 = tab;
+      M[0].source = '카톡 가상방 · 2026-01-15 게시 · 테스트 차장'; M[1].source = '직접 입력 · 2026-01-10 · 테스트'; P[0].source = '미팅노트 2026-01-15; 메일 서명 2026-01-12';
+      asofBar(); const t = document.querySelector('#asofLn').textContent, n = document.querySelectorAll('#asofLn .al-old').length;
+      tab = 'people'; asofBar(); const tp = document.querySelector('#asofLn').textContent; tab = t0;
+      M.forEach((m, i) => { m.source = s0[i]; }); P[0].source = p0; asofBar(); return { t, n, tp }; });
+    ok('기준일 줄: 입력 경로별 최근(카톡·직접 입력·메일 서명), 새 미팅 입력이 3주 넘게 없으면 오래됨(하나만)', r.t.includes('입력 카톡 1/15 · 직접 1/10') && r.t.includes('새 미팅 입력') && r.n === 1 && r.tp.includes('메일 서명 반영 1/12')); }
   if (vp.width >= 760) {
     await page.fill('#mq', ''); await page.locator('body').click({ position: { x: 5, y: 300 } });
     await page.keyboard.press('/');
@@ -775,6 +807,27 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   if (vp.width < 760) {
     await page.goBack();
     ok('뒤로가기로 상세 닫힘', !(await page.locator('#p-meetings').evaluate((e) => e.classList.contains('detail'))) && await page.locator('#mList').isVisible());
+  }
+  { // 1단계(2026-12-21): 참석자 → 인물, 같은 기관 미팅 흐름, 다음 액션 후속·날짜 지남
+    await page.evaluate(() => gotoMeeting('20260115-sample-lp'));
+    await page.locator('#mMain .att-p').first().waitFor({ timeout: 3000 }).catch(() => {});
+    const a = await page.evaluate(() => ({ n: document.querySelectorAll('#mMain .att-p').length, who: document.querySelector('#mMain .att-p')?.textContent, cnt: document.querySelector('#mMain .att-n')?.textContent || '',
+      of: document.querySelector('#mMain .oflow')?.textContent || '', bound: attPeople('홍길동TJ', P).length === 1 && attPeople('홍길동수 과장', P).length === 0 && attPeople('김가상, 홍길동', P).length === 1 }));
+    ok('참석자 → 인물: 같은 기관 인물 이름은 단추·미팅 n회(이름은 낱말로만), 같은 기관 흐름 칸', a.n === 1 && a.who === '홍길동' && a.cnt.includes('미팅 1회') && a.bound && a.of.includes('이번이 처음') && a.of.includes('샘플공제회 상세'));
+    const f = await page.evaluate(() => { M.push({ id: 'flow-tmp', date: '2026-01-20', org: '샘공', category: 'LP', body: '*근황\n- 가상 후속 미팅\n--> 가상 요지', attendees: '홍길동 팀장', assets: [] }); M.sort((x, y) => y.date.localeCompare(x.date));
+      renderMList(); renderMMain(); const r = { of: document.querySelector('#mMain .oflow').textContent, nx: document.querySelector('#mMain .oflow .of-b.next')?.dataset.nav, fol: !!document.querySelector('#mMain .next.fol .nx-go[data-nav="flow-tmp"]'),
+        chip: document.querySelector('#mActOnly span').textContent, cnt: document.querySelector('#mMain .att-n').textContent };
+      actOnly = true; renderMList(); r.open = document.querySelectorAll('#mList .item').length; actAll = true; renderMList(); r.all = document.querySelectorAll('#mList .item.fol').length; actOnly = actAll = false;
+      M.splice(M.findIndex((x) => x.id === 'flow-tmp'), 1); renderMList(); renderMMain(); r.after = !document.querySelector('#mMain .next.fol'); return r; });
+    ok(`같은 기관 미팅 흐름(n건 중 몇 번째·다음 미팅 요지) + 후속 미팅이 있는 다음 액션은 흐리게·열림에서 빠짐 ${JSON.stringify({ ...f, of: undefined })}`, f.of.includes('2건 중 1번째') && f.of.includes('가상 요지') && f.nx === 'flow-tmp' && f.fol && f.chip === '0' && f.open === 0 && f.all === 1 && f.cnt.includes('미팅 2회') && f.after);
+    ok('다음 액션 날짜(M/D): 12월 미팅의 1월 = 다음 해·가장 늦은 날짜·날짜 없으면 빈칸', await page.evaluate(() => actDue({ date: '2026-12-10', nextAction: '1/15까지 회신' }) === '2027-01-15'
+      && actDue({ date: '2026-10-21', nextAction: '10/21 심의 결과·11/23~24 워크숍' }) === '2026-11-23' && actDue({ date: '2026-08-13', nextAction: '약 10M 상정, PE/PD 검토' }) === '' && actLate({ date: '2026-01-15', nextAction: '1/30 자료 송부' }) === '2026-01-30'));
+    await page.locator('#mMain .att-p').first().click();
+    await page.locator('#pMain h2', { hasText: '홍길동' }).waitFor({ timeout: 3000 }).catch(() => {});
+    ok('참석자 이름 누르면 인물 상세(참석한 미팅)', (await page.textContent('#pMain h2')).includes('홍길동') && (await page.textContent('#pMain')).includes('참석한 미팅'));
+    if (vp.width < 760) await page.locator('#pMain [data-back]').first().click();
+    await page.locator(`${tabSel}[data-tab="meetings"]`).click();
+    if (vp.width < 760) await page.locator('#mMain [data-back]').click();
   }
   await page.click('#fsBtn');
   ok('글자 크기 크게', await page.evaluate(() => document.documentElement.dataset.fs) === 'l');
@@ -816,6 +869,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('기관 상세에 대시보드 약정·수수료(약칭·괄호 표기로 맞춤, 다른 기관 제외)', (await page.locator('#oDash .dzr').count()) === 3 && od.includes('2건') && od.includes('USD 31M')
     && od.includes('Test Fund III') && od.includes('수수료 2025 USD 11,000.00') && !od.includes('USD 5M'));
   ok('약정 금액에 억원 함께', /≈ [\d,.]+억/.test(await page.textContent('#oDash .dzk')));
+  ok('기관 상세: 맨 위 열린 다음 액션·인물 카드 미팅 n회', (await page.textContent('#oMain .o-nx')).includes('자료 송부') && (await page.textContent('#oMain .pcard .pc-n')).includes('미팅 1회'));
   ok('기관 상세에 조직·인사 변동(최근 것 먼저·이전 → 이후·보도 표시)', (await page.locator('#oMain .o-rg .rg-i').count()) === 2 && (await page.textContent('#oMain .o-rg .rg-i >> nth=0')).includes('가상 해외투자부')
     && (await page.locator('#oMain .o-rg .rg-i.rep').count()) === 1 && (await page.locator('#oMain .o-rg .rg-ft .ar').count()) === 1);
   ok('기관 상세에 지분·그룹 관계(주무부처·인수 예정·이 기관)', (await page.textContent('#oMain .o-own .own-me')).includes('샘플공제회') && (await page.textContent('#oMain .own-n.reg')).includes('가상부')
@@ -888,8 +942,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       const add = [mk('a', '매니저', '인프라'), mk('b', '선임매니저', '인프라'), mk('c', '실장', '인프라'), mk('d', 'CIO'), mk('e', 'CEO'), mk('f', '대리', '부동산')];
       P.push(...add); const el = document.createElement('div'); el.innerHTML = chartHtml('가상위계'); P.splice(P.length - add.length, add.length);
       return { sorted: ord.every((v, i) => !i || v >= ord[i - 1]), x: [...el.querySelectorAll('.oc-x b')].map((b) => b.textContent), head: el.querySelector('.oc-d .oc-head b')?.textContent,
-        mem: [...el.querySelectorAll('.oc-d')][0].querySelectorAll('.oc-m b')[0]?.textContent, d0: el.querySelector('.oc-dt b').textContent }; });
-    ok('조직도 위계: CEO·CIO 맨 위, 실장 = 부서장, 선임매니저 > 매니저', r.sorted && r.x.join() === '가상e,가상d' && r.head === '가상c' && r.mem === '가상b' && r.d0 === '인프라'); }
+        mem: [...el.querySelectorAll('.oc-d')][0].querySelectorAll('.oc-m b')[0]?.textContent, d0: el.querySelector('.oc-dt b').textContent,
+        multi: rankOf({ title: '대표이사 사장' }) === 0 && rankOf({ title: '부사장 CIO' }) === 1 && rankOf({ title: 'Vice President' }) === 7 && rankOf({ title: '선임 매니저' }) === 7
+          && rankOf({ title: 'Assistant Vice President' }) >= 7 && rankOf({ title: 'Managing Director' }) === 2 && rankOf({ title: '아시아 IR 대표' }) === 4 }; });
+    ok('조직도 위계: CEO·CIO 맨 위, 실장 = 부서장, 선임매니저 > 매니저, 여러 낱말 직급(대표이사 사장·부사장 CIO)', r.sorted && r.x.join() === '가상e,가상d' && r.head === '가상c' && r.mem === '가상b' && r.d0 === '인프라' && r.multi); }
+  ok('조직도 설명: 노란 네모 = 팀장·부서장', (await page.textContent('#pMain')).includes('노란 네모'));
   if (vp.width < 760) await page.goBack();
   await page.evaluate(() => gotoPerson('p-test1'));
   const links = await page.locator('#pMain a.contact').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
@@ -1024,7 +1081,13 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.goto(URL_);
   await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
   await page.locator(vp.width < 760 ? '.bnav button[data-tab="dash"]' : '.tab[data-tab="dash"]').click();
+  // 처음 보기(2026-12-21): PC = 한눈에, 휴대폰 = 정리 화면(한눈에는 단추로 — 고른 보기는 이 기기에 기억)
+  await page.locator('#dzMain .dz-seg button[aria-pressed="true"]').waitFor();
+  const firstView = await page.getAttribute('#dzMain .dz-seg button[aria-pressed="true"]', 'data-m');
+  if (vp.width < 760) await page.locator('#dzMain .dz-seg button[data-m="a"]').click();
   await page.locator('#a3 .a3c').first().waitFor();
+  ok(`요약 처음 보기: ${vp.width < 760 ? '휴대폰 = 정리 화면 → 고른 한눈에 기억' : 'PC = 한눈에'}(${vp.name})`, vp.width < 760
+    ? firstView === 'v' && (await page.evaluate(() => JSON.parse(localStorage.getItem('kbnote-dzmode') || '{}').__sum)) === 'a' : firstView === 'a');
   ok(`한눈에 칸 누를 수 있음(${vp.name})`, (await page.locator('#a3 .dd-c').count()) >= 8);
   await page.locator('#a3 [data-r="1"][data-c="0"]').click();
   await page.locator('#dd .dd').waitFor();
