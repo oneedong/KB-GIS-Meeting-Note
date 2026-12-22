@@ -1,0 +1,91 @@
+{
+ "kind": "gpcal",
+ "v": 1,
+ "base": "2026-01-01",
+ "generatedAt": "2026-01-10 08:00",
+ "items": [
+  {
+   "id": "2027-a",
+   "host": "샘플 GP",
+   "name": "Sample Annual Investor Meeting",
+   "k": "gp",
+   "st": "확정",
+   "s": "2027-03-10",
+   "ty": "투자자총회",
+   "city": "서울",
+   "cc": "KR",
+   "place": "가상 호텔",
+   "url": "https://example.com/aim",
+   "src": "가상 메일",
+   "at": "2026-01-01"
+  },
+  {
+   "id": "2027-b",
+   "host": "Demo Partners",
+   "name": "Demo APAC Investor Day",
+   "k": "gp",
+   "st": "예상",
+   "m": "2027-03",
+   "ap": "3월 중순",
+   "ty": "투자자 행사",
+   "city": "홍콩",
+   "cc": "HK",
+   "src": "가상 행사표",
+   "note": "2026년은 3/12",
+   "at": "2026-01-01"
+  },
+  {
+   "id": "2027-c",
+   "host": "가상 협회",
+   "name": "Virtual Credit Forum",
+   "k": "ind",
+   "st": "확정",
+   "s": "2027-03-30",
+   "e": "2027-04-02",
+   "ty": "포럼",
+   "city": "런던",
+   "cc": "GB",
+   "src": "가상 사이트",
+   "at": "2026-01-01"
+  },
+  {
+   "id": "2027-d",
+   "host": "가상 협회",
+   "name": "Virtual Asia Summit",
+   "k": "ind",
+   "st": "확정",
+   "s": "2027-05-04",
+   "e": "2027-05-05",
+   "ty": "컨퍼런스",
+   "city": "싱가포르",
+   "cc": "SG",
+   "src": "가상 사이트",
+   "at": "2026-01-09",
+   "chg": {
+    "d": "2026-01-10",
+    "was": "5월 초"
+   }
+  },
+  {
+   "id": "2027-e",
+   "host": "가상 협회",
+   "name": "Virtual Tokyo Forum",
+   "k": "ind",
+   "st": "확정",
+   "s": "2027-05-05",
+   "ty": "포럼",
+   "city": "도쿄",
+   "cc": "JP",
+   "src": "가상 사이트",
+   "at": "2026-01-01"
+  }
+ ],
+ "watch": [
+  {
+   "host": "Demo Partners",
+   "name": "Demo 서울 세미나",
+   "last": "2026-04-17",
+   "city": "서울"
+  }
+ ]
+}

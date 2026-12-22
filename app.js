@@ -19,7 +19,7 @@ function openDetail(){if(!isMob()||!["meetings","orgs","people","reports"].inclu
    #탭 · #탭/항목(미팅·기관·인물 id, 인물 탭 조직도 = @기관 id, 운용보고서 펀드 id). 누르기로 보기가 바뀌면 기록 하나(한 번 누름 = 하나 — navTick 으로 묶음),
    검색어·거르기로 바뀐 것과 이전/다음 미팅은 주소만 바꿈(replace). 뒤로가기(popstate)·주소 고침(hashchange) = route → 그 탭·항목, 새로고침·링크 = load 끝 route.
    휴대폰 상세는 주소에 항목이 있으면 열림, 없으면 목록. '← 목록' = 바로 앞 기록이 이 탭 목록이면 뒤로, 아니면 이 기록을 목록으로. 상세의 '링크 복사' = 이 주소. */
-const TABS=["meetings","orgs","demand","tap","people","dash","research","reports","lineup"];
+const TABS=["meetings","orgs","demand","tap","people","dash","research","reports","lineup","gpcal"];
 let routing=false,awaitPop=false,navTick=false,navClick=false,urlQ=false;
 function stateHash(){const det=k=>!isMob()||$("#p-"+k).classList.contains("detail"),e=encodeURIComponent;
   if(tab==="meetings"&&mSel&&det(tab)&&M.some(x=>x.id===mSel))return`meetings/${e(mSel)}`;
@@ -119,14 +119,14 @@ let uiVer=1;const painted={};
 function tabStale(t){painted[t]=0}
 {let w0=innerWidth;addEventListener("resize",()=>{if(Math.abs(innerWidth-w0)>1){w0=innerWidth;uiVer++}})}
 function setTab(t,push=true,keep=false){if(t!==tab)tabY[tab]=scrollY;tab=t;document.querySelectorAll(".tab,.bnav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t?"true":"false"));
-  ["meetings","orgs","demand","tap","people","dash","research","reports","lineup"].forEach(k=>$("#p-"+k).hidden=k!==t);document.body.classList.toggle("dashmode",t==="dash");document.body.classList.toggle("rpmode",t==="reports");
+  ["meetings","orgs","demand","tap","people","dash","research","reports","lineup","gpcal"].forEach(k=>$("#p-"+k).hidden=k!==t);document.body.classList.toggle("dashmode",t==="dash");document.body.classList.toggle("rpmode",t==="reports");
   if(!(keep&&painted[t]===uiVer))renderTab();asofBar();window.scrollTo({top:tabY[t]||0});fabSync();if(push)syncUrl(true)}   /* 다른 탭에 다녀와도 보던 자리 그대로 */
 document.querySelectorAll(".tab,.bnav button").forEach(b=>b.onclick=()=>{if(b.dataset.tab===tab){const sec=$("#p-"+tab);   /* 현재 탭을 다시 누르면: 상세 닫기 → 맨 위로 */
   if(isMob()&&sec&&sec.classList.contains("detail"))closeDetail();else{scrollTo({top:0,behavior:smooth()});const L=sec&&sec.querySelector(".list");if(L)L.scrollTo({top:0,behavior:smooth()})}return}setTab(b.dataset.tab,true,true)});
 mq.addEventListener?.("change",()=>{uiVer++;if(!isMob())document.querySelectorAll(".split.detail").forEach(s=>s.classList.remove("detail"));if(tab==="demand")renderDemand();fabSync()});
 // 탭별 데이터 기준일(사용자 요청 2026-12-18): 탭 맨 위 한 줄 — 무엇의 언제 기준인지 + 보통 갱신 주기보다 오래되면 '오래됨'.
 // 미팅노트 DB 탭(미팅·기관·인물·수요판)은 늘, 자기 머리에 날짜가 있는 탭은 오래됐을 때만 보인다
-const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"]};
+const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"],gpcal:[3,"GP 캘린더","매일"]};
 let DBGEN="";const IN_OLD=21;
 // 입력 경로별 최근 날짜(2026-12-21 1단계): 미팅 source 의 '카톡 … YYYY-MM-DD 게시'·'직접 입력 · YYYY-MM-DD'(날짜가 없으면 createdAt), 인물 source 의 '메일 서명 YYYY-MM-DD'
 function inputDates(){const k=[],d=[],g=[];M.forEach(m=>{const x=String(m.source||"");let y=/카톡.*?(\d{4}-\d{2}-\d{2})/.exec(x);if(y)k.push(y[1]);
@@ -144,9 +144,9 @@ function asofBar(){const el=$("#asofLn");if(!el)return;const t=tab;
     const last=[I.kakao,I.direct].sort().pop(),n=last?Math.round((Date.parse(today())-Date.parse(last))/864e5):0;   /* 새 미팅 입력이 IN_OLD일 넘게 없으면 '오래됨'(DB 시각은 기사·서명 반영으로도 바뀌어 미팅 입력이 멈춘 걸 못 보여 줌) */
     return set("db",DBGEN,`최근 미팅 ${esc(sdate(M[0].date))}${I.kakao||I.direct?` · 입력 ${[I.kakao&&`카톡 ${esc(sdate(I.kakao))}`,I.direct&&`직접 ${esc(sdate(I.direct))}`].filter(Boolean).join(" · ")}`:""}${n>IN_OLD?`<span class="al-old" title="카톡 원문(txt)이나 미팅 텍스트를 Claude 에 주면 반영합니다">오래됨 · 새 미팅 입력 ${n}일 없음</span>`:""}`)}
   if(t==="tap"){const T=Tap.data();return set("tap",T&&T.asof,T&&T.asof?`작성 뒤 미팅 ${M.filter(m=>m.date>T.asof&&m.category!=="시장정보").length}건`:"")}
-  el.hidden=true;const mod={dash:Dash,research:Research,reports:Reports,lineup:Lineup}[t];
+  el.hidden=true;const mod={dash:Dash,research:Research,reports:Reports,lineup:Lineup,gpcal:GpCal}[t];
   if(mod)mod.data().then(D=>{if(D)set(t,t==="lineup"?(D.asof||D.generatedAt):D.generatedAt,t==="dash"&&D.asof?`기준일 ${esc(D.asof)}`:"")})}
-function renderTab(){({meetings:()=>{renderMList();renderMMain()},orgs:()=>{renderOList();renderOMain()},demand:renderDemand,tap:()=>Tap.render(),people:()=>{renderPList();renderPMain()},dash:()=>Dash.render(),research:()=>Research.render(),reports:()=>Reports.render(),lineup:()=>Lineup.render()})[tab]();painted[tab]=uiVer;syncSoon()}
+function renderTab(){({meetings:()=>{renderMList();renderMMain()},orgs:()=>{renderOList();renderOMain()},demand:renderDemand,tap:()=>Tap.render(),people:()=>{renderPList();renderPMain()},dash:()=>Dash.render(),research:()=>Research.render(),reports:()=>Reports.render(),lineup:()=>Lineup.render(),gpcal:()=>GpCal.render()})[tab]();painted[tab]=uiVer;syncSoon()}
 function gotoOrg(name){const o=orgOf(name);if(!o){toast("기관 프로필이 아직 없습니다. 기관 탭에서 추가하세요.");return}oSel=o.id;oMode="view";setTab("orgs");openDetail()}
 function goOrg(id){oSel=id;oMode="view";setTab("orgs");openDetail()}   /* 다른 탭(태핑 플랜 등)에서 기관 상세로 */
 function gotoMeeting(id){mSel=id;mMode="view";setTab("meetings");if(isMob()){openDetail();return}setTimeout(()=>{const el=document.querySelector(`#mList [data-id="${CSS.escape(id)}"]`);if(el)el.scrollIntoView({block:"nearest"})},30)}
@@ -890,7 +890,8 @@ function gsOpen(){const el=$("#gs"),i=$("#gsq");if(!el.hidden){if(document.activ
   if(!GS.dz){GS.dzSt="loading";Dash.data().then(D=>{GS.dz=D;GS.dzSt=D?"ready":"none";if(D&&!DZ)DZ=dzIndex(D);if(!el.hidden)gsRun()})}
   if(!GS.rs){GS.rsSt="loading";Research.data().then(R=>{GS.rs=R;GS.rsSt=R?"ready":"none";if(!el.hidden)gsRun()})}
   if(!GS.rp){GS.rpSt="loading";Reports.data().then(R=>{GS.rp=R;GS.rpSt=R?"ready":"none";if(!el.hidden)gsRun()})}
-  if(!GS.lu){GS.luSt="loading";Lineup.data().then(R=>{GS.lu=R;GS.luSt=R?"ready":"none";if(!el.hidden)gsRun()})}}
+  if(!GS.lu){GS.luSt="loading";Lineup.data().then(R=>{GS.lu=R;GS.luSt=R?"ready":"none";if(!el.hidden)gsRun()})}
+  if(!GS.gc){GS.gcSt="loading";GpCal.data().then(R=>{GS.gc=R;GS.gcSt=R?"ready":"none";if(!el.hidden)gsRun()})}}
 function gsHide(){$("#gs").hidden=true;document.body.classList.remove("gs-on");$("#gsq").blur()}
 // 머리줄의 긴 검색창(사용자 요청 2026-11-23: 맨 위에 길게) — 결과 창은 PC 에선 검색창 바로 아래 같은 폭, 휴대폰에선 머리줄 아래 전체
 function gsPlace(){const c=$("#gs .gs-card"),r=$("#hsearch").getBoundingClientRect();
@@ -926,6 +927,9 @@ function gsLineup(T,q){const out=[];if(!GS.lu)return out;
     if(!hits([...lines,f.ac,f.type,f.structure,f.status].join(" ").toLowerCase(),T))return;const hit=lines.slice(2).find(l=>firstHit(l,q));
     out.push({no:f.no,t:f.fund,st:f.status,s:hit?snippet(hit,q):esc([f.gp,f.ac,f.strategy].filter(x=>x&&x!=="-").join(" · "))})});
   return out.sort((a,b)=>(hits(b.t.toLowerCase(),T)?1:0)-(hits(a.t.toLowerCase(),T)?1:0))}   /* 펀드명에 맞은 것 먼저 */
+// GP 캘린더: 행사 이름·주최·장소·종류. 다가오는 것 먼저
+function gsCal(T,q){if(!GS.gc)return [];const t=today();
+  return GS.gc.items.filter(x=>hits([x.name,x.host,x.org,x.ty,x.city,x.place,x.note,"캘린더 행사"].filter(Boolean).join(" ").toLowerCase(),T)).sort((a,b)=>(GpCal.endOf(a)<t?1:0)-(GpCal.endOf(b)<t?1:0)||GpCal.ord(a).localeCompare(GpCal.ord(b)))}
 // 태핑 플랜(DB tap): 기관·자산군·관심 전략·발언·조건·시점·다음 액션. 누르면 그 자산군 표의 그 기관 줄(Tap.open)
 function gsTap(T,q){const out=[];const D=typeof Tap!=="undefined"&&Tap.data();if(!D)return out;
   D.classes.forEach(c=>(c.items||[]).forEach(i=>{const o=O.find(x=>x.id===i.orgId)||{},lines=[i.strat,i.said,i.cond,i.when,i.act].filter(Boolean).map(String);
@@ -948,14 +952,14 @@ function gsReorg(T,q){const out=[];
    맨 위 묶음 줄(.gs-jump, 붙어 있음 — 누르면 그 묶음으로) */
 function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBody");
   if(q!==GS.q){GS.q=q;GS.more=new Set()}
-  if(!q){B.innerHTML=`<div class="gs-hint"><b>미팅노트·기관·인물·태핑 플랜·위탁 공고·조직 변동·대시보드·리서치·운용보고서·라인업을 한 번에 찾습니다.</b><span>기관 약칭(예: 교공)이나 GP 이름을 한글·영문 어느 쪽으로 써도 찾습니다. 여러 단어는 모두 들어 있는 것만.</span></div>`;return}
+  if(!q){B.innerHTML=`<div class="gs-hint"><b>미팅노트·기관·인물·태핑 플랜·위탁 공고·조직 변동·대시보드·리서치·운용보고서·라인업·GP 캘린더를 한 번에 찾습니다.</b><span>기관 약칭(예: 교공)이나 GP 이름을 한글·영문 어느 쪽으로 써도 찾습니다. 여러 단어는 모두 들어 있는 것만.</span></div>`;return}
   const T=terms(q),LIM=isMob()?3:5,SUB=isMob()?2:3,more=k=>GS.more.has(k),cut=(k,L)=>more(k)?L:L.slice(0,LIM);
   // 순서: 기관명·약칭이 검색어와 같거나 맞는 것 먼저(교공 → 교직원공제회 미팅·기관), 그다음 최근 순
   const orgHit=r=>{const o=orgOf(r.org);return hits([r.org,...(o?[o.name,...(o.aliases||[])]:[])].join(" ").toLowerCase(),T)?1:0};
   const oScore=o=>{const ns=[o.name,...(o.aliases||[])].map(x=>x.toLowerCase());return ns.includes(q)?2:hits(ns.join(" "),T)?1:0};
   const ms=M.filter(r=>hits(hayM(r),T)).sort((a,b)=>orgHit(b)-orgHit(a)||(b.date||"").localeCompare(a.date||""));
   const os=O.filter(o=>hits(hayO(o),T)).sort((a,b)=>oScore(b)-oScore(a)||(lastMeet(b)||"").localeCompare(lastMeet(a)||""));
-  const ps=P.filter(p=>hits(hayP(p),T)).sort((a,b)=>(hits(a.name.toLowerCase(),T)?0:1)-(hits(b.name.toLowerCase(),T)?0:1)),dz=gsDash(T),rs=gsResearch(T,q),rp=gsReports(T,q),lu=gsLineup(T,q);
+  const ps=P.filter(p=>hits(hayP(p),T)).sort((a,b)=>(hits(a.name.toLowerCase(),T)?0:1)-(hits(b.name.toLowerCase(),T)?0:1)),dz=gsDash(T),rs=gsResearch(T,q),rp=gsReports(T,q),lu=gsLineup(T,q),gc=gsCal(T,q);
   const tp=gsTap(T,q),rf=gsRfp(T,q),rg=gsReorg(T,q),G=[];
   const grp=(k,name,n,cnt,body,all)=>G.push({k,name,cnt,h:`<section class="gs-g" data-gk="${k}"><div class="gs-gh"><b>${name}</b><span>${n}</span>${all||""}</div>${body}</section>`});
   const moreB=(k,n,unit)=>n>LIM?`<button type="button" class="link gs-more" data-gmore="${k}" aria-expanded="${more(k)}">${more(k)?"접기":`${n}${unit} 모두 보기`}</button>`:"";
@@ -977,6 +981,7 @@ function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBo
   else if(GS.rpSt==="loading")grp("rp","운용보고서","",0,`<p class="gs-wait">운용보고서 여는 중…</p>`);
   if(lu.length)grp("lu","라인업",`${lu.length}개 펀드`,lu.length,cut("lu",lu).map(x=>`<button type="button" class="gs-it" data-glu="${x.no}"><span class="gs-m"><b>${hl(esc(x.t),q)}${x.st&&x.st!=="-"?` <small>${esc(x.st)}</small>`:""}</b><small>${x.s}</small></span></button>`).join(""),moreB("lu",lu.length,"개 펀드"));
   else if(GS.luSt==="loading")grp("lu","라인업","",0,`<p class="gs-wait">라인업 여는 중…</p>`);
+  if(gc.length)grp("gc","GP 캘린더",`${gc.length}건`,gc.length,cut("gc",gc).map(x=>`<button type="button" class="gs-it" data-ggc="${esc(x.id)}"><span class="gs-d">${esc(GpCal.when(x))}</span><span class="gs-m"><b>${hl(esc(x.name),q)} <small>${esc(x.st)}</small></b><small>${hl(esc([(x.s||x.m).slice(0,4)+"년",x.host,x.ty,GpCal.place(x)].filter(Boolean).join(" · ")),q)}</small></span></button>`).join(""),moreB("gc",gc.length,"건"));
   const J=G.filter(g=>g.cnt);
   B.innerHTML=G.length?(J.length>2?`<nav class="gs-jump" aria-label="찾은 묶음으로">${J.map(g=>`<button type="button" data-gj="${g.k}">${g.name} <b>${g.cnt}</b></button>`).join("")}</nav>`:"")+G.map(g=>g.h).join(""):`<div class="empty">‘${esc(raw.trim())}’ — 찾은 항목이 없습니다.</div>`;
   B.querySelectorAll("[data-gj]").forEach(b=>b.onclick=()=>{const g=B.querySelector(`[data-gk="${b.dataset.gj}"]`);if(g)g.scrollIntoView({block:"start",behavior:smooth()})});
@@ -994,6 +999,7 @@ function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBo
   B.querySelectorAll("[data-gr]").forEach(b=>b.onclick=()=>gsGo(()=>{Research.open(b.dataset.gr);setTab("research")}));
   B.querySelectorAll("[data-grp]").forEach(b=>b.onclick=()=>{const x=rp[+b.dataset.grp];gsGo(()=>{Reports.open(x.k==="f"?{fund:x.id}:{issue:x.key});setTab("reports")})});
   B.querySelectorAll("[data-glu]").forEach(b=>b.onclick=()=>gsGo(()=>{Lineup.open(b.dataset.glu);setTab("lineup")}));
+  B.querySelectorAll("[data-ggc]").forEach(b=>b.onclick=()=>gsGo(()=>{GpCal.open(b.dataset.ggc);setTab("gpcal")}));
   B.querySelectorAll("[data-gall]").forEach(b=>b.onclick=()=>gsGo(()=>{const k=b.dataset.gall,v=raw.trim(),sec=$("#p-"+({m:"meetings",o:"orgs",p:"people"})[k]);if(isMob()&&sec)sec.classList.remove("detail");   /* 휴대폰: 열려 있던 상세 대신 걸러진 목록 */
     if(k==="m"){mResetFilters();$("#mq").value=v;mSel=ms[0].id;setTab("meetings")}
     else if(k==="o"){oStarOnly=false;$("#oType").value="";$("#oq").value=v;oSel=null;setTab("orgs")}
@@ -1018,7 +1024,7 @@ function printDoc(name){name=String(name||"").replace(/[\\/:*?"<>|\u0000-\u001f]
   if(/; wv\)/.test(navigator.userAgent)){toast("이 앱 버전은 인쇄를 지원하지 않습니다 — 앱을 새로 설치하거나 크롬에서 열어 인쇄해 주세요.");return}
   const t0=document.title;let back=()=>{back=()=>{};document.title=t0};document.title=name;addEventListener("afterprint",()=>back(),{once:true});setTimeout(()=>back(),60000);
   try{window.print()}catch(e){back()}}
-const TABL={meetings:"미팅노트",orgs:"기관",people:"인물",demand:"전략수요판",tap:"태핑플랜",dash:"대시보드",research:"리서치",reports:"운용보고서",lineup:"라인업"};
+const TABL={meetings:"미팅노트",orgs:"기관",people:"인물",demand:"전략수요판",tap:"태핑플랜",dash:"대시보드",research:"리서치",reports:"운용보고서",lineup:"라인업",gpcal:"GP캘린더"};
 function printName(){const d=today().replace(/-/g,""),r=tab==="meetings"&&M.find(x=>x.id===mSel),o=tab==="orgs"&&O.find(x=>x.id===oSel),p=tab==="people"&&P.find(x=>x.id===pSel);
   if(r)return `KB_GIS_미팅_${String(r.date||"").replace(/-/g,"")}_${r.org}`;if(o)return `KB_GIS_기관_${o.name}_${d}`;if(p)return `KB_GIS_인물_${p.org}_${p.name}_${d}`;
   const po=tab==="people"&&$("#pOrg").value;return po?`KB_GIS_조직도_${po}_${d}`:`KB_GIS_${TABL[tab]||tab}_${d}`}
@@ -1204,7 +1210,7 @@ document.querySelectorAll("[data-reload]").forEach(el=>{const go=()=>{syncUrl(fa
 /* 캐시 우선 표시(사용자 요청 2026-12-21 '3단계' 13번): 서비스워커가 저장해 둔 사본으로 바로 열고, 새 사본이 늦게 와서 다르면(vault.js onFresh)
    열고 FRESH_MS 안·아직 손대기 전이거나 앱을 내렸을 때 = 새로 열기(기억된 키라 비밀번호 없이, 주소 #탭 그대로), 그 밖엔 아래 알림 줄 '반영'.
    이 기기에 기억하지 않았으면 알림 줄만(다시 열면 비밀번호) */
-const FRESH=new Set(),FRESH_MS=6000,FRESH_N={"data.enc.json":"미팅노트","dash.enc.json":"대시보드","fees.enc.json":"수수료 원장","research.enc.json":"리서치","reports.enc.json":"운용보고서","lineup.enc.json":"라인업","fundnews.enc.json":"펀드 기사"};
+const FRESH=new Set(),FRESH_MS=6000,FRESH_N={"data.enc.json":"미팅노트","dash.enc.json":"대시보드","fees.enc.json":"수수료 원장","research.enc.json":"리서치","reports.enc.json":"운용보고서","lineup.enc.json":"라인업","fundnews.enc.json":"펀드 기사","gpcal.enc.json":"GP 캘린더"};
 let readyAt=0,touched=false;
 ["pointerdown","keydown","wheel"].forEach(t=>addEventListener(t,()=>{if(readyAt)touched=true},{capture:true,passive:true}));
 function freshGo(){location.reload()}

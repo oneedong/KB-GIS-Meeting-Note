@@ -38,6 +38,10 @@ execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join
 const NENC = join(ROOT, 'tests', '_fundnews.enc.json');
 execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join(ROOT, 'tests/fundnews-fixture.json'), NENC, '--salt-from', ENC],
   { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
+// 가상 GP 캘린더(tests/gpcal-fixture.json, scripts/gpcal.mjs merge 출력 형식)도 같은 비밀번호·salt 로
+const GENC = join(ROOT, 'tests', '_gpcal.enc.json');
+execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join(ROOT, 'tests/gpcal-fixture.json'), GENC, '--salt-from', ENC],
+  { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
 // 가상 수수료 원장(tests/fees-fixture.json, fees_build.py 출력 형식)도 같은 비밀번호·salt 로. 맨 뒤 '수수료 원장' 점검 때만 내보낸다
 const FENC = join(ROOT, 'tests', '_fees.enc.json');
 execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', join(ROOT, 'tests/fees-fixture.json'), FENC, '--salt-from', ENC],
@@ -111,7 +115,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
-  const file = p === '/data.enc.json' ? (dataAlt || (serveRekeyed ? join(RKD, 'data.enc.json') : ENC)) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC
+  const file = p === '/data.enc.json' ? (dataAlt || (serveRekeyed ? join(RKD, 'data.enc.json') : ENC)) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC : p === '/gpcal.enc.json' ? GENC
     : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
@@ -124,6 +128,19 @@ const URL_ = `http://localhost:${server.address().port}/`;
 let fail = 0;
 const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); if (!cond) { fail++; if (dbg !== undefined) console.log('      ', dbg); } };
 
+// GP 캘린더 합치기(scripts/gpcal.mjs): 2027년부터·로드쇼 제외·날짜 없는 확정 금지·같은 행사 두 번 금지, 바뀐 날짜는 전 값과 함께
+{
+  const f = (n) => join(ROOT, 'tests', `_gpcal-${n}.json`), cur = JSON.parse(readFileSync(join(ROOT, 'tests/gpcal-fixture.json'), 'utf8'));
+  const run = (patch) => { writeFileSync(f('p'), JSON.stringify(patch)); try { return { o: execFileSync(process.execPath, [join(ROOT, 'scripts/gpcal.mjs'), 'merge', join(ROOT, 'tests/gpcal-fixture.json'), f('p'), f('o'), '--at', '2026-01-12 08:00'], { stdio: 'pipe' }).toString(), d: JSON.parse(readFileSync(f('o'), 'utf8')) }; } catch (e) { return { e: String(e.stderr) }; } };
+  const X = { host: 'Demo Partners', name: 'Demo 서울 세미나', k: 'gp', st: '확정', s: '2027-06-01', ty: '세미나', city: '서울', cc: 'KR', src: '가상' };
+  const g = run({ add: [X], update: [{ id: '2027-b', st: '확정', s: '2027-03-16' }] }), b = g.d && g.d.items.find((x) => x.id === '2027-b');
+  ok('GP 캘린더 합치기: 새 행사·날짜 확정(전 값)·못 찾은 행사에서 빠짐', !!b && b.s === '2027-03-16' && !b.ap && !b.m && b.chg.was === '3월 중순 · 예상' && g.d.items.length === cur.items.length + 1 && g.d.watch.length === 0 && g.d.generatedAt === '2026-01-12 08:00', JSON.stringify(g));
+  const bad = [[{ ...X, s: '2026-12-31' }, '2027년 앞'], [{ ...X, name: 'Demo 로드쇼' }, '로드쇼'], [{ ...X, name: 'Demo NDR Roadshow' }, '로드쇼'], [{ ...X, s: undefined }, '확정은 날짜'], [{ ...X, s: '2027-02-30' }, '날짜 2027-02-30'], [{ ...X, name: 'Sample Annual Investor Meeting 2027' }, '같은 행사'], [{ ...X, url: 'http://x.y' }, 'https']];
+  const r = bad.map(([x, w]) => { const y = run({ add: [x] }); return !!y.e && y.e.includes(w); });
+  ok('GP 캘린더 합치기: 규칙을 어기면 저장하지 않음', r.every(Boolean), JSON.stringify(r));
+  ok('GP 캘린더 합치기: 바뀐 것이 없으면 확인 시각·찾아본 GP 날짜만', (() => { const y = run({ gps: ['가상 GP'], scanned: ['가상 GP'] }); return y.d && y.d.scan[0].at === '2026-01-12' && JSON.stringify(y.d.items) === JSON.stringify(cur.items) && y.o.includes('바뀐 일정 없음'); })());
+  for (const n of ['p', 'o']) { try { unlinkSync(f(n)); } catch {} }
+}
 // 원문 보존 검사: body 가 raw 에 글자 그대로면 통과, 다듬으면 저장 거부
 {
   const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
@@ -1291,6 +1308,33 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.click('#fsBtn');
   ok('글자 크기 크게', await page.evaluate(() => document.documentElement.dataset.fs) === 'l');
   await page.click('#fsBtn'); await page.click('#fsBtn');
+  { // GP 캘린더(2026-12-22): 달력 막대·날짜 미정 칸·목록·거르기·달 고르기·통합 검색
+    const G = '#gcMain', nav = vp.width < 760 ? '.bnav button' : '.tab';
+    ok('GP 캘린더: 메뉴 맨 아래(끝)', await page.evaluate((q) => { const b = [...document.querySelectorAll(q)]; return b[b.length - 1].dataset.tab === 'gpcal'; }, nav));
+    await page.locator(`${nav}[data-tab="gpcal"]`).click(); await page.locator(`${G} .gc-g`).waitFor();
+    const S = () => page.evaluate(() => ({ h: location.hash, mt: document.querySelector('#gcMain .gc-mt h3').textContent, bars: [...document.querySelectorAll('#gcMain .gc-b')].map((b) => b.dataset.gc + '@' + b.style.gridColumn.replace(/ /g, '')), tbd: [...document.querySelectorAll('#gcMain .gc-tbd button')].map((b) => b.dataset.gc), li: [...document.querySelectorAll('#gcMain .gc-list li[data-id]')].map((x) => x.dataset.id), w: document.documentElement.scrollWidth <= innerWidth }));
+    const a = await S();
+    ok('GP 캘린더: 다음 행사의 달을 열고 정해진 날짜만 막대로, 날짜 미정은 점선 칸', a.h === '#gpcal' && a.mt === '2027년 3월' && a.bars.join() === '2027-a@4/5,2027-c@3/7' && a.tbd.join() === '2027-b' && a.li.join() === '2027-a,2027-b,2027-c,2027-d,2027-e' && a.w, JSON.stringify(a));
+    const li = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gcMain .gc-list li[data-id]')].map((x) => [x.dataset.id, x.textContent.replace(/\s+/g, ' ').trim()])));
+    ok('GP 캘린더: 목록 줄 = 날짜·요일·상태·장소', li['2027-a'].includes('3/10') && li['2027-a'].includes('수') && li['2027-a'].includes('확정') && li['2027-a'].includes('서울 · 가상 호텔') && li['2027-b'].startsWith('3월 중순') && li['2027-b'].includes('예상') && li['2027-c'].includes('3/30~4/2'), JSON.stringify(li));
+    ok('GP 캘린더: 공식 페이지는 새 창 링크', await page.evaluate(() => { const x = document.querySelector('#gcMain li[data-id="2027-a"] a'); return x.href === 'https://example.com/aim' && x.target === '_blank' && x.rel.includes('noopener'); }));
+    ok('GP 캘린더: 못 찾은 행사는 접어 둠(작년 날짜)', await page.evaluate(() => { const d = document.querySelector('#gcMain .gc-wt'); return !!d && !d.open && d.textContent.includes('지난 개최 2026년 4/17'); }));
+    await page.click(`${G} [data-mv="1"]`); const n1 = await S();
+    ok('GP 캘린더: 다음 달 — 달을 넘긴 행사가 이어짐', n1.mt === '2027년 4월' && n1.bars.join() === '2027-c@3/7' && n1.li.length === 5, JSON.stringify(n1));
+    await page.click(`${G} .gc-mo [data-m="2027-05"]`); const m5 = await S();
+    ok('GP 캘린더: 달 고르기 — 그 달만, 겹친 날은 두 줄', m5.li.join() === '2027-d,2027-e' && m5.bars.join() === '2027-d@3/5,2027-e@4/5' && await page.evaluate(() => { const [x, y] = [...document.querySelectorAll('#gcMain .gc-b')].map((b) => b.getBoundingClientRect()); return y.top >= x.bottom; }), JSON.stringify(m5));
+    await page.click(`${G} .gc-mo [data-m=""]`); await page.click(`${G} [data-k="gp"]`); const gp = await S();
+    await page.click(`${G} [data-sure]`); const su = await S(); await page.click(`${G} [data-sure]`); await page.click(`${G} [data-k="all"]`); await page.click(`${G} [data-asia]`); const as = await S(); await page.click(`${G} [data-asia]`);
+    ok('GP 캘린더: 거르기(GP 행사·확정만·한국·아시아)', gp.li.join() === '2027-a,2027-b' && su.li.join() === '2027-a' && as.li.join() === '2027-a,2027-b,2027-d,2027-e', JSON.stringify([gp.li, su.li, as.li]));
+    await page.click(`${G} li[data-id="2027-e"] [data-go]`); const go = await S();
+    ok('GP 캘린더: 목록 날짜 → 달력 그 달·강조', go.mt === '2027년 5월' && await page.evaluate(() => document.querySelector('#gcMain .gc-b.on').dataset.gc === '2027-e'), JSON.stringify(go));
+    await page.evaluate(() => { document.querySelector('#gsq').value = 'Demo APAC'; gsOpen(); }); await page.waitForFunction(() => { gsRun(); return !!document.querySelector('[data-ggc]'); });
+    await page.click('[data-ggc="2027-b"]'); await page.waitForFunction(() => document.querySelector('#gs').hidden && document.querySelector('#gcMain li.on'));
+    ok('GP 캘린더: 통합 검색 → 그 행사', (await S()).mt === '2027년 3월' && await page.evaluate(() => document.querySelector('#gcMain li.on').dataset.id === '2027-b' && document.querySelector('#gsq').value === 'Demo APAC'));
+    await page.evaluate(() => { document.querySelector('#gsq').value = ''; });
+    await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-gpcal.png`) });
+    await page.evaluate(() => setTab('meetings'));
+  }
   ok('글자 크기 보통으로 돌아옴', await page.evaluate(() => document.documentElement.dataset.fs) === 'm');
   if (vp.width < 760) {   // 3단계(2026-12-21) 16번: 아래 메뉴 글자 = 글자 크기 설정을 따름 · 알림은 아래 메뉴 위
     const bf = () => page.evaluate(() => getComputedStyle(document.querySelector('.bnav button')).fontSize);

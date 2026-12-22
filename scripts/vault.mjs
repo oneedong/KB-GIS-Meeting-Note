@@ -12,6 +12,7 @@
 //   node scripts/vault.mjs encrypt <SP>/lineup.json lineup.enc.json --salt-from data.enc.json       라인업(kind:"lineup")도 같은 방식
 //   node scripts/vault.mjs encrypt <SP>/fees.json fees.enc.json --salt-from data.enc.json           수수료 원장(kind:"fees")도 같은 방식
 //   node scripts/vault.mjs encrypt <SP>/fundnews.new.json fundnews.enc.json --salt-from data.enc.json 판매·라인업 펀드 기사(kind:"fundnews", scripts/fundnews.mjs)
+//   node scripts/vault.mjs encrypt <SP>/gpcal.new.json gpcal.enc.json --salt-from data.enc.json     GP 캘린더(kind:"gpcal", scripts/gpcal.mjs)
 //   대시보드 암호문 겉에는 기준일(asof, 날짜만)도 적는다 → scripts/dash_hist.mjs(월말 대시보드 보관)
 //
 // 비밀번호: 환경변수 MEETING_DB_PASSWORD, 없으면 터미널에서 입력받는다(화면에 안 보임).
@@ -62,7 +63,7 @@ async function openFile(file, pw) {
   catch (e) { if (e && e.name === 'OperationError') { console.error('비밀번호가 맞지 않습니다.'); process.exit(1); } throw e; }
 }
 
-const counts = (j) => j.kind === 'fundnews' ? `판매·라인업 펀드 기사 ${j.items?.length ?? 0}건 (${j.generatedAt || ''})` : j.kind === 'fees' ? `수수료 원장 ${j.n ?? 0}건 · 쪽 ${j.sheets?.length ?? 0}개 · ${(j.range || []).join(' ~ ')} (${j.generatedAt || ''})` : j.kind === 'lineup' ? `라인업 펀드 ${j.funds?.length ?? 0}개 · 기준일 ${j.asof || '-'} (${j.generatedAt || ''})` : j.kind === 'reports' ? `운용보고서 펀드 ${j.funds?.length ?? 0}개 (${j.generatedAt || ''})` : j.kind === 'research' ? `리서치 ${j.reports?.length ?? 0}개 · ${j.title || ''} ${j.period || ''} (${j.generatedAt || ''})` : j.kind === 'dashboard' ? `대시보드 시트 ${j.sheets?.length ?? 0}개 · 기준일 ${j.asof || '-'} (${j.generatedAt || ''})` : `미팅 ${j.meetings?.length ?? 0} · 기관 ${j.orgs?.length ?? 0} · 인물 ${j.people?.length ?? 0} (${j.generatedAt || '기준시각 없음'})`;
+const counts = (j) => j.kind === 'gpcal' ? `GP 캘린더 ${j.items?.length ?? 0}건 (${j.generatedAt || ''})` : j.kind === 'fundnews' ? `판매·라인업 펀드 기사 ${j.items?.length ?? 0}건 (${j.generatedAt || ''})` : j.kind === 'fees' ? `수수료 원장 ${j.n ?? 0}건 · 쪽 ${j.sheets?.length ?? 0}개 · ${(j.range || []).join(' ~ ')} (${j.generatedAt || ''})` : j.kind === 'lineup' ? `라인업 펀드 ${j.funds?.length ?? 0}개 · 기준일 ${j.asof || '-'} (${j.generatedAt || ''})` : j.kind === 'reports' ? `운용보고서 펀드 ${j.funds?.length ?? 0}개 (${j.generatedAt || ''})` : j.kind === 'research' ? `리서치 ${j.reports?.length ?? 0}개 · ${j.title || ''} ${j.period || ''} (${j.generatedAt || ''})` : j.kind === 'dashboard' ? `대시보드 시트 ${j.sheets?.length ?? 0}개 · 기준일 ${j.asof || '-'} (${j.generatedAt || ''})` : `미팅 ${j.meetings?.length ?? 0} · 기관 ${j.orgs?.length ?? 0} · 인물 ${j.people?.length ?? 0} (${j.generatedAt || '기준시각 없음'})`;
 const usage = () => { console.error('사용법: node scripts/vault.mjs decrypt|encrypt|check … (파일 머리 주석 참고)'); process.exit(2); };
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -88,6 +89,7 @@ if (cmd === 'check') {
   else if (data.kind === 'fees') { if (!Array.isArray(data.sheets) || !data.sheets.length) throw new Error('sheets 배열이 없습니다'); }
   else if (data.kind === 'lineup') { if (!Array.isArray(data.funds) || !data.funds.length) throw new Error('funds 배열이 없습니다'); }
   else if (data.kind === 'fundnews') { if (!Array.isArray(data.items)) throw new Error('items 배열이 없습니다'); }
+  else if (data.kind === 'gpcal') { if (!Array.isArray(data.items)) throw new Error('items 배열이 없습니다'); }
   else for (const k of ['meetings', 'orgs', 'people']) if (!Array.isArray(data[k])) throw new Error(`${k} 배열이 없습니다`);
   const pw = await askPassword('비밀번호: ');
   if (pw.length < 8) { console.error('비밀번호는 8자 이상으로 해 주세요.'); process.exit(1); }

@@ -42,3 +42,7 @@ fn-ok*.json
 *.vcf
 *.vcard
 cards*.json
+# GP 캘린더: 합치기 전후 평문 — 저장소에는 암호문 gpcal.enc.json 만
+gpcal.json
+gpcal.new.json
+gpcal.patch.json

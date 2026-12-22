@@ -307,7 +307,7 @@ body.fresh-on .toast{bottom:calc(70px + env(safe-area-inset-bottom,0px))}
   .gis{font-size:16px}
   .stats{font-size:10.5px}
   .page{padding-block:12px calc(86px + env(safe-area-inset-bottom,0px))}
-  .bnav{display:grid;grid-template-columns:repeat(9,1fr);position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--hdr);border-top:1px solid var(--line);padding:0 max(4px,env(safe-area-inset-left,0px)) env(safe-area-inset-bottom,0px) max(4px,env(safe-area-inset-right,0px))}
+  .bnav{display:grid;grid-template-columns:repeat(10,1fr);position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--hdr);border-top:1px solid var(--line);padding:0 max(4px,env(safe-area-inset-left,0px)) env(safe-area-inset-bottom,0px) max(4px,env(safe-area-inset-right,0px))}
   .bnav button{all:unset;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:500 10.5px var(--f-body);letter-spacing:-.02em;white-space:nowrap;color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
   .bnav button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .bnav button[aria-selected="true"]{color:var(--fg);font-weight:700}
@@ -849,11 +849,12 @@ body.gs-on .band{z-index:31}
    손가락(pointer:coarse): 줄 안의 작은 글자 단추는 모양은 그대로 두고 누르는 자리만 넓힘(::after) — 태핑 플랜 근거 미팅 날짜·기관 이름, 운용보고서 펀드 이름·더 보기, 라인업 기관 칩 등.
    대시보드 차트의 근거 줄(.hb-dr)은 32px 높이로. */
 @media (max-width:760px){
-  .bnav button{font-size:11.5px}
-  :root[data-fs="l"] .bnav button{font-size:min(12.5px,calc((100vw - 8px) / 28.8))}   /* 세 글자 이름이 붙지 않게: 칸(1/9)에 3.2글자까지 */
-  :root[data-fs="xl"] .bnav button{font-size:min(13.5px,calc((100vw - 8px) / 28.8));letter-spacing:-.04em}
+  .bnav button{font-size:min(11.5px,calc((100vw - 8px) / 32))}   /* 열 칸(2026-12-22 GP 캘린더): 세 글자 이름이 붙지 않게 칸(1/10)에 3.2글자까지 */
+  :root[data-fs="l"] .bnav button{font-size:min(12.5px,calc((100vw - 8px) / 32))}
+  :root[data-fs="xl"] .bnav button{font-size:min(13.5px,calc((100vw - 8px) / 31));letter-spacing:-.04em}
   :root[data-fs="xl"] .bnav button svg{width:22px;height:22px}
 }
+@media (max-width:380px){.bnav button{letter-spacing:-.045em}}
 :root[data-fs="l"] .toast,:root[data-fs="l"] .fresh{font-size:14px}
 :root[data-fs="xl"] .toast,:root[data-fs="xl"] .fresh{font-size:15px}
 @media (pointer:coarse){

@@ -33,7 +33,7 @@ jobs:
           fi
       - name: Block plaintext data
         run: |
-          bad=$(git ls-files | grep -Ei '(^|/)(data|dash)\.json$|(^|/)(patch|posts)[^/]*\.json$|(^|/)research(\.src)?\.json$|(^|/)reports(\.src)?\.json$|(^|/)lineup\.json$|(^|/)fees\.json$|(^|/)fundnews(\.new)?\.json$|(^|/)fn-(cand|ok)[^/]*\.json$|^reports-src/|\.pdf$|\.xlsm$|\.xlsx?$|\.plain\.json$|\.csv$|\.txt$|\.eml$|\.zip$|\.vcf$|\.vcard$|(^|/)cards[^/]*\.json$|^live/|^export/' || true)
+          bad=$(git ls-files | grep -Ei '(^|/)(data|dash)\.json$|(^|/)(patch|posts)[^/]*\.json$|(^|/)research(\.src)?\.json$|(^|/)reports(\.src)?\.json$|(^|/)lineup\.json$|(^|/)fees\.json$|(^|/)fundnews(\.new)?\.json$|(^|/)gpcal(\.new|\.patch)?\.json$|(^|/)fn-(cand|ok)[^/]*\.json$|^reports-src/|\.pdf$|\.xlsm$|\.xlsx?$|\.plain\.json$|\.csv$|\.txt$|\.eml$|\.zip$|\.vcf$|\.vcard$|(^|/)cards[^/]*\.json$|^live/|^export/' || true)
           if [ -n "$bad" ]; then echo "::error::평문 데이터 파일이 커밋되어 있습니다: $bad"; exit 1; fi
           if [ -f dash.enc.json ]; then
             node -e "const j=require('./dash.enc.json');if(!j.ct||!j.iv||!j.salt||j.sheets||j.summary)process.exit(1)" \
@@ -54,6 +54,10 @@ jobs:
           if [ -f fundnews.enc.json ]; then
             node -e "const j=require('./fundnews.enc.json');if(!j.ct||!j.iv||!j.salt||j.items)process.exit(1)" \
               || { echo "::error::fundnews.enc.json 이 암호문 형식이 아닙니다"; exit 1; }
+          fi
+          if [ -f gpcal.enc.json ]; then
+            node -e "const j=require('./gpcal.enc.json');if(!j.ct||!j.iv||!j.salt||j.items)process.exit(1)" \
+              || { echo "::error::gpcal.enc.json 이 암호문 형식이 아닙니다"; exit 1; }
           fi
           if [ -f fees.enc.json ]; then
             node -e "const j=require('./fees.enc.json');if(!j.ct||!j.iv||!j.salt||j.sheets)process.exit(1)" \

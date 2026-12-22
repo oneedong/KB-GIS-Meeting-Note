@@ -6,7 +6,7 @@
  *    방금(RECENT 안) 확인한 사본은 기다리지 않는다(알림 뒤 새로 열 때). 네트워크 확인은 HTTP 캐시 + ETag(안 바뀌었으면 304 라 금방).
  *    ?fresh = 네트워크 우선(비밀번호 변경·앱으로 돌아왔을 때 확인) — 달라졌으면 요청한 창에도 알림.
  */
-const CACHE = 'kbnote-v93';
+const CACHE = 'kbnote-v94';
 const DCACHE = 'kbnote-data';
 const WAIT = 1200, RECENT = 60e3;
 
@@ -29,6 +29,8 @@ const SHELL = [
   './lineup.js',
   './tap.css',
   './tap.js',
+  './gpcal.css',
+  './gpcal.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -36,7 +38,7 @@ const SHELL = [
   './icons/apple-touch-icon.png',
 ];
 // 처음 설치 때 사본이 없으면 받아 두는 암호문(없어도 설치는 됨 — 아직 안 올라왔을 수 있음). 암호문이라 기기에 둬도 된다.
-const DATA = ['./data.enc.json', './dash.enc.json', './fees.enc.json', './research.enc.json', './reports.enc.json', './lineup.enc.json', './fundnews.enc.json'];
+const DATA = ['./data.enc.json', './dash.enc.json', './fees.enc.json', './research.enc.json', './reports.enc.json', './lineup.enc.json', './fundnews.enc.json', './gpcal.enc.json'];
 const SHELLP = new Set(SHELL.map((u) => new URL(u, self.location).pathname));
 const isData = (p) => /\.enc\.json$/.test(p) || /\/dash-hist\/index\.json$/.test(p);
 const rel = (p) => { const s = new URL(self.registration.scope).pathname; return p.startsWith(s) ? p.slice(s.length) : p.replace(/^\//, ''); };
