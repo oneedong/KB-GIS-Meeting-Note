@@ -139,6 +139,7 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
   const r = bad.map(([x, w]) => { const y = run({ add: [x] }); return !!y.e && y.e.includes(w); });
   ok('GP 캘린더 합치기: 규칙을 어기면 저장하지 않음', r.every(Boolean), JSON.stringify(r));
   ok('GP 캘린더 합치기: 바뀐 것이 없으면 확인 시각·찾아본 GP 날짜만', (() => { const y = run({ gps: ['가상 GP'], scanned: ['가상 GP'] }); return y.d && y.d.scan[0].at === '2026-01-12' && JSON.stringify(y.d.items) === JSON.stringify(cur.items) && y.o.includes('바뀐 일정 없음'); })());
+  ok('GP 캘린더 합치기: 부서 관련 주최 목록은 통째로 바꿈, 빈 이름은 막음', (() => { const y = run({ rel: ['가상 학회'] }), z = run({ rel: [''] }); return y.d && y.d.rel.join() === '가상 학회' && !!z.e && z.e.includes('rel'); })());
   for (const n of ['p', 'o']) { try { unlinkSync(f(n)); } catch {} }
 }
 // 원문 보존 검사: body 가 raw 에 글자 그대로면 통과, 다듬으면 저장 거부
@@ -1326,6 +1327,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.click(`${G} .gc-mo [data-m=""]`); await page.click(`${G} [data-k="gp"]`); const gp = await S();
     await page.click(`${G} [data-sure]`); const su = await S(); await page.click(`${G} [data-sure]`); await page.click(`${G} [data-k="all"]`); await page.click(`${G} [data-asia]`); const as = await S(); await page.click(`${G} [data-asia]`);
     ok('GP 캘린더: 거르기(GP 행사·확정만·한국·아시아)', gp.li.join() === '2027-a,2027-b' && su.li.join() === '2027-a' && as.li.join() === '2027-a,2027-b,2027-d,2027-e', JSON.stringify([gp.li, su.li, as.li]));
+    await page.click(`${G} [data-dep]`); const dp = await S(), dn = await page.locator(`${G} [data-k="all"] small`).textContent(); await page.click(`${G} [data-dep]`);
+    ok('GP 캘린더: 부서 관련 = GP 행사 + 정해 둔 업계 주최', dp.li.join() === '2027-a,2027-b,2027-c,2027-d' && dn === '4' && dp.w && (await S()).li.length === 5, JSON.stringify([dp, dn]));
     await page.click(`${G} li[data-id="2027-e"] [data-go]`); const go = await S();
     ok('GP 캘린더: 목록 날짜 → 달력 그 달·강조', go.mt === '2027년 5월' && await page.evaluate(() => document.querySelector('#gcMain .gc-b.on').dataset.gc === '2027-e'), JSON.stringify(go));
     await page.evaluate(() => { document.querySelector('#gsq').value = 'Demo APAC'; gsOpen(); }); await page.waitForFunction(() => { gsRun(); return !!document.querySelector('[data-ggc]'); });

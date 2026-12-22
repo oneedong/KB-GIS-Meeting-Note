@@ -3,6 +3,7 @@
  *   규칙: 2027년부터, 로드쇼 제외, GP 공식행사는 다. 날짜가 공지되지 않은 것은 '예상'으로만(날짜를 지어내지 않음).
  * 데이터: gpcal.enc.json (미팅노트 DB와 같은 비밀번호·salt. scripts/gpcal.mjs 로 합치고 점검 → scripts/vault.mjs) — 매일 예약 작업이 갱신, docs/GPCAL.md
  *   items[] = { id, host, name, k:"gp"|"ind", st:"확정"|"예상", s, e?, m?+ap?(날짜 모름), ty, city, cc, place?, url?, src, note?, org?, at, chg? }
+ *   rel[] = 부서 관련 업계 주최(PEI·PERE·AIMA, 사용자 요청 2026-12-22) — '부서 관련' 거르기 = GP 행사 + 이 주최의 업계 행사
  *   watch[] = 작년에 있었지만 2027년 날짜를 아직 못 찾은 행사 { host, name, last, city, note? }
  * 화면: 달 고르기 줄 → 달력(정해진 날짜만 막대로, 날짜 미정은 달력 위 점선 칸) + 목록(달별). 지난 행사는 접어 둔다.
  */
@@ -12,7 +13,7 @@ const GpCal = (() => {
   const LS = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   const DAY = 864e5, WD = ["일", "월", "화", "수", "목", "금", "토"], NEW = 7;
   let D = null, state = "idle", err = "", loadP = null;
-  let kind = LS.get("kbnote-gck", "all"), asia = LS.get("kbnote-gca", "") === "1", sure = false;
+  let kind = LS.get("kbnote-gck", "all"), asia = LS.get("kbnote-gca", "") === "1", dep = LS.get("kbnote-gcd", "") === "1", sure = false;
   let mon = "", view = "", sel = "";   // mon = 고른 달("" 전체), view = 달력에 보이는 달, sel = 강조할 행사
 
   function ensure() {
@@ -33,7 +34,7 @@ const GpCal = (() => {
   }
   function render() { if (!D && state !== "loading" && state !== "error") ensure(); paint(); }
   // 통합 검색에서 고른 행사: 거르기를 풀고 그 달로
-  function open(id) { sel = id; kind = "all"; asia = sure = false; mon = ""; const x = D && D.items.find((y) => y.id === id); if (x) view = monOf(x); }
+  function open(id) { sel = id; kind = "all"; asia = dep = sure = false; mon = ""; const x = D && D.items.find((y) => y.id === id); if (x) view = monOf(x); }
 
   const now = () => (typeof today === "function" ? today() : new Date().toISOString().slice(0, 10));
   const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -48,7 +49,10 @@ const GpCal = (() => {
   const place = (x) => [x.city, x.place].filter(Boolean).join(" · ");
   const ASIA = new Set(["KR", "JP", "SG", "HK", "CN", "TW", "AU", "NZ", "IN", "TH", "MY", "ID", "VN", "PH"]);
   const inAsia = (x) => ASIA.has(x.cc);
-  const pick = (x) => (kind === "all" || x.k === kind) && (!asia || inAsia(x)) && (!sure || x.st === "확정");
+  const hasRel = () => !!(D.rel && D.rel.length);
+  const inDep = (x) => x.k === "gp" || !hasRel() || D.rel.includes(x.host);
+  const chips = (x) => (!dep || inDep(x)) && (!asia || inAsia(x)) && (!sure || x.st === "확정");
+  const pick = (x) => (kind === "all" || x.k === kind) && chips(x);
   const shift = (m, n) => { const [y, k] = m.split("-").map(Number); return iso(Date.UTC(y, k - 1 + n, 1)).slice(0, 7); };
   const minMon = () => { const f = D.items.map(monOf).sort()[0] || "2027-01"; return f.slice(0, 4) + "-01"; };
   const maxMon = () => { const l = D.items.map((x) => endOf(x).slice(0, 7)).sort().pop() || "2027-12"; return l.slice(0, 4) + "-12"; };
@@ -112,11 +116,11 @@ const GpCal = (() => {
     const L = D.items.filter(pick), t = now();
     if (!view) { const n = L.filter((x) => endOf(x) >= t).sort((a, b) => ord(a).localeCompare(ord(b)))[0]; view = clamp(n ? monOf(n) : t.slice(0, 7)); }
     const yr = view.slice(0, 4), ys = [...new Set(D.items.map((x) => monOf(x).slice(0, 4)))].sort();
-    const nk = (k) => D.items.filter((x) => (k === "all" || x.k === k) && (!asia || inAsia(x)) && (!sure || x.st === "확정")).length;
+    const nk = (k) => D.items.filter((x) => (k === "all" || x.k === k) && chips(x)).length;
     const ms = Array.from({ length: 12 }, (_, i) => `${yr}-${String(i + 1).padStart(2, "0")}`);
     el.innerHTML = `<div class="gc-head"><h2>GP 캘린더 <small>${h(minMon().slice(0, 4))}년부터</small></h2><span class="gc-as">마지막 확인 ${h(md(D.generatedAt) + " " + D.generatedAt.slice(11, 16))}</span></div>
       <div class="gc-bar"><div class="seg" role="group" aria-label="구분">${[["all", "전체"], ["gp", "GP 행사"], ["ind", "업계 행사"]].map(([k, n]) => `<button type="button" data-k="${k}" aria-pressed="${kind === k}">${n} <small>${nk(k)}</small></button>`).join("")}</div>
-        <button type="button" class="qbtn" data-asia aria-pressed="${asia}">한국·아시아</button><button type="button" class="qbtn" data-sure aria-pressed="${sure}">확정만</button></div>
+        ${hasRel() ? `<button type="button" class="qbtn" data-dep aria-pressed="${dep}" title="${h(`GP 행사와 ${D.rel.join("·")} 행사`)}">부서 관련</button>` : ""}<button type="button" class="qbtn" data-asia aria-pressed="${asia}">한국·아시아</button><button type="button" class="qbtn" data-sure aria-pressed="${sure}">확정만</button></div>
       <div class="gc-yr">${ys.length > 1 ? `<div class="seg sm" role="group" aria-label="연도">${ys.map((y) => `<button type="button" data-y="${y}" aria-pressed="${y === yr}">${y}</button>`).join("")}</div>` : ""}<div class="gc-mo" role="group" aria-label="달"><button type="button" class="all" data-m="" aria-pressed="${!mon}">전체<small>${L.length}</small></button>${ms.map((k) => { const n = L.filter((x) => monOf(x) === k).length; return `<button type="button" data-m="${k}" aria-pressed="${mon === k}"${n ? "" : ' class="z"'}>${+k.slice(5)}월<small>${n || ""}</small></button>`; }).join("")}</div></div>
       <div class="gc-wrap"><div class="gc-cal">${monthHtml(L)}</div><div class="gc-list">${listHtml(L)}${watchHtml()}</div></div>`;
     wire(el);
@@ -125,6 +129,7 @@ const GpCal = (() => {
   function wire(el) {
     const on = (q, f) => el.querySelectorAll(q).forEach((b) => { b.onclick = () => f(b); });
     on("[data-k]", (b) => { kind = b.dataset.k; LS.set("kbnote-gck", kind); paint(); });
+    on("[data-dep]", () => { dep = !dep; LS.set("kbnote-gcd", dep ? "1" : ""); paint(); });
     on("[data-asia]", () => { asia = !asia; LS.set("kbnote-gca", asia ? "1" : ""); paint(); });
     on("[data-sure]", () => { sure = !sure; paint(); });
     on("[data-y]", (b) => { view = clamp(b.dataset.y + view.slice(4)); if (mon) mon = view; paint(); });
@@ -137,5 +142,5 @@ const GpCal = (() => {
     on("[data-org]", (b) => { if (typeof goOrg === "function") goOrg(b.dataset.org); });
   }
   const L_has = (id) => { const x = D.items.find((y) => y.id === id); return !!x && monOf(x) === mon; };
-  return { render, data, open, when, place, ord, endOf, _st: () => ({ kind, asia, sure, mon, view, sel }) };
+  return { render, data, open, when, place, ord, endOf, _st: () => ({ kind, asia, dep, sure, mon, view, sel }) };
 })();

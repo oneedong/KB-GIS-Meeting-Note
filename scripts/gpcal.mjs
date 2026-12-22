@@ -6,7 +6,7 @@
 //   node scripts/gpcal.mjs next  <SP>/gpcal.json [10]                         오늘 찾아볼 GP(찾은 지 오래된 것부터) — 거래 있는 GP 목록은 암호문 안(scan)
 //   node scripts/gpcal.mjs check <SP>/gpcal.json
 //
-// patch = { add:[일정], update:[{id, …바꿀 칸}], remove:[{id, why}], watch:[…](통째로 바꿈), scanned:["GP 이름"], gps:["새 GP"] } — 비어 있어도 된다(확인한 시각만 바뀜).
+// patch = { add:[일정], update:[{id, …바꿀 칸}], remove:[{id, why}], watch:[…](통째로 바꿈), scanned:["GP 이름"], gps:["새 GP"], rel:["부서 관련 업계 주최"](통째로 바꿈) } — 비어 있어도 된다(확인한 시각만 바뀜).
 // 일정 = { host, name, k:"gp"|"ind", st:"확정"|"예상", s:"YYYY-MM-DD", e?, ap?:"5월 중순", m?:"YYYY-MM", ty, city, cc, place?, url?, src, note?, org? }
 //   확정 = s(시작일)가 있다. 날짜를 모르는 예상 = s 없이 m(달) + ap(때를 적은 글자) — 날짜를 지어내지 않는다.
 //   cc = 나라 두 글자(KR·JP·SG·HK·AU·US·GB…). org = 앱 기관 이름이 host 와 다를 때만.
@@ -62,13 +62,14 @@ export function checkAll(d) {
   if (d.kind !== 'gpcal' || !Array.isArray(d.items)) return ['gpcal 형식이 아님'];
   d.items.forEach((x) => problems(x).forEach((p) => e.push(`${x.id || x.name}: ${p}`)));
   e.push(...dups(d.items));
+  if (d.rel && !(Array.isArray(d.rel) && d.rel.every((x) => typeof x === 'string' && x.trim()))) e.push('rel 은 주최 이름 목록');
   (d.watch || []).forEach((w) => { if (!w.host || !w.name || !w.last) e.push(`watch: host·name·last 가 있어야 함(${w.name || '?'})`); if (ROAD.test(w.name)) e.push('watch: 로드쇼는 넣지 않음'); });
   return e;
 }
 export function merge(cur, patch, at) {
   const day = at.slice(0, 10), d = cur ? structuredClone(cur) : { kind: 'gpcal', v: 1, base: day, items: [], watch: [] };
   const log = [], err = [];
-  for (const k of Object.keys(patch)) if (!['add', 'update', 'remove', 'watch', 'scanned', 'gps'].includes(k)) err.push(`patch: 모르는 칸 ${k}`);
+  for (const k of Object.keys(patch)) if (!['add', 'update', 'remove', 'watch', 'scanned', 'gps', 'rel'].includes(k)) err.push(`patch: 모르는 칸 ${k}`);
   for (const r of patch.remove || []) {
     const i = d.items.findIndex((x) => x.id === r.id);
     if (i < 0) { err.push(`remove: 없는 id ${r.id}`); continue; }
@@ -94,6 +95,7 @@ export function merge(cur, patch, at) {
     d.items.push(x); log.push(`+ 새로 ${x.s || x.m ? when(x) : '?'} ${x.name} (${x.st})`);
   }
   if (patch.watch) d.watch = patch.watch;
+  if (patch.rel) d.rel = patch.rel;   // 화면 '부서 관련' = GP 행사 + 이 주최의 업계 행사
   // 돌아가며 찾는 GP(거래 있는 GP — 순서가 곧 중요도): gps = 새로 넣음, scanned = 오늘 찾아봄
   d.scan = d.scan || [];
   for (const g of patch.gps || []) if (!d.scan.some((x) => x.gp === g)) d.scan.push({ gp: g, at: '' });
