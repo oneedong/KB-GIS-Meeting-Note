@@ -508,6 +508,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#gate').waitFor({ state: 'hidden' });
   ok('맞는 비밀번호로 열림', (await page.locator('#mList .item').count()) === 2);
   ok('건수 표시', (await page.textContent('#stats')).includes('미팅 2'));
+  ok('앱 마크: 화면이 준비되면 옅어지며 사라지고, 사라지는 동안에도 누를 수 있음', await page.evaluate(() => { const m = document.querySelector('#mark'); return m.classList.contains('out') && getComputedStyle(m).pointerEvents === 'none'; })
+    && await page.waitForFunction(() => { const m = document.querySelector('#mark'); return getComputedStyle(m).visibility === 'hidden' && getComputedStyle(m.querySelector('img')).opacity === '0'; }, null, { timeout: 5000 }).then(() => true, () => false));
   ok('지난 방문 이후 새 미팅 NEW 표시', (await page.locator('#mList .badge.new').count()) === 2 && await page.locator('#mNewOnly').isVisible());
   ok('추가 버튼 숨김(읽기 전용)', !(await page.locator('#mNew').isVisible()));
   const theme = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor].join(' '));

@@ -31,6 +31,17 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.6;word-break:keep-all;overflow-wrap:break-word;font-variant-numeric:tabular-nums;accent-color:var(--kb-gray);-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--hdr)}
+/* 앱 마크(사용자 요청 2026-12-23: 새로고침할 때 앱 마크가 옅게 페이드아웃) — 열거나 새로고침하면 가운데 보였다가, 화면이 준비되면(vault.js markOut)
+   바탕이 먼저 걷히고 마크가 천천히 옅어진다. 사라지는 동안에도 화면은 바로 누를 수 있다. 8초 넘게 못 열면 까닭과 '다시 열기' */
+.mark{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:var(--bg)}
+.mark img{width:88px;height:88px}
+.mark span{height:0;opacity:0;visibility:hidden;text-align:center;line-height:1.7;color:var(--muted);animation:markslow .3s 8s forwards}
+.mark a{display:inline-block;margin-top:10px;color:var(--fg);font-weight:700}
+@keyframes markslow{to{opacity:1;visibility:visible}}
+.mark.out{background:transparent;visibility:hidden;pointer-events:none;transition:background-color .35s ease-out,visibility 0s 1s}
+.mark.out span{display:none}
+.mark.out img{opacity:0;transform:scale(1.06);transition:opacity .9s ease-out,transform .9s ease-out}
+@media (prefers-reduced-motion:reduce){.mark.out img{transform:none}}
 .svgdefs{position:absolute;width:0;height:0;overflow:hidden}
 /* 머리줄 = 흰 지면 + 아래 가는 선(KB GIS Market 과 같음). 로고 = KB증권 + | GIS */
 .band{background:var(--hdr);color:var(--fg);border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
@@ -993,7 +1004,7 @@ body.gs-on .band{z-index:31}
     --r-high:#B83224;--r-mid:#B5590C;--r-good:#2F7A4F;--r-low:#A39B8E;--r-rule:#4A443B;--r-head:#FAF8F4;--r-hover:#FBFAF6;--r-press:#FFFFFF;color-scheme:light}
   html,body{background:#fff!important}
   body{padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  body::before,.band,.tabs,.bnav,.asofln,.fab,.topbtn,.toast,.fresh,.gs,.gate,.backbar,.fixq,.dd-wrap,.head .actions,.split>.side,.o-jump,
+  body::before,.mark,.band,.tabs,.bnav,.asofln,.fab,.topbtn,.toast,.fresh,.gs,.gate,.backbar,.fixq,.dd-wrap,.head .actions,.split>.side,.o-jump,
   .mbody>.pn,.mbody .seg,.m-tools,.qbtn.o-rcall,.wb-ok,.lu-cart,.dz-nav{display:none!important}
   .page{zoom:1!important;max-width:none!important;margin:0!important;padding:0!important}
   .split:not([hidden]){display:block!important}

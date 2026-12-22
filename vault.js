@@ -13,6 +13,9 @@ const Vault = (() => {
   const DATA = "data.enc.json", IDB = "kb-gis-meeting-note", STORE = "keys", SLOT = "data";
   const KEEP_DAYS = 30, DAY = 864e5, RECHECK_MIN = 60;
   const el = (s) => document.querySelector(s);
+  // 암호문은 나머지 앱 파일을 기다리지 않고 먼저 받기 시작한다(느린 망의 첫 방문 — boot 가 이어받음)
+  const early = window.crypto && crypto.subtle ? fetch(DATA, { cache: "no-store" }) : null;
+  if (early) early.catch(() => {});
   let cur = null;   // 지금 열린 DB의 키(메모리에만) — 같은 비밀번호로 잠근 추가 파일(대시보드)을 여는 데 쓴다
   let keptAt = 0;   // 이 기기에 기억한 시각(기억 안 했으면 0)
   let gEnv = null, onFreshCb = null, bootStale = false;   // 비밀번호 화면이 열 사본 · 새 사본 알림 받을 곳 · 여는 중에 새 사본이 옴
@@ -54,9 +57,12 @@ const Vault = (() => {
     return JSON.parse(new TextDecoder().decode(buf));
   }
 
+  // 앱 마크 거두기(app.css .mark) — 한 번 그려진 뒤에 옅어지게 두 프레임 뒤
+  const markOut = () => requestAnimationFrame(() => requestAnimationFrame(() => { const m = el("#mark"); if (m) m.classList.add("out"); }));
+
   function showGate(env, onData, note) {
     const gate = el("#gate"), form = el("#gateForm"), pw = el("#pw"), btn = el("#unlock"), msg = el("#gateMsg");
-    gate.hidden = false; gEnv = env;
+    gate.hidden = false; gEnv = env; markOut();
     el("#gateAsof").textContent = env && env.generatedAt ? `${env.generatedAt} 업데이트` : "";
     msg.textContent = note || "";
     if (!env) { form.querySelectorAll("input,button").forEach((x) => x.disabled = true); return; }
@@ -161,7 +167,7 @@ const Vault = (() => {
     if (!(window.crypto && crypto.subtle)) return showGate(null, onData, "보안 연결(https) 주소에서만 열 수 있습니다.");
     let env;
     try {
-      const r = await fetch(DATA, { cache: "no-store" });
+      const r = await early;
       if (!r.ok) throw new Error(String(r.status));
       env = await r.json();
     } catch (e) {
@@ -180,7 +186,7 @@ const Vault = (() => {
           keptAt = saved.t || Date.now();
           if (!saved.t) await putKey({ key: saved.key, salt: env.salt, iter: env.iter, t: keptAt });   // 기한이 생기기 전에 기억한 키 → 오늘부터 셈
           lockTitle();
-          onData(data); stale(); return;
+          onData(data); markOut(); stale(); return;
         } catch (e) { await delKey(); note = PWCHG; }
       }
     }
