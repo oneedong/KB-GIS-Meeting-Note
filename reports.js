@@ -415,15 +415,19 @@ const Reports = (() => {
   // ── 이슈자산 표(요약·이슈자산 보기·펀드 한 장에서 같이 씀) ──
   // 줄 = <details class="rp-is">: summary 가 표의 한 줄(수준 · 자산·유형 · 현황 · 핵심 수치 · 추이 · (펀드)), 펼치면 바로 아래에 상세
   // gr.k = 펼침 기억 키(펀드별 묶음은 '자산@펀드'), gr.key = 자산 키(통합 검색·'자세히'로 열 때), gr.also = 같은 자산이 나오는 다른 펀드
+  // 보도 참고(2026-12-23, 사용자 요청: '밑에 참고 달아서 글씨 색을 다르게') = news { t 한 줄, x 확인 내용, src: [{ t 매체, date, url }] }
+  //   보고서 문구는 그대로 두고 현황 바로 밑에 파란 글씨 + 기사 링크. 자산이 같은지 확인한 것만 넣는다(docs/REPORTS.md)
+  const newsOf = (gr) => (gr.entries.find((e) => e.news && has(e.news.t)) || {}).news;
+  const newsSrc = (s) => { const n = h(s.t) + (has(s.date) ? " " + h(ymd(s.date)) : ""); return /^https:\/\//.test(s.url || "") ? `<a href="${h(s.url)}" target="_blank" rel="noopener noreferrer">${n}</a>` : n; };
   const issueHead = (wf) => `<div class="rp-ih" aria-hidden="true"><span class="rp-c-lv">수준</span><span class="rp-c-n">자산 · 소재지 · 분류</span><span class="rp-c-x">현황</span><span class="rp-c-m">핵심 수치 · 익스포저</span><span class="rp-c-t">추이</span>${wf ? `<span class="rp-c-f">펀드</span>` : ""}<span class="rp-c-c"></span></div>`;
   const issueTable = (list, wf) => `<div class="rp-it${wf ? " wf" : ""}">${issueHead(wf)}${list.map((x) => issueRow(x, wf)).join("")}</div>`;
   function issueRow(gr, wf) {
     const e = gr.entries[0], types = [...new Set(gr.entries.flatMap((x) => arr(x.type)))], k = gr.k || gr.key, open = OPEN.has(k) || OPEN.has(gr.key);
-    const metric = arr(e.metrics)[0], loc = locOf(gr), cls = [...new Set(gr.entries.map((x) => x.cls && x.cls.t).filter(Boolean))];
+    const metric = arr(e.metrics)[0], loc = locOf(gr), news = newsOf(gr), cls = [...new Set(gr.entries.map((x) => x.cls && x.cls.t).filter(Boolean))];
     return `<details class="rp-is rp-is--${h(gr.level)}" data-k="${h(k)}" data-base="${h(gr.key)}"${open ? " open" : ""}>
       <summary><span class="rp-c-lv">${lvTag(gr.level)}</span>
         <span class="rp-c-n"><b>${h(gr.name)}</b><span class="rp-loc${loc ? "" : " na"}">${loc ? h(locTxt(loc)) : "소재지 미기재"}</span>${cls.map((t) => `<span class="rp-cls">${h(t)}</span>`).join("")}${types.length ? `<span class="rp-ty">${types.map(h).join(" · ")}</span>` : ""}${!wf && gr.also && gr.also.length ? `<span class="rp-sh" title="${h(gr.also.join(", "))}에도 있음">공통 · ${h(gr.also.join(", "))}</span>` : ""}</span>
-        <span class="rp-c-x">${h(e.summary || "")}</span>
+        <span class="rp-c-x"><span class="rp-sum">${h(e.summary || "")}</span>${news ? `<span class="rp-news"><b>참고 · 보도</b> ${h(news.t)}${arr(news.src).length ? ` <span class="rp-news-s">(${arr(news.src).map(newsSrc).join(" · ")})</span>` : ""}</span>` : ""}</span>
         <span class="rp-c-m">${has(metric) ? `<span>${h(metric)}</span>` : ""}${has(e.exposure) ? `<small>${h(e.exposure)}</small>` : ""}</span>
         <span class="rp-c-t">${trTag(gr.trend)}</span>
         ${wf ? `<span class="rp-c-f">${gr.funds.map((f) => `<span>${h(f)}</span>`).join("")}${gr.funds.length > 1 ? `<span class="rp-sh">공통</span>` : ""}</span>` : ""}
@@ -435,7 +439,7 @@ const Reports = (() => {
     const hist = arr(x.history).filter((v) => v && (v.d || v.t)), ms = arr(x.metrics).filter(has);
     const loc = locOf(x);
     const meta = [["소재지", loc ? `${locTxt(loc)} — ${[LKIND[loc.k], loc.src].filter(has).join(", ")}` : "미기재"], has(x.exposure) && ["익스포저", x.exposure], has(x.asOf || x.fundAsOf) && ["기준", x.asOf || ymd(x.fundAsOf)],
-      ["운용사 분류", x.cls ? rj(x.cls.t, x.cls.who, x.cls.asOf) : "이슈자산으로 분류하지 않음" + (has(x.noCls) ? " — " + x.noCls : "")], x.cls && has(x.cls.src) && ["분류 근거", x.cls.src]].filter(Boolean);
+      ["운용사 분류", x.cls ? rj(x.cls.t, x.cls.who, x.cls.asOf) : "이슈자산으로 분류하지 않음" + (has(x.noCls) ? " — " + x.noCls : "")], x.cls && has(x.cls.src) && ["분류 근거", x.cls.src], x.news && has(x.news.x) && ["보도 확인", x.news.x]].filter(Boolean);
     const note = [has(x.related) && h(x.related), x.auto && "GP 보고서 기재 목록(Watchlist·Non-accrual)에서 옮긴 항목이라 수준·추이는 기본값입니다."].filter(Boolean).join(" ");
     return `<div class="rp-en">
       ${showFund ? `<div class="rp-en-h"><button type="button" class="link" data-fund="${h(x.fid)}">${h(x.fund)}</button>${lvTag(x.level)}</div>` : ""}

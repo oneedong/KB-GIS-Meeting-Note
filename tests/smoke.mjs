@@ -856,6 +856,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await R.locator('> summary').click(); await R.locator('details.rp-is > summary').click();
     ok('운용보고서: 소재지 — 이름 아래 국가·지역(본사 표시), 없으면 미기재', (await page.locator('#rpj-iss .rp-loc').allTextContents()).join('|') === '독일 · 가상주 가상시|미국 · 가상주 본사|소재지 미기재|소재지 미기재', JSON.stringify(await page.locator('#rpj-iss .rp-loc').allTextContents()));
     ok('운용보고서: 그 외 모니터링 펼치면 분류하지 않은 까닭 · 가로 넘침 없음', (await R.locator('.rp-meta').innerText()).includes('가상 회신 이슈자산 목록에 없음') && (await noX()));
+    const nw = await R.locator('.rp-news').evaluate((n) => { const s = n.previousElementSibling, a = n.querySelector('a'), c = (e) => getComputedStyle(e).color; return { t: n.textContent, below: n.getBoundingClientRect().top >= s.getBoundingClientRect().bottom, sum: s.className, diff: c(n) !== c(s), href: a.href, rel: a.rel, tg: a.target }; });
+    ok('운용보고서: 보도 참고 — 현황 바로 밑, 다른 글씨 색, 매체·날짜 링크 · 펼치면 보도 확인', nw.t === '참고 · 보도 가상 차주가 가상 자산을 대주에 넘긴다는 보도 (가상 매체 26.4.17)' && nw.below && nw.sum === 'rp-sum' && nw.diff
+      && nw.href === 'https://example.com/virtual' && nw.rel === 'noopener noreferrer' && nw.tg === '_blank' && (await page.locator('#rpj-iss .rp-news').count()) === 1 && (await R.locator('.rp-meta').innerText()).includes('가상 보고서와 이름·위치·대주가 같음'), JSON.stringify(nw));
     await R.locator('details.rp-is > summary').click(); await R.locator('> summary').click();
   }
   ok('운용보고서: 펀드 쪽 GP 보고서 기재(바로가기·출처 칸)', (await page.textContent('#rpMain .rp-jump [data-jump="gp"]')) === 'GP 보고서 기재 2' && (await page.locator('#rpj-gp td.c-src .rp-pub').allTextContents()).join('|') === 'SEC 공시|투자자 한정');

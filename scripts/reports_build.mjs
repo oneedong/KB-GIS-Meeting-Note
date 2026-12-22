@@ -81,9 +81,16 @@ const clean = funds.map((f, i) => {
         if (!LKIND.includes(loc.k)) e(`이슈자산 '${x.asset}' loc.k(기준)는 ${LKIND.join('|')} (지금 '${loc.k || ''}')`);
         for (const k of ['c', 'src']) if (!loc[k]) e(`이슈자산 '${x.asset}' loc.${k}(${{ c: '국가', src: '근거 자료' }[k]})가 비었습니다`); }
     } else w(`이슈자산 '${x.asset}' 소재지(loc)가 없습니다 — 화면에 '소재지 미기재'`);
+    // news = 보도 참고 { t 한 줄, x 확인 내용(자산 일치 근거·보도에 없는 것), src: [{ t 매체, date, url }] } — docs/REPORTS.md '보도 참고'
+    let news = null;
+    if (x.news != null) {
+      news = { t: str(x.news.t), x: str(x.news.x), src: (Array.isArray(x.news.src) ? x.news.src : []).map((s) => ({ t: str(s && s.t), date: str(s && s.date), url: str(s && s.url) })) };
+      for (const k of ['t', 'x']) if (!news[k]) e(`이슈자산 '${x.asset}' news.${k}(${{ t: '참고 한 줄', x: '자산이 같다는 근거' }[k]})가 비었습니다`);
+      if (!news.src.length || news.src.some((s) => !s.t || !/^\d{4}-\d{2}-\d{2}$/.test(s.date || '') || !/^https:\/\//.test(s.url || ''))) e(`이슈자산 '${x.asset}' news.src 는 [{ t 매체, date YYYY-MM-DD, url https:// }] 하나 이상`);
+    }
     return { asset: str(x.asset), type: arr(x.type).map(str).filter(Boolean), level: x.level, trend, exposure: str(x.exposure), asOf: str(x.asOf),
       summary: str(x.summary), metrics: arr(x.metrics).map(str).filter(Boolean), history: arr(x.history).filter((hh) => hh && (hh.d || hh.t)).map((hh) => ({ d: str(hh.d), t: str(hh.t) })),
-      gp: str(x.gp), question: str(x.question), related: str(x.related), ...(loc ? { loc } : {}), ...(cls ? { cls } : {}), ...(str(x.noCls) ? { noCls: str(x.noCls) } : {}) };
+      gp: str(x.gp), question: str(x.question), related: str(x.related), ...(loc ? { loc } : {}), ...(news ? { news } : {}), ...(cls ? { cls } : {}), ...(str(x.noCls) ? { noCls: str(x.noCls) } : {}) };
   });
   o.flags = arr(f.flags).map((x, j) => {
     if (!LV.includes(x.level)) e(`flags[${j}] level 은 ${LV.join('|')}`);
