@@ -14,8 +14,18 @@
    "asOf": "2026-03-31",
    "period": "1Q26",
    "asOfNote": "가상 기준일 메모 — 역외 NAV 1분기 지연",
-   "hold": { "vi": ["샘플에이엠"] },
-   "resolved": [{ "t": "가상 해소된 요청", "by": "4Q25", "note": "가상 해소 메모" }],
+   "hold": {
+    "vi": [
+     "샘플에이엠"
+    ]
+   },
+   "resolved": [
+    {
+     "t": "가상 해소된 요청",
+     "by": "4Q25",
+     "note": "가상 해소 메모"
+    }
+   ],
    "A": {
     "off": "Fake Credit Fund LP",
     "gp": "Demo Partners",
@@ -125,13 +135,17 @@
      ],
      "gp": "가상 GP 대응",
      "question": "가상 LP 확인 질문",
-     "related": "가상 관련 메모"
+     "related": "가상 관련 메모",
+     "cls": {
+      "t": "이슈자산",
+      "who": "샘플자산운용",
+      "asOf": "2026-03-31",
+      "src": "가상 운용사 회신"
+     }
     },
     {
      "asset": "Shared Borrower LLC",
-     "type": [
-      "GP Watchlist 등급 4"
-     ],
+     "type": [],
      "level": "mid",
      "trend": "신규",
      "exposure": "비중 0.5%",
@@ -143,6 +157,25 @@
      "gp": null,
      "question": "편입 사유",
      "related": null
+    },
+    {
+     "asset": "가상 모니터링자산",
+     "type": [
+      "계획 하회"
+     ],
+     "level": "low",
+     "trend": "유지",
+     "exposure": "비중 1%",
+     "asOf": "2026-03-31",
+     "summary": "가상 — 계획을 조금 밑돎",
+     "metrics": [
+      "가상 수치"
+     ],
+     "history": [],
+     "gp": null,
+     "question": "가상 모니터링 질문",
+     "related": null,
+     "noCls": "가상 회신 이슈자산 목록에 없음"
     }
    ],
    "flags": [

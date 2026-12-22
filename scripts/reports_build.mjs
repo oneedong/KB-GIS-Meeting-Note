@@ -56,9 +56,17 @@ const clean = funds.map((f, i) => {
     const trend = x.trend || '비교불가';
     if (!TR.includes(trend)) e(`issues[${j}] trend 는 ${TR.join('|')} (지금 '${x.trend}')`);
     if (!str(x.summary)) w(`이슈자산 '${x.asset}' 요약(summary)이 없습니다`);
+    // cls = 운용사 분류(있어야 '이슈자산'으로 셈) · noCls = 분류가 없는 까닭(없으면 '그 외 모니터링'으로 접힘) — docs/REPORTS.md '이슈자산 기준'
+    let cls = null;
+    if (x.cls != null) {
+      if (typeof x.cls !== 'object' || Array.isArray(x.cls)) e(`issues[${j}] cls 는 { t, who, asOf, src }`);
+      else { cls = { t: str(x.cls.t), who: str(x.cls.who), asOf: str(x.cls.asOf), src: str(x.cls.src) };
+        for (const k of ['t', 'who', 'src']) if (!cls[k]) e(`이슈자산 '${x.asset}' cls.${k}(${{ t: '분류', who: '분류한 운용사', src: '근거 자료' }[k]})가 비었습니다`); }
+      if (str(x.noCls)) e(`이슈자산 '${x.asset}' 에 cls 와 noCls 가 함께 있습니다`);
+    } else if (!str(x.noCls)) w(`'${x.asset}' 운용사 분류(cls)가 없어 '그 외 모니터링'으로 갑니다 — 까닭(noCls)을 적어 주세요`);
     return { asset: str(x.asset), type: arr(x.type).map(str).filter(Boolean), level: x.level, trend, exposure: str(x.exposure), asOf: str(x.asOf),
       summary: str(x.summary), metrics: arr(x.metrics).map(str).filter(Boolean), history: arr(x.history).filter((hh) => hh && (hh.d || hh.t)).map((hh) => ({ d: str(hh.d), t: str(hh.t) })),
-      gp: str(x.gp), question: str(x.question), related: str(x.related) };
+      gp: str(x.gp), question: str(x.question), related: str(x.related), ...(cls ? { cls } : {}), ...(str(x.noCls) ? { noCls: str(x.noCls) } : {}) };
   });
   o.flags = arr(f.flags).map((x, j) => {
     if (!LV.includes(x.level)) e(`flags[${j}] level 은 ${LV.join('|')}`);
@@ -147,4 +155,4 @@ const data = {
 };
 writeFileSync(resolve(out), JSON.stringify(data, null, 1) + '\n');
 const n = (k) => clean.reduce((a, f) => a + f[k].length, 0);
-console.log(`운용보고서 → ${out}  펀드 ${clean.length}개 · 이슈자산 ${n('issues')}건 · 펀드 이슈 ${n('flags')}건 · 편입자산 ${n('holdings')}건 · 추이 ${clean.filter((f) => f.trend).length}개 · 기준일 ${[...new Set(clean.map((f) => f.asOf))].sort().join(', ')}`);
+console.log(`운용보고서 → ${out}  펀드 ${clean.length}개 · 이슈자산(운용사 분류) ${clean.reduce((a, f) => a + f.issues.filter((x) => x.cls).length, 0)}건 · 그 외 모니터링 ${clean.reduce((a, f) => a + f.issues.filter((x) => !x.cls).length, 0)}건 · 펀드 이슈 ${n('flags')}건 · 편입자산 ${n('holdings')}건 · 추이 ${clean.filter((f) => f.trend).length}개 · 기준일 ${[...new Set(clean.map((f) => f.asOf))].sort().join(', ')}`);

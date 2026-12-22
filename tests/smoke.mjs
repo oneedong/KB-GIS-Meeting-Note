@@ -843,9 +843,18 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#rpBody .rp-ovr[data-row="fake-feeder-1q26"]').click();
   await page.locator('#rpMain h2').waitFor({ state: 'visible' });
   ok('운용보고서: 펀드 현황 줄 → 그 펀드 한 장(핵심 지표·이슈자산·A~J·바로가기)', (await page.textContent('#rpMain h2')) === '가상 재간접 1호' && (await page.locator('#rpMain .rp-fact').count()) === 8
-    && (await page.locator('#rpMain details.rp-is').count()) === 3 && (await page.textContent('#rpMain')).includes('H · I · J') && (await page.locator('#rpMain .rp-jump button').count()) >= 5);
+    && (await page.locator('#rpMain details.rp-is:not(.rp-refs *)').count()) === 3 && (await page.textContent('#rpMain')).includes('H · I · J') && (await page.locator('#rpMain .rp-jump button').count()) >= 5);
   ok('운용보고서: 펀드 고르기에 그 펀드·보기 탭 숨김', (await rpPicked('fake-feeder-1q26')) && (await page.locator('#rpTop .rp-tabs').count()) === 0);
   ok('운용보고서: 펀드 쪽 이슈자산에 다른 펀드에도 있는 자산 표시', (await page.locator('#rpMain .rp-is .rp-sh').count()) === 1);
+  { // 이슈자산 = 운용사 분류(cls·GP 공시 목록)만, 나머지는 접힌 '그 외 모니터링'(건수에 안 넣음)
+    const R = page.locator('#rpj-iss details.rp-refs');
+    ok('운용보고서: 이슈자산은 운용사 분류만 — 분류 표시·나머지는 접힌 그 외 모니터링(건수 제외)', (await page.locator('#rpj-iss .rp-cls').allTextContents()).join('|') === '이슈자산|GP Watchlist 등급 4|Non-accrual'
+      && (await R.count()) === 1 && !(await R.evaluate((e) => e.open)) && (await R.locator('details.rp-is').count()) === 1 && (await page.textContent('#rpMain .rp-jump [data-jump="iss"]')) === '이슈자산 3',
+      JSON.stringify([await page.locator('#rpj-iss .rp-cls').allTextContents(), await page.textContent('#rpMain .rp-jump [data-jump="iss"]')]));
+    await R.locator('> summary').click(); await R.locator('details.rp-is > summary').click();
+    ok('운용보고서: 그 외 모니터링 펼치면 분류하지 않은 까닭 · 가로 넘침 없음', (await R.locator('.rp-meta').innerText()).includes('가상 회신 이슈자산 목록에 없음') && (await noX()));
+    await R.locator('details.rp-is > summary').click(); await R.locator('> summary').click();
+  }
   ok('운용보고서: 펀드 쪽 맨 위 부실·Watchlist 줄', (await page.textContent('#rpMain .rp-npl')).includes('Non-accrual 1건') && (await page.locator('#rpMain .rp-npl--bad').count()) === 1);
   ok('운용보고서: 펀드 쪽 변동 추이(지표 × 분기·변화·KB증권 지분)', (await page.locator('#rpj-tr table.rp-tq tbody tr').count()) === 5 && (await page.locator('#rpj-tr thead th').count()) === 4
     && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '-1.5%p' }).count()) === 1 && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '+1건' }).count()) === 1
@@ -899,10 +908,10 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#rpBody [data-tm="gIrr"]').click();
   await page.locator('#rpTop [data-v="issue"]').click();
   await page.locator('#rpBody details.rp-is').first().waitFor();
-  ok('운용보고서: 이슈자산 펀드별 묶음(기본) — 펀드 2묶음·공통 자산 표시', (await page.locator('#rpBody .rp-ig').count()) === 2 && (await page.locator('#rpBody details.rp-is').count()) === 5
-    && (await page.locator('#rpBody .rp-is .rp-sh').count()) === 2 && (await page.textContent('#rpTop [data-v="issue"]')).includes('4'));
+  ok('운용보고서: 이슈자산 펀드별 묶음(기본) — 펀드 2묶음·공통 자산 표시', (await page.locator('#rpBody .rp-ig').count()) === 2 && (await page.locator('#rpBody .rp-ig details.rp-is').count()) === 4
+    && (await page.locator('#rpBody .rp-is .rp-sh').count()) === 2 && (await page.textContent('#rpTop [data-v="issue"]')).includes('3') && (await page.locator('#rpBody details.rp-refs:not([open]) details.rp-is').count()) === 2);
   await page.locator('#rpBody [data-ig="lv"]').click();
-  ok('운용보고서: 이슈자산 수준순(펀드를 가로질러 같은 자산 한 줄)', (await page.locator('#rpBody details.rp-is').count()) === 4 && (await page.locator('#rpBody .rp-is .rp-sh').count()) === 1 && (await page.locator('#rpBody .rp-ig').count()) === 0);
+  ok('운용보고서: 이슈자산 수준순(펀드를 가로질러 같은 자산 한 줄)', (await page.locator('#rpBody details.rp-is:not(.rp-refs *)').count()) === 3 && (await page.locator('#rpBody .rp-is .rp-sh').count()) === 1 && (await page.locator('#rpBody .rp-ig').count()) === 0);
   await page.locator('#rpBody details.rp-is >> nth=0 >> summary').click();
   ok('운용보고서: 이슈자산 펼치기(핵심 수치·경과·GP 대응·LP 확인 질문)', (await page.textContent('#rpBody details.rp-is[open]')).includes('가상 LP 확인 질문') && (await page.locator('#rpBody details.rp-is[open] .rp-hist li').count()) === 2);
   await page.locator('#rpBody [data-f="lv"][data-fv="high"]').click();
@@ -930,21 +939,21 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       rs: (document.querySelector('#rpBody .rp-askr summary') || {}).textContent || '', all: !!document.querySelector('#rpAskAll') }));
     const a = await st();
     ok('운용보고서 확인 요청: 운용사별 묶음 · 질문 높음부터 → 공시 누락 → 수치 확인 · 지난 요청 중 해소 · 탭 건수', a.g.length === 1 && a.g[0].startsWith('샘플자산운용')
-      && a.it.join('|') === '이슈자산:high|이슈자산:mid|펀드 단위:mid|공시 누락:|수치 확인:' && a.badge === '5' && a.rs === '지난 요청 중 해소 1' && !a.all, JSON.stringify(a));
+      && a.it.join('|') === '이슈자산:high|이슈자산:mid|펀드 단위:mid|모니터링:|공시 누락:|수치 확인:' && a.badge === '6' && a.rs === '지난 요청 중 해소 1' && !a.all, JSON.stringify(a));
     await page.locator('#rpBody .rp-aski input >> nth=0').click();   // check() 는 다시 그린 뒤 '첫 칸'이 다음 항목이 되어 계속 누름 — click 하고 건수로 기다린다
-    await page.waitForFunction(() => document.querySelectorAll('#rpBody .rp-aski').length === 4, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelectorAll('#rpBody .rp-aski').length === 5 && document.querySelector('#rpAskAll'), null, { timeout: 3000 }).catch(() => {});
     const b = await st(), saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kbnote-rpask') || '[]').length);
-    ok('확인 요청: 답 받음 체크 → 목록에서 빠지고 건수 줄어듦(이 기기에 저장)', b.it.length === 4 && b.badge === '4' && b.all && saved === 1 && b.g[0].includes('4건'), JSON.stringify(b));
+    ok('확인 요청: 답 받음 체크 → 목록에서 빠지고 건수 줄어듦(이 기기에 저장)', b.it.length === 5 && b.badge === '5' && b.all && saved === 1 && b.g[0].includes('5건'), JSON.stringify(b));
     await page.locator('#rpAskAll').click();
-    await page.waitForFunction(() => document.querySelectorAll('#rpBody .rp-aski').length === 5, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelectorAll('#rpBody .rp-aski').length === 6, null, { timeout: 3000 }).catch(() => {});
     const c = await st();
-    ok('확인 요청: 답 받은 것도 보기(체크된 채 흐리게)', c.it.length === 5 && c.it[0] === '이슈자산:high:done' && (await page.locator('#rpBody .rp-aski.done input:checked').count()) === 1, JSON.stringify(c));
+    ok('확인 요청: 답 받은 것도 보기(체크된 채 흐리게)', c.it.length === 6 && c.it[0] === '이슈자산:high:done' && (await page.locator('#rpBody .rp-aski.done input:checked').count()) === 1, JSON.stringify(c));
     const cp = await page.evaluate(async () => { let got = ''; const w = navigator.clipboard.writeText, sh = navigator.share; navigator.clipboard.writeText = async (t) => { got = t; }; navigator.share = undefined;
       document.querySelector('#rpBody [data-askcp="0"]').click(); await new Promise((res) => setTimeout(res, 150)); navigator.clipboard.writeText = w; navigator.share = sh; return got; });
     const cl = cp.split('\n');
     ok('확인 요청: 운용사별 복사(답 받지 않은 것만 — 펀드·기준일·번호·구분)', /^샘플자산운용 — 운용보고서 확인 요청 \(\d{4}-\d{2}-\d{2}\)$/.test(cl[0]) && cl.includes('■ 가상 재간접 1호 (1Q26 · 기준일 2026-03-31)')
-      && cl.filter((l) => /^\d+\. /.test(l)).length === 4 && cl.some((l) => /^1\. \[이슈자산 · Shared Borrower LLC\] /.test(l)) && cl.some((l) => l.startsWith('2. [펀드 단위 · 가상 펀드 단위 이슈] '))
-      && cl.some((l) => l.startsWith('3. [공시 누락] ')) && cl.some((l) => l.startsWith('4. [수치 확인] ')), cp);
+      && cl.filter((l) => /^\d+\. /.test(l)).length === 5 && cl.some((l) => /^1\. \[이슈자산 · Shared Borrower LLC\] /.test(l)) && cl.some((l) => l.startsWith('2. [펀드 단위 · 가상 펀드 단위 이슈] '))
+      && cl.some((l) => l.startsWith('3. [모니터링 · 가상 모니터링자산] ')) && cl.some((l) => l.startsWith('4. [공시 누락] ')) && cl.some((l) => l.startsWith('5. [수치 확인] ')), cp);
     ok('운용보고서 확인 요청 가로 넘침 없음', await noX());
     await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reports-ask.png`), fullPage: vp.width < 760 });
     await page.evaluate(() => { try { localStorage.removeItem('kbnote-rpask'); localStorage.removeItem('kbnote-rpaskall'); } catch (e) {} Reports._reset(); });
@@ -962,6 +971,10 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('통합 검색 결과 → 이슈자산 펼쳐서(펀드별 묶음이면 그 자산이 나오는 펀드마다)', await page.locator('#rpBody details.rp-is[open]', { hasText: 'Shared Borrower' }).first().waitFor({ timeout: 3000 }).then(() => true, () => false)
     && (await page.locator('#rpBody details.rp-is[open]', { hasText: 'Shared Borrower' }).count()) === 2
     && (await page.getAttribute('#rpTop [data-v="issue"]', 'aria-pressed')) === 'true');
+  await page.click('#gsq'); await page.fill('#gsq', '가상 모니터링자산');
+  await page.locator('#gsBody [data-grp]').first().waitFor({ timeout: 5000 });
+  ok('통합 검색: 그 외 모니터링은 모니터링 표시로 → 접힌 묶음을 펼쳐서', (await page.locator('#gsBody [data-grp]').count()) === 1 && (await page.locator('#gsBody [data-grp] .rp-tag').textContent()) === '모니터링'
+    && (await page.locator('#gsBody [data-grp]').click(), await page.locator('#rpBody details.rp-refs[open] details.rp-is[open]', { hasText: '가상 모니터링자산' }).waitFor({ timeout: 3000 }).then(() => true, () => false)));
   await page.locator('#rpTop [data-v="sum"]').click();
 
   // 라인업 탭(가상 라인업 4개): 자산군·상태·최근 수정·검색, 모든 칸이 누르지 않고 바로 보임

@@ -490,12 +490,12 @@ function fillOLuf(o){const el=$("#oLuf");if(!el||typeof Lineup==="undefined"||!L
 /* 기관 상세 '운용보고서'(그 밖에 ③, 2026-12-21 — 개선 점검 25번): 이 기관이 약정한 피투자펀드의 운용보고서(대시보드 약정내역 — 이 운용사 경유 · 같은 피투자펀드 다른 경로)
    + 이 기관이 국내 운용사·해외 GP 인 보고서. 기준일 · 부실(Non-accrual)·이슈자산 높음/중간 — 누르면 운용보고서 탭의 그 펀드(reports.js heldBy, 맞춤 규칙은 docs/REPORTS.md '보유 기관') */
 const RP_ROLE={hold:"약정",path:"같은 피투자펀드 다른 경로",mgr:"이 기관이 국내 운용사",gp:"이 기관이 해외 GP"};
-function rpFlags(f){const c={high:0,mid:0};Reports.issuesOf(f).forEach(i=>{if(c[i.level]!=null)c[i.level]++});return {na:(f.nonaccrual||[]).length,wl:(f.watchlist||[]).length,...c}}
+function rpFlags(f){const c={high:0,mid:0,low:0};Reports.issuesOf(f).forEach(i=>{if(c[i.level]!=null)c[i.level]++});return {na:(f.nonaccrual||[]).length,wl:(f.watchlist||[]).length,...c}}
 function fillORp(o){const el=$("#oRp");if(!el||typeof Reports==="undefined"||!Reports.heldBy)return;
   Reports.heldBy(o).then(L=>{if(oSel!==o.id||!el.isConnected)return;if(!L.length){el.hidden=true;el.innerHTML="";ojBar();return}
     const row=x=>{const f=x.f,k=rpFlags(f),sub=x.g?Reports.holdTxt(x.g,x.role==="path"):"";
       return `<button type="button" class="fitrow tkrow rprow" data-rpf="${esc(f.id)}"><span class="f"><b>${esc(f.short)}</b><small>${esc([x.role==="hold"?`약정 · ${f.manager||""} 경유`:RP_ROLE[x.role],sub,`${f.period||""} · 기준일 ${f.asOf||""}`].filter(Boolean).join(" · "))}</small></span>
-        <span class="k">${k.na?`<span class="rp-lv rp-lv--high">Non-accrual ${k.na}</span>`:""}${k.high?`<span class="rp-lv rp-lv--high">높음 ${k.high}</span>`:""}${k.mid?`<span class="rp-lv rp-lv--mid">중간 ${k.mid}</span>`:""}${!k.na&&!k.high&&!k.mid?`<span class="rp-tr rp-tr--better">부실자산 없음</span>`:""}</span></button>`};
+        <span class="k">${k.na?`<span class="rp-lv rp-lv--high">Non-accrual ${k.na}</span>`:""}${k.high?`<span class="rp-lv rp-lv--high">높음 ${k.high}</span>`:""}${k.mid?`<span class="rp-lv rp-lv--mid">중간 ${k.mid}</span>`:""}${!k.na&&!k.high&&!k.mid&&k.low?`<span class="rp-lv rp-lv--low">참고 ${k.low}</span>`:""}${!k.na&&!k.high&&!k.mid&&!k.low?`<span class="rp-tr rp-tr--better">이슈자산 없음</span>`:""}</span></button>`};
     const n=L.filter(x=>x.role==="hold"||x.role==="path").length,top=L.slice(0,5),rest=L.slice(5);
     el.hidden=false;el.innerHTML=`<h3>운용보고서 <span class="h-sub">${n?`약정한 펀드 ${n}개 · `:""}보고서 ${L.length}개 · 대시보드 약정내역 기준 · 누르면 그 펀드 보고서(이슈자산·부실)</span></h3>
       <div class="fitrows">${top.map(row).join("")}</div>${rest.length?`<div class="fitrows" hidden>${rest.map(row).join("")}</div><button type="button" class="btn sm fitmore">${rest.length}개 더 보기</button>`:""}`;
@@ -537,7 +537,7 @@ function briefText(o){const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.
   const nx=ms.filter(m=>m.nextAction&&!actFollow(m));if(nx.length){L.push("■ 열린 다음 액션");nx.forEach(m=>L.push(`- ${m.nextAction} (${m.date} 미팅${actLate(m)?" · 날짜 지남":""})`))}
   const z=dzOf(o);if(z&&z.n)L.push(`■ 약정 (대시보드 ${DZ.asof||""}): ${z.n}건${z.y0?` · ${z.y0===z.y1?z.y0:z.y0+"~"+z.y1}`:""} · USD ${usdM(z.usd)}M 환산${z.fees[0]?` · 수수료 ${z.fees[0].y} USD ${n2(z.fees[0].v)}`:""}`);
   const rp=typeof Reports!=="undefined"&&Reports.heldNow?(Reports.heldNow(o)||[]).filter(x=>x.role==="hold"||x.role==="path"):[];   /* 기관 상세 '운용보고서'를 이미 모았으면 */
-  if(rp.length){L.push("■ 보유 펀드 운용보고서");rp.forEach(x=>{const k=rpFlags(x.f);L.push(`- ${x.f.short} (${x.f.period||""} · 기준일 ${x.f.asOf||""}${x.role==="path"?" · 다른 경로":""}) — ${[k.na&&`Non-accrual ${k.na}`,k.high&&`이슈자산 높음 ${k.high}`,k.mid&&`중간 ${k.mid}`].filter(Boolean).join(", ")||"부실자산 없음"}`)})}
+  if(rp.length){L.push("■ 보유 펀드 운용보고서");rp.forEach(x=>{const k=rpFlags(x.f);L.push(`- ${x.f.short} (${x.f.period||""} · 기준일 ${x.f.asOf||""}${x.role==="path"?" · 다른 경로":""}) — ${[k.na&&`Non-accrual ${k.na}`,k.high&&`이슈자산 높음 ${k.high}`,k.mid&&`중간 ${k.mid}`].filter(Boolean).join(", ")||(k.low?`이슈자산 참고 ${k.low}`:"이슈자산 없음")}`)})}
   const pp=peopleOf(o).filter(p=>!p.status).map(p=>({p,L:pMeets(p)})).filter(x=>x.L.length).sort((a,b)=>String(b.L[0].date).localeCompare(String(a.L[0].date))).slice(0,3);
   if(pp.length)add("최근 만난 담당자",pp.map(({p,L})=>`${p.name}${p.title?" "+p.title:""}${p.dept?` (${p.dept})`:""} ${sdate(L[0].date)}`).join(", "));
   return L.join("\n")}
@@ -918,8 +918,9 @@ function gsResearch(T,q){const out=[];if(!GS.rs)return out;
 function gsReports(T,q){const out=[];if(!GS.rp)return out;
   GS.rp.funds.forEach(f=>{const A=f.A||{},lines=[f.fundName,f.manager,f.underlying,A.off,A.gp,A.strategy,...(f.qa?f.qa.items.map(x=>`${f.qa.title} — ${x.q} ${x.s}`):[])].filter(Boolean).map(String);
     if(!hits([f.short,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>hits(l.toLowerCase(),T))||lines.find(l=>firstHit(l,q));out.push({k:"f",id:f.id,t:f.short,s:hit?snippet(hit,q):esc([f.manager,f.underlying].filter(Boolean).join(" → "))})});
-  Reports.groups().forEach(g=>{const lines=g.entries.flatMap(x=>[x.summary,...(x.metrics||[]),...(x.type||[]),x.gp,x.question]).filter(Boolean).map(String);
-    if(!hits([g.name,...g.funds,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>firstHit(l,q));out.push({k:"i",key:g.key,t:g.name,f:g.funds,lv:g.level,s:hit?snippet(hit,q):esc(g.entries[0].summary||"")})});
+  /* 이슈자산(운용사 분류) 먼저, 그 외 모니터링(운용사가 분류하지 않은 항목)은 '모니터링' 표시로 뒤에 */
+  [...Reports.groups(),...Reports.refGroups().map(g=>({...g,ref:1}))].forEach(g=>{const lines=g.entries.flatMap(x=>[x.summary,...(x.metrics||[]),...(x.type||[]),x.gp,x.question]).filter(Boolean).map(String);
+    if(!hits([g.name,...g.funds,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>firstHit(l,q));out.push({k:"i",ref:g.ref,key:g.key,t:g.name,f:g.funds,lv:g.level,s:hit?snippet(hit,q):esc(g.entries[0].summary||"")})});
   return out}
 // 라인업: 펀드명·운용사·전략·지역·일정·비고 등 셀 글자 전체. 누르면 라인업 탭에서 그 펀드를 펼친다
 function gsLineup(T,q){const out=[];if(!GS.lu)return out;
@@ -977,7 +978,7 @@ function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBo
   else if(GS.dzSt==="loading")grp("d","대시보드","",0,`<p class="gs-wait">대시보드 여는 중…</p>`);
   if(rs.length)grp("r","리서치",`${rs.length}건`,rs.length,cut("r",rs).map(x=>`<button type="button" class="gs-it" data-gr="${esc(x.r.id)}"><span class="gs-m"><b>${esc(x.r.name)}${x.r.en?` <small>${esc(x.r.en)}</small>`:""}</b><small>${x.snip}</small></span></button>`).join(""),moreB("r",rs.length,"건"));
   else if(GS.rsSt==="loading")grp("r","리서치","",0,`<p class="gs-wait">리서치 여는 중…</p>`);
-  if(rp.length)grp("rp","운용보고서",`${rp.length}건`,rp.length,cut("rp",rp).map((x,i)=>`<button type="button" class="gs-it" data-grp="${i}"><span class="gs-m"><b>${x.k==="i"?`<span class="rp-lv rp-lv--${esc(x.lv)}">${({high:"높음",mid:"중간",low:"참고"})[x.lv]||""}</span> `:""}${hl(esc(x.t),q)}${x.k==="i"?` <small>${esc(x.f.join(", "))}</small>`:" <small>펀드</small>"}</b><small>${x.s}</small></span></button>`).join(""),moreB("rp",rp.length,"건"));
+  if(rp.length)grp("rp","운용보고서",`${rp.length}건`,rp.length,cut("rp",rp).map((x,i)=>`<button type="button" class="gs-it" data-grp="${i}"><span class="gs-m"><b>${x.k==="i"&&x.ref?`<span class="rp-tag">모니터링</span> `:x.k==="i"?`<span class="rp-lv rp-lv--${esc(x.lv)}">${({high:"높음",mid:"중간",low:"참고"})[x.lv]||""}</span> `:""}${hl(esc(x.t),q)}${x.k==="i"?` <small>${esc(x.f.join(", "))}</small>`:" <small>펀드</small>"}</b><small>${x.s}</small></span></button>`).join(""),moreB("rp",rp.length,"건"));
   else if(GS.rpSt==="loading")grp("rp","운용보고서","",0,`<p class="gs-wait">운용보고서 여는 중…</p>`);
   if(lu.length)grp("lu","라인업",`${lu.length}개 펀드`,lu.length,cut("lu",lu).map(x=>`<button type="button" class="gs-it" data-glu="${x.no}"><span class="gs-m"><b>${hl(esc(x.t),q)}${x.st&&x.st!=="-"?` <small>${esc(x.st)}</small>`:""}</b><small>${x.s}</small></span></button>`).join(""),moreB("lu",lu.length,"개 펀드"));
   else if(GS.luSt==="loading")grp("lu","라인업","",0,`<p class="gs-wait">라인업 여는 중…</p>`);
@@ -1060,7 +1061,7 @@ function orgPaperHtml(o){const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare
   ${ms.length?`<section><h2>최근 미팅<small>${ms.length>3?`전체 ${ms.length}건 중 최근 3건`:`${ms.length}건`}</small></h2>${ms.slice(0,3).map(meet).join("")}</section>`:""}
   ${tl.length?`<section><h2>논의한 라인업 펀드</h2><ul>${tl.map(([n,a])=>`<li><b>${esc(n)}</b> — ${a.slice(0,3).map(t=>`${esc(t.m.date)} ${esc(t.x.r||"언급")}${t.x.q?"(추정)":""}`).join(", ")}</li>`).join("")}</ul></section>`:""}
   ${z&&z.n?`<section><h2>약정<small>대시보드 ${esc(DZ.asof||"")}</small></h2><p>${z.n}건${z.y0?` · ${z.y0===z.y1?z.y0:z.y0+"~"+z.y1}`:""} · USD ${usdM(z.usd)}M 환산${z.fees[0]?` · 수수료 ${esc(z.fees[0].y)} USD ${n2(z.fees[0].v)}`:""}</p></section>`:""}
-  ${rp.length?`<section><h2>보유 펀드 운용보고서</h2><ul>${rp.map(x=>{const k=rpFlags(x.f);return `<li>${esc(x.f.short)} <small>(${esc(x.f.period||"")} · 기준일 ${esc(x.f.asOf||"")}${x.role==="path"?" · 다른 경로":""})</small> — ${esc([k.na&&`Non-accrual ${k.na}`,k.high&&`이슈자산 높음 ${k.high}`,k.mid&&`중간 ${k.mid}`].filter(Boolean).join(", ")||"부실자산 없음")}</li>`}).join("")}</ul></section>`:""}
+  ${rp.length?`<section><h2>보유 펀드 운용보고서</h2><ul>${rp.map(x=>{const k=rpFlags(x.f);return `<li>${esc(x.f.short)} <small>(${esc(x.f.period||"")} · 기준일 ${esc(x.f.asOf||"")}${x.role==="path"?" · 다른 경로":""})</small> — ${esc([k.na&&`Non-accrual ${k.na}`,k.high&&`이슈자산 높음 ${k.high}`,k.mid&&`중간 ${k.mid}`].filter(Boolean).join(", ")||(k.low?`이슈자산 참고 ${k.low}`:"이슈자산 없음"))}</li>`}).join("")}</ul></section>`:""}
   ${ps.length?`<section><h2>인물<small>${all.length>ps.length?`재직 ${all.length}명 중 직급 순 ${ps.length}명`:`직급 순 ${ps.length}명`} · 미팅 횟수·최근 미팅일</small></h2><div class="pp-pg">${ps.map(p=>{const L=pMeets(p),u=[p.dept,p.team].filter(Boolean).join(" · ");
     return `<div><span class="nm"><b>${esc(p.name)}</b> ${esc(p.title||"")}${p.status?` <small>(${esc(p.status)})</small>`:""}</span><span class="u" title="${esc(u)}">${esc(u)}</span><small class="n">${L.length?`${L.length}회 · ${esc(L[0].date.slice(2).replace(/-/g,"."))}`:""}</small></div>`}).join("")}</div></section>`:""}
   <footer class="pp-f">KB GIS 앱 데이터(미팅노트·대시보드·운용보고서)로 만든 요약 · ${esc(d)}</footer>
