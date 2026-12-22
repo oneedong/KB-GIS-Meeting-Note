@@ -28,7 +28,7 @@ const Reports = (() => {
   let D = null, state = "idle", err = "";
   // scope = 보고 있는 펀드 id('' = 전체). 앱을 다시 열면 전체부터.
   let view = LS.get("kbnote-rpview", "sum"), scope = "", wantDetail = false, wantIssue = "", grp = LS.get("kbnote-rpgrp", "fund");
-  const F = { lv: "", tr: "", fund: "" }, OPEN = new Set(), PICK = new Set();
+  const F = { lv: "", tr: "", loc: "", fund: "" }, OPEN = new Set(), PICK = new Set();
   // 변동 추이 보기: m = 비교할 지표(표준 키), dir = 방향 거르기
   const TF = { m: LS.get("kbnote-rptm", "gIrr"), dir: "" };
   if (!VIEWS.some((v) => v[0] === view)) view = "sum";
@@ -56,7 +56,7 @@ const Reports = (() => {
   // 다른 탭에서 열기: { fund: id } → 그 펀드 쪽, { issue: key } → 전체 · 이슈자산에서 펼쳐서
   function open(o) {
     if (o && o.fund) { scope = o.fund; wantDetail = true; backView = ""; }
-    if (o && o.issue) { scope = ""; view = "issue"; F.lv = F.tr = F.fund = ""; OPEN.add(o.issue); wantIssue = o.issue; LS.set("kbnote-rpview", view); }
+    if (o && o.issue) { scope = ""; view = "issue"; F.lv = F.tr = F.loc = F.fund = ""; OPEN.add(o.issue); wantIssue = o.issue; LS.set("kbnote-rpview", view); }
   }
   function render() { if (!D && state !== "loading" && state !== "error") ensure(); paint(); }
 
@@ -108,6 +108,12 @@ const Reports = (() => {
       list.push({ asset: x.name, type: ["편입자산 " + HOLD[x.level]], level: x.level === "concern" ? "mid" : "low", trend: "비교불가", exposure: x.size || "", metrics: [x.terms].filter(has), summary: x.status || "", cls: null, fund: f.short, fid: f.id, fundAsOf: f.asOf }); });
     return list.sort(bySev);
   }
+  // 소재지(2026-12-22, 사용자 요청: '이슈자산들 어느 나라·어느 지역 자산인지') = loc { a 권역, c 국가, r 지역, k 기준, src 근거 }
+  //   k: 자산(부동산·발전소처럼 그 자산이 있는 곳) · 본사(기업 대출·지분은 회사 본사) · 사업지역 · 포트폴리오(펀드·묶음은 나라별 비중). 확인 못 하면 비워 두고 '미기재'
+  const AREA = ["유럽", "북미", "아시아", "중남미", "중동"], LKIND = { "자산": "자산 위치", "본사": "", "사업지역": "사업 지역", "포트폴리오": "편입자산 비중" };
+  const locOf = (x) => { const l = x && x.entries ? x.entries.map((e) => e.loc).find((v) => v && has(v.c)) : x && x.loc; return l && has(l.c) ? l : null; };
+  const areaOf = (x) => (locOf(x) || {}).a || "";
+  const locTxt = (l) => (l ? rj(l.c, has(l.r) ? l.r + (l.k === "본사" ? " 본사" : "") : "") : "");
   // 펀드 하나의 이슈자산 한 건 → 줄(같은 자산이 다른 펀드에도 있으면 also 에 그 펀드 이름)
   function asCard(x) {
     const key = norm(x.asset), of = x.cls ? issuesOf : refsOf, also = funds().filter((o) => o.id !== x.fid && of(o).some((y) => norm(y.asset) === key)).map((o) => o.short);
@@ -409,14 +415,14 @@ const Reports = (() => {
   // ── 이슈자산 표(요약·이슈자산 보기·펀드 한 장에서 같이 씀) ──
   // 줄 = <details class="rp-is">: summary 가 표의 한 줄(수준 · 자산·유형 · 현황 · 핵심 수치 · 추이 · (펀드)), 펼치면 바로 아래에 상세
   // gr.k = 펼침 기억 키(펀드별 묶음은 '자산@펀드'), gr.key = 자산 키(통합 검색·'자세히'로 열 때), gr.also = 같은 자산이 나오는 다른 펀드
-  const issueHead = (wf) => `<div class="rp-ih" aria-hidden="true"><span class="rp-c-lv">수준</span><span class="rp-c-n">자산 · 운용사 분류</span><span class="rp-c-x">현황</span><span class="rp-c-m">핵심 수치 · 익스포저</span><span class="rp-c-t">추이</span>${wf ? `<span class="rp-c-f">펀드</span>` : ""}<span class="rp-c-c"></span></div>`;
+  const issueHead = (wf) => `<div class="rp-ih" aria-hidden="true"><span class="rp-c-lv">수준</span><span class="rp-c-n">자산 · 소재지 · 분류</span><span class="rp-c-x">현황</span><span class="rp-c-m">핵심 수치 · 익스포저</span><span class="rp-c-t">추이</span>${wf ? `<span class="rp-c-f">펀드</span>` : ""}<span class="rp-c-c"></span></div>`;
   const issueTable = (list, wf) => `<div class="rp-it${wf ? " wf" : ""}">${issueHead(wf)}${list.map((x) => issueRow(x, wf)).join("")}</div>`;
   function issueRow(gr, wf) {
     const e = gr.entries[0], types = [...new Set(gr.entries.flatMap((x) => arr(x.type)))], k = gr.k || gr.key, open = OPEN.has(k) || OPEN.has(gr.key);
-    const metric = arr(e.metrics)[0], cls = [...new Set(gr.entries.map((x) => x.cls && x.cls.t).filter(Boolean))];
+    const metric = arr(e.metrics)[0], loc = locOf(gr), cls = [...new Set(gr.entries.map((x) => x.cls && x.cls.t).filter(Boolean))];
     return `<details class="rp-is rp-is--${h(gr.level)}" data-k="${h(k)}" data-base="${h(gr.key)}"${open ? " open" : ""}>
       <summary><span class="rp-c-lv">${lvTag(gr.level)}</span>
-        <span class="rp-c-n"><b>${h(gr.name)}</b>${cls.map((t) => `<span class="rp-cls">${h(t)}</span>`).join("")}${types.length ? `<span class="rp-ty">${types.map(h).join(" · ")}</span>` : ""}${!wf && gr.also && gr.also.length ? `<span class="rp-sh" title="${h(gr.also.join(", "))}에도 있음">공통 · ${h(gr.also.join(", "))}</span>` : ""}</span>
+        <span class="rp-c-n"><b>${h(gr.name)}</b><span class="rp-loc${loc ? "" : " na"}">${loc ? h(locTxt(loc)) : "소재지 미기재"}</span>${cls.map((t) => `<span class="rp-cls">${h(t)}</span>`).join("")}${types.length ? `<span class="rp-ty">${types.map(h).join(" · ")}</span>` : ""}${!wf && gr.also && gr.also.length ? `<span class="rp-sh" title="${h(gr.also.join(", "))}에도 있음">공통 · ${h(gr.also.join(", "))}</span>` : ""}</span>
         <span class="rp-c-x">${h(e.summary || "")}</span>
         <span class="rp-c-m">${has(metric) ? `<span>${h(metric)}</span>` : ""}${has(e.exposure) ? `<small>${h(e.exposure)}</small>` : ""}</span>
         <span class="rp-c-t">${trTag(gr.trend)}</span>
@@ -427,7 +433,8 @@ const Reports = (() => {
   }
   function entryHtml(x, showFund, head) {
     const hist = arr(x.history).filter((v) => v && (v.d || v.t)), ms = arr(x.metrics).filter(has);
-    const meta = [has(x.exposure) && ["익스포저", x.exposure], has(x.asOf || x.fundAsOf) && ["기준", x.asOf || ymd(x.fundAsOf)],
+    const loc = locOf(x);
+    const meta = [["소재지", loc ? `${locTxt(loc)} — ${[LKIND[loc.k], loc.src].filter(has).join(", ")}` : "미기재"], has(x.exposure) && ["익스포저", x.exposure], has(x.asOf || x.fundAsOf) && ["기준", x.asOf || ymd(x.fundAsOf)],
       ["운용사 분류", x.cls ? rj(x.cls.t, x.cls.who, x.cls.asOf) : "이슈자산으로 분류하지 않음" + (has(x.noCls) ? " — " + x.noCls : "")], x.cls && has(x.cls.src) && ["분류 근거", x.cls.src]].filter(Boolean);
     const note = [has(x.related) && h(x.related), x.auto && "GP 보고서 기재 목록(Watchlist·Non-accrual)에서 옮긴 항목이라 수준·추이는 기본값입니다."].filter(Boolean).join(" ");
     return `<div class="rp-en">
@@ -561,7 +568,7 @@ const Reports = (() => {
   function gpRows(f) {
     const src = (n) => { const x = arr(f.issues).find((y) => y && y.cls && norm(y.asset) === norm(n.name)), c = (x && x.cls) || {}, s = has(n.src) ? n.src : c.src || "";
       return { src: s, srcAt: has(n.asOf) ? n.asOf + " 기준" : !has(n.src) && has(c.asOf) ? "분류 " + c.asOf + " 기준" : "", pub: typeof n.pub === "boolean" ? n.pub : has(s) ? SEC_DOC.test(s) : null }; };
-    const row = (n) => ({ ...n, ...src(n), fund: f.short, fid: f.id });
+    const row = (n) => ({ ...n, ...src(n), loc: locOf(arr(f.issues).find((y) => y && norm(y.asset) === norm(n.name))), fund: f.short, fid: f.id });
     return arr(f.nonaccrual).map((n) => ({ ...row(n), na: 1 })).concat(arr(f.watchlist).map(row));
   }
   function gpHtml(list, showFund) {
@@ -569,7 +576,7 @@ const Reports = (() => {
     return `<div class="rp-tw"><table class="rp-t rp-gpt${showFund ? "" : " rp-gpt--1"} rp-cards"><thead><tr><th class="c-r">등급</th><th class="c-nm">차주</th><th>업종 · 메모</th><th class="c-n">원금 → 평가</th><th class="c-n">비중</th><th class="c-src">출처 · 기준일</th>${showFund ? `<th>펀드</th>` : ""}</tr></thead><tbody>${list.map((n) => {
       const r = Number(n.rating), rt = n.na ? "na" : r >= 3 && r <= 5 ? String(r) : "w";
       return `<tr><td class="c-r"><span class="rp-rt r${rt}" title="${n.na ? "Non-accrual" : rt === "w" ? "GP Watchlist (등급 미기재)" : "내부등급 " + rt}">${n.na ? "NA" : rt === "w" ? "W" : rt}</span></td>
-        <td class="c-nm"><b>${h(n.name)}</b>${sh.has(norm(n.name)) ? ` <span class="rp-sh">공통</span>` : ""}${n.tag ? ` <span class="rp-tag">${h(n.tag)}</span>` : ""}</td>
+        <td class="c-nm"><b>${h(n.name)}</b>${sh.has(norm(n.name)) ? ` <span class="rp-sh">공통</span>` : ""}${n.tag ? ` <span class="rp-tag">${h(n.tag)}</span>` : ""}${n.loc ? `<span class="rp-loc">${h(locTxt(n.loc))}</span>` : ""}</td>
         <td class="c-w" data-l="업종 · 메모"><div>${h(n.ind || "")}${n.na && n.note ? `<span class="rp-sub">${h(n.note)}</span>` : ""}</div></td>
         <td class="c-n" data-l="원금 → 평가">${h(n.principal || "—")}${n.na && n.fv ? ` → ${h(n.fv)}` : ""}</td><td class="c-n" data-l="비중">${h(n.pct || "—")}</td>
         <td class="c-src" data-l="출처 · 기준일"><div>${n.pub == null ? "" : `<span class="rp-pub" title="${n.pub ? "미국 SEC에 제출한 서류 — 누구나 볼 수 있음" : "투자자에게만 보낸 보고서·회신 — 공개 자료 아님"}">${n.pub ? "SEC 공시" : "투자자 한정"}</span>`}${val(n.src)}${has(n.srcAt) ? `<span class="rp-sub">${h(n.srcAt)}</span>` : ""}</div></td>
@@ -594,18 +601,19 @@ const Reports = (() => {
   // ── 이슈자산(펀드를 가로질러) ─────────────────────────────
   function paintIssue(el, all) {
     const cnt = (k, v) => all.filter((g) => g[k] === v).length;
-    const okLv = (x) => !F.lv || x.level === F.lv, okTr = (x) => !F.tr || (x.trend || "비교불가") === F.tr;
-    const list = all.filter((g) => okLv(g) && okTr(g) && (!F.fund || g.entries.some((e) => e.fid === F.fund)));
-    // 펀드별 묶음: 펀드 순서대로, 그 펀드의 이슈자산(수준·추이 거르기 적용)
-    const byFund = funds().filter((f) => !F.fund || f.id === F.fund).map((f) => ({ f, cards: issuesOf(f).filter((x) => okLv(x) && okTr(x)).map((x) => asCard(x)) })).filter((b) => b.cards.length || (!F.lv && !F.tr));
+    const okLv = (x) => !F.lv || x.level === F.lv, okTr = (x) => !F.tr || (x.trend || "비교불가") === F.tr, okLoc = (x) => !F.loc || areaOf(x) === F.loc;
+    const list = all.filter((g) => okLv(g) && okTr(g) && okLoc(g) && (!F.fund || g.entries.some((e) => e.fid === F.fund)));
+    // 펀드별 묶음: 펀드 순서대로, 그 펀드의 이슈자산(수준·추이·지역 거르기 적용)
+    const byFund = funds().filter((f) => !F.fund || f.id === F.fund).map((f) => ({ f, cards: issuesOf(f).filter((x) => okLv(x) && okTr(x) && okLoc(x)).map((x) => asCard(x)) })).filter((b) => b.cards.length || (!F.lv && !F.tr && !F.loc));
     const shown = grp === "fund" ? byFund.flatMap((b) => b.cards) : list, allOpen = shown.length && shown.every((g) => OPEN.has(g.k || g.key));
-    const refs = groups(refsOf).filter((g) => okLv(g) && okTr(g) && (!F.fund || g.entries.some((e) => e.fid === F.fund)));
+    const refs = groups(refsOf).filter((g) => okLv(g) && okTr(g) && okLoc(g) && (!F.fund || g.entries.some((e) => e.fid === F.fund)));
     const opt = (key, v, l, n, sq) => `<button type="button" class="rp-opt" data-f="${key}" data-fv="${h(v)}" aria-pressed="${F[key] === v}">${sq ? `<i class="rp-sq ${h(v)}"></i>` : ""}${l}${n != null ? `<span>${n}</span>` : ""}</button>`;
     const gp = funds().flatMap(gpRows)
       .sort((a, b) => (b.na ? 9 : Number(b.rating) || 3) - (a.na ? 9 : Number(a.rating) || 3));
     el.innerHTML = `<div class="rp-tools">
         <div class="rp-tg" role="group" aria-label="수준"><span class="rp-tg-l">수준</span><div class="rp-opts">${opt("lv", "", "전체", all.length)}${["high", "mid", "low"].map((l) => opt("lv", l, LV[l], cnt("level", l), 1)).join("")}</div></div>
         <div class="rp-tg" role="group" aria-label="추이"><span class="rp-tg-l">추이</span><div class="rp-opts">${opt("tr", "", "전체")}${["악화", "신규", "유지", "개선"].map((t) => opt("tr", t, t, cnt("trend", t))).join("")}</div></div>
+        <div class="rp-tg" role="group" aria-label="소재지"><span class="rp-tg-l">소재지</span><div class="rp-opts">${opt("loc", "", "전체")}${AREA.filter((a) => all.some((g) => areaOf(g) === a)).map((a) => opt("loc", a, a, all.filter((g) => areaOf(g) === a).length)).join("")}</div></div>
         <label class="rp-tg"><span class="rp-tg-l">펀드</span><select id="rpIf"><option value="">전체</option>${funds().map((f) => `<option value="${h(f.id)}"${F.fund === f.id ? " selected" : ""}>${h(f.short)}</option>`).join("")}</select></label>
         <div class="rp-tg rp-tg-r" role="group" aria-label="묶기"><span class="rp-tg-l">보기</span><div class="rp-opts">${[["fund", "펀드별"], ["lv", "수준순"]].map(([v, l]) => `<button type="button" class="rp-opt" data-ig="${v}" aria-pressed="${grp === v}">${l}</button>`).join("")}</div></div>
         <button type="button" class="rp-more" id="rpOpenAll">${allOpen ? "모두 접기" : "모두 펼치기"}</button>
@@ -881,5 +889,5 @@ const Reports = (() => {
 
   // 시험(smoke): 대시보드·미팅을 바꾼 뒤 다시 모으기
   function _reset() { LX = null; lxP = null; lxNone = false; OX = null; AK = null; }
-  return { render, data, open, go, scope: () => scope, groups: () => (D ? groups() : []), refGroups: () => (D ? groups(refsOf) : []), issuesOf, refsOf, norm, heldBy, heldNow, rowFunds, links, fund: fundBy, holdTxt: hoSub, askOpen, _reset };
+  return { render, data, open, go, scope: () => scope, groups: () => (D ? groups() : []), refGroups: () => (D ? groups(refsOf) : []), issuesOf, refsOf, locTxt, norm, heldBy, heldNow, rowFunds, links, fund: fundBy, holdTxt: hoSub, askOpen, _reset };
 })();

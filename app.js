@@ -919,7 +919,7 @@ function gsReports(T,q){const out=[];if(!GS.rp)return out;
   GS.rp.funds.forEach(f=>{const A=f.A||{},lines=[f.fundName,f.manager,f.underlying,A.off,A.gp,A.strategy,...(f.qa?f.qa.items.map(x=>`${f.qa.title} — ${x.q} ${x.s}`):[])].filter(Boolean).map(String);
     if(!hits([f.short,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>hits(l.toLowerCase(),T))||lines.find(l=>firstHit(l,q));out.push({k:"f",id:f.id,t:f.short,s:hit?snippet(hit,q):esc([f.manager,f.underlying].filter(Boolean).join(" → "))})});
   /* 이슈자산(운용사 분류) 먼저, 그 외 모니터링(운용사가 분류하지 않은 항목)은 '모니터링' 표시로 뒤에 */
-  [...Reports.groups(),...Reports.refGroups().map(g=>({...g,ref:1}))].forEach(g=>{const lines=g.entries.flatMap(x=>[x.summary,...(x.metrics||[]),...(x.type||[]),x.gp,x.question]).filter(Boolean).map(String);
+  [...Reports.groups(),...Reports.refGroups().map(g=>({...g,ref:1}))].forEach(g=>{const lines=g.entries.flatMap(x=>[x.summary,...(x.metrics||[]),...(x.type||[]),x.loc&&`소재지 ${x.loc.a} ${Reports.locTxt(x.loc)}`,x.gp,x.question]).filter(Boolean).map(String);
     if(!hits([g.name,...g.funds,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>firstHit(l,q));out.push({k:"i",ref:g.ref,key:g.key,t:g.name,f:g.funds,lv:g.level,s:hit?snippet(hit,q):esc(g.entries[0].summary||"")})});
   return out}
 // 라인업: 펀드명·운용사·전략·지역·일정·비고 등 셀 글자 전체. 누르면 라인업 탭에서 그 펀드를 펼친다

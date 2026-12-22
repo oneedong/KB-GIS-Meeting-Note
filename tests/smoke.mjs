@@ -852,6 +852,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       && (await R.count()) === 1 && !(await R.evaluate((e) => e.open)) && (await R.locator('details.rp-is').count()) === 1 && (await page.textContent('#rpMain .rp-jump [data-jump="iss"]')) === '이슈자산 3',
       JSON.stringify([await page.locator('#rpj-iss .rp-cls').allTextContents(), await page.textContent('#rpMain .rp-jump [data-jump="iss"]')]));
     await R.locator('> summary').click(); await R.locator('details.rp-is > summary').click();
+    ok('운용보고서: 소재지 — 이름 아래 국가·지역(본사 표시), 없으면 미기재', (await page.locator('#rpj-iss .rp-loc').allTextContents()).join('|') === '독일 · 가상주 가상시|미국 · 가상주 본사|소재지 미기재|소재지 미기재', JSON.stringify(await page.locator('#rpj-iss .rp-loc').allTextContents()));
     ok('운용보고서: 그 외 모니터링 펼치면 분류하지 않은 까닭 · 가로 넘침 없음', (await R.locator('.rp-meta').innerText()).includes('가상 회신 이슈자산 목록에 없음') && (await noX()));
     await R.locator('details.rp-is > summary').click(); await R.locator('> summary').click();
   }
@@ -924,6 +925,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#rpBody [data-f="lv"][data-fv="high"]').click();
   ok('운용보고서: 수준 필터(높음)', (await page.locator('#rpBody details.rp-is').count()) === 1);
   await page.locator('#rpBody [data-f="lv"][data-fv=""]').click();
+  ok('운용보고서: 이슈자산 펼치면 소재지의 기준·근거', (await page.locator('#rpBody details.rp-is[open] .rp-meta').first().innerText()).replace(/\s+/g, ' ').includes('소재지 독일 · 가상주 가상시 — 자산 위치, 가상 국문 보고서 3쪽'));
+  const locF = await page.locator('#rpBody [data-f="loc"]').allTextContents();
+  await page.locator('#rpBody [data-f="loc"][data-fv="유럽"]').click();
+  ok('운용보고서: 소재지 거르기(있는 권역만 단추로 · 유럽)', locF.join('|') === '전체|유럽1|북미1' && (await page.locator('#rpBody details.rp-is').count()) === 1 && (await page.textContent('#rpBody details.rp-is')).includes('독일'), JSON.stringify(locF));
+  await page.locator('#rpBody [data-f="loc"][data-fv=""]').click();
   await page.locator('#rpBody [data-ig="fund"]').click();
   ok('운용보고서 이슈자산 가로 넘침 없음', await noX());
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reports-issue.png`), fullPage: vp.width < 760 });
@@ -970,6 +976,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.fill('#gsq', '가상 승인 언제인지');
   ok('통합 검색: 심사부 Q&A 질문 → 그 펀드(질문·한 줄 답이 보임)', await page.waitForFunction(() => { const b = [...document.querySelectorAll('#gsBody [data-grp]')];
     return b.length === 1 && b[0].textContent.includes('가상 재간접 1호') && b[0].textContent.includes('심사부 Q&A'); }, null, { timeout: 5000 }).then(() => true, () => false));
+  await page.fill('#gsq', '소재지 유럽');
+  ok('통합 검색: 소재지로도 이슈자산이 걸림', await page.waitForFunction(() => { const b = [...document.querySelectorAll('#gsBody [data-grp]')];
+    return b.some((x) => x.textContent.includes('가상 손상자산') && x.textContent.includes('독일')); }, null, { timeout: 5000 }).then(() => true, () => false));
   await page.fill('#gsq', 'Shared Borrower');
   await page.locator('#gsBody [data-grp]', { hasText: 'Shared Borrower' }).first().waitFor({ timeout: 5000 });
   ok('통합 검색: 운용보고서 이슈자산도', (await page.locator('#gsBody [data-grp]').count()) === 1 && (await page.textContent('#gsBody')).includes('운용보고서'));

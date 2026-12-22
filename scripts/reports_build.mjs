@@ -22,7 +22,8 @@ if (statSync(p).isDirectory()) {
   if (Array.isArray(j)) funds = j; else { ({ funds = [], ...head } = j); }
 }
 
-const LV = ['high', 'mid', 'low'], TR = ['악화', '신규', '유지', '개선', '비교불가'], HL = ['ok', 'watch', 'concern'], TDIR = ['악화', '혼조', '유지', '개선', '신규', '비교불가'];
+const LV = ['high', 'mid', 'low'], TR = ['악화', '신규', '유지', '개선', '비교불가'], HL = ['ok', 'watch', 'concern'], TDIR = ['악화', '혼조', '유지', '개선', '신규', '비교불가'],
+  AREA = ['유럽', '북미', '아시아', '중남미', '중동'], LKIND = ['자산', '본사', '사업지역', '포트폴리오'];
 const CATS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
 const errs = [], warns = [];
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -71,9 +72,18 @@ const clean = funds.map((f, i) => {
         for (const k of ['t', 'who', 'src']) if (!cls[k]) e(`이슈자산 '${x.asset}' cls.${k}(${{ t: '분류', who: '분류한 운용사', src: '근거 자료' }[k]})가 비었습니다`); }
       if (str(x.noCls)) e(`이슈자산 '${x.asset}' 에 cls 와 noCls 가 함께 있습니다`);
     } else if (!str(x.noCls)) w(`'${x.asset}' 운용사 분류(cls)가 없어 '그 외 모니터링'으로 갑니다 — 까닭(noCls)을 적어 주세요`);
+    // loc = 소재지 { a 권역, c 국가, r 지역(모르면 빈칸), k 기준, src 근거 } — docs/REPORTS.md '이슈자산 소재지'
+    let loc = null;
+    if (x.loc != null) {
+      if (typeof x.loc !== 'object' || Array.isArray(x.loc)) e(`issues[${j}] loc 는 { a, c, r, k, src }`);
+      else { loc = { a: str(x.loc.a), c: str(x.loc.c), r: str(x.loc.r), k: str(x.loc.k), src: str(x.loc.src) };
+        if (!AREA.includes(loc.a)) e(`이슈자산 '${x.asset}' loc.a(권역)는 ${AREA.join('|')} (지금 '${loc.a || ''}')`);
+        if (!LKIND.includes(loc.k)) e(`이슈자산 '${x.asset}' loc.k(기준)는 ${LKIND.join('|')} (지금 '${loc.k || ''}')`);
+        for (const k of ['c', 'src']) if (!loc[k]) e(`이슈자산 '${x.asset}' loc.${k}(${{ c: '국가', src: '근거 자료' }[k]})가 비었습니다`); }
+    } else w(`이슈자산 '${x.asset}' 소재지(loc)가 없습니다 — 화면에 '소재지 미기재'`);
     return { asset: str(x.asset), type: arr(x.type).map(str).filter(Boolean), level: x.level, trend, exposure: str(x.exposure), asOf: str(x.asOf),
       summary: str(x.summary), metrics: arr(x.metrics).map(str).filter(Boolean), history: arr(x.history).filter((hh) => hh && (hh.d || hh.t)).map((hh) => ({ d: str(hh.d), t: str(hh.t) })),
-      gp: str(x.gp), question: str(x.question), related: str(x.related), ...(cls ? { cls } : {}), ...(str(x.noCls) ? { noCls: str(x.noCls) } : {}) };
+      gp: str(x.gp), question: str(x.question), related: str(x.related), ...(loc ? { loc } : {}), ...(cls ? { cls } : {}), ...(str(x.noCls) ? { noCls: str(x.noCls) } : {}) };
   });
   o.flags = arr(f.flags).map((x, j) => {
     if (!LV.includes(x.level)) e(`flags[${j}] level 은 ${LV.join('|')}`);
