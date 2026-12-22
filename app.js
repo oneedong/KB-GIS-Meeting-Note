@@ -916,8 +916,8 @@ function gsResearch(T,q){const out=[];if(!GS.rs)return out;
   return out}
 // 운용보고서: 펀드(이름·운용사·투자대상)와 이슈자산(자산명·요약·수치·GP 대응). 이슈자산은 펀드를 가로질러 같은 자산끼리 한 줄
 function gsReports(T,q){const out=[];if(!GS.rp)return out;
-  GS.rp.funds.forEach(f=>{const A=f.A||{},lines=[f.fundName,f.manager,f.underlying,A.off,A.gp,A.strategy].filter(Boolean).map(String);
-    if(!hits([f.short,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>firstHit(l,q));out.push({k:"f",id:f.id,t:f.short,s:hit?snippet(hit,q):esc([f.manager,f.underlying].filter(Boolean).join(" → "))})});
+  GS.rp.funds.forEach(f=>{const A=f.A||{},lines=[f.fundName,f.manager,f.underlying,A.off,A.gp,A.strategy,...(f.qa?f.qa.items.map(x=>`${f.qa.title} — ${x.q} ${x.s}`):[])].filter(Boolean).map(String);
+    if(!hits([f.short,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>hits(l.toLowerCase(),T))||lines.find(l=>firstHit(l,q));out.push({k:"f",id:f.id,t:f.short,s:hit?snippet(hit,q):esc([f.manager,f.underlying].filter(Boolean).join(" → "))})});
   Reports.groups().forEach(g=>{const lines=g.entries.flatMap(x=>[x.summary,...(x.metrics||[]),...(x.type||[]),x.gp,x.question]).filter(Boolean).map(String);
     if(!hits([g.name,...g.funds,...lines].join(" ").toLowerCase(),T))return;const hit=lines.find(l=>firstHit(l,q));out.push({k:"i",key:g.key,t:g.name,f:g.funds,lv:g.level,s:hit?snippet(hit,q):esc(g.entries[0].summary||"")})});
   return out}

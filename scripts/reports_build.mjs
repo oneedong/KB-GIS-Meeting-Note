@@ -110,6 +110,22 @@ const clean = funds.map((f, i) => {
     if (!groups.length) w('qcmp 에 줄이 없습니다');
     o.qcmp = { a: str(c.a), b: str(c.b), aD: str(c.aD), bD: str(c.bD), lead: str(c.lead), groups, points: arr(c.points).map(str).filter(Boolean) };
   }
+  // 심사부 Q&A(선택): { title, date(정리한 날), asOf(근거 보고서 기준일), lead, items[{ q 질문, s 한 줄 답, ans 답, why, mean 질문 뜻, ev[{ d 분기·문서, t 요약 }], unk 보고서에 없는 것, ask 물어볼 문구 }], notes[], terms[{ k, v }], src }
+  if (f.qa != null) {
+    const c = f.qa;
+    if (typeof c !== 'object' || Array.isArray(c)) e('qa 는 { title, date, asOf, items: [..] }');
+    else {
+      for (const k of ['date', 'asOf']) if (str(c[k]) && !/^\d{4}-\d{2}-\d{2}$/.test(c[k])) e(`qa.${k} 는 YYYY-MM-DD`);
+      const items = arr(c.items).map((x, j) => {
+        for (const k of ['q', 's']) if (!str(x && x[k])) e(`qa.items[${j}] ${k}(${k === 'q' ? '질문' : '한 줄 답'})가 비었습니다`);
+        return { q: str(x && x.q), s: str(x && x.s), ans: str(x && x.ans), why: str(x && x.why), mean: str(x && x.mean),
+          ev: arr(x && x.ev).filter((v) => v && str(v.t)).map((v) => ({ d: str(v.d), t: str(v.t) })), unk: str(x && x.unk), ask: str(x && x.ask) };
+      });
+      if (!items.length) e('qa.items 가 비었습니다');
+      o.qa = { title: str(c.title) || '심사부 Q&A', date: str(c.date), asOf: str(c.asOf), lead: str(c.lead), items, notes: arr(c.notes).map(str).filter(Boolean),
+        terms: arr(c.terms).filter((t) => t && str(t.k) && str(t.v)).map((t) => ({ k: str(t.k), v: str(t.v) })), src: str(c.src) };
+    }
+  }
   return o;
 }).sort((a, b) => a.order - b.order);
 

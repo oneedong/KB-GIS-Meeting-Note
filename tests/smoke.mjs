@@ -853,6 +853,18 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('운용보고서: 펀드 쪽 직전 분기 비교(묶음 2·줄 3·변화 색)', (await page.locator('#rpj-qc table.rp-qc').count()) === 2 && (await page.locator('#rpj-qc tbody tr').count()) === 3
     && (await page.locator('#rpj-qc .rp-tr--worse', { hasText: '-1.02%' }).count()) === 1 && (await page.locator('#rpj-qc .rp-tr--better', { hasText: '개선' }).count()) === 1
     && (await page.locator('#rpMain .rp-jump [data-jump="qc"]').count()) === 1);
+  {
+    const Q = page.locator('#rpj-qa details.rp-qi'), q1 = Q.first();
+    ok('운용보고서: 펀드 쪽 심사부 Q&A(질문 2 — 접힌 채 한 줄 답·바로가기)', (await Q.count()) === 2 && (await page.locator('#rpj-qa details[open]').count()) === 0
+      && (await q1.locator('summary').innerText()).includes('가상 한 줄 답 하나') && (await Q.nth(1).locator('.rp-qi-t b').textContent()) === '가상 만기 <연장>은?'
+      && (await page.textContent('#rpMain .rp-jump [data-jump="qa"]')) === '심사부 Q&A 2');
+    await q1.locator('summary').click();
+    const t = await q1.locator('.rp-qi-x').innerText(), hh = await q1.locator('summary').evaluate((e) => e.getBoundingClientRect().height);
+    ok('운용보고서: 심사부 Q&A 펼치면 답·근거 2·보고서에 없는 것·물어볼 문구', ['가상 자세한 답', '가상 의미', '가상 질문 뜻', '가상 미기재 항목', '가상 확인 문구를 알려 주십시오.'].every((x) => t.includes(x))
+      && (await q1.locator('.rp-hist li').count()) === 2 && hh >= 36, `${hh}px`);
+    ok('운용보고서: 심사부 Q&A 용어 풀이 접힘 · 가로 넘침 없음', (await page.locator('#rpj-qa details.rp-hx:not([open]) dt').count()) === 1 && (await noX()));
+    await q1.locator('summary').click();
+  }
   await page.locator('#rpMain [data-jump="a"]').click();
   ok('운용보고서: 바로가기(A~J)', await page.waitForFunction(() => { const r = document.querySelector('#rpj-a').getBoundingClientRect(); return r.top < innerHeight / 2 && r.top > 0; }, null, { timeout: 3000 }).then(() => true, () => false));
   await page.locator('#rpMain .rp-pn [data-fund="fake-multi-3q26"]').click();
@@ -939,8 +951,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator('#rpTop [data-v="disc"]').click();
   }
   await page.click('#gsq');
+  await page.fill('#gsq', '가상 승인 언제인지');
+  ok('통합 검색: 심사부 Q&A 질문 → 그 펀드(질문·한 줄 답이 보임)', await page.waitForFunction(() => { const b = [...document.querySelectorAll('#gsBody [data-grp]')];
+    return b.length === 1 && b[0].textContent.includes('가상 재간접 1호') && b[0].textContent.includes('심사부 Q&A'); }, null, { timeout: 5000 }).then(() => true, () => false));
   await page.fill('#gsq', 'Shared Borrower');
-  await page.locator('#gsBody [data-grp]').first().waitFor({ timeout: 5000 });
+  await page.locator('#gsBody [data-grp]', { hasText: 'Shared Borrower' }).first().waitFor({ timeout: 5000 });
   ok('통합 검색: 운용보고서 이슈자산도', (await page.locator('#gsBody [data-grp]').count()) === 1 && (await page.textContent('#gsBody')).includes('운용보고서'));
   await page.locator('#gsBody [data-grp]').first().click();
   await page.locator('#gs').waitFor({ state: 'hidden' });

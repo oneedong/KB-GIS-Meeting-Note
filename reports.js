@@ -312,7 +312,7 @@ const Reports = (() => {
     $$("[data-mid]", el).forEach((b) => b.onclick = () => { if (typeof gotoMeeting === "function") gotoMeeting(b.dataset.mid); });
     $$("[data-lu]", el).forEach((b) => b.onclick = () => { if (typeof Lineup !== "undefined") Lineup.openLink(+b.dataset.lu); });
     $$("[data-lkmore]", el).forEach((b) => b.onclick = () => { const l = b.previousElementSibling; if (l) l.hidden = false; b.remove(); });
-    $$("details.rp-is", el).forEach((d) => d.addEventListener("toggle", () => { if (d.open) OPEN.add(d.dataset.k); else { OPEN.delete(d.dataset.k); OPEN.delete(d.dataset.base); } }));
+    $$("details.rp-is,details.rp-qi", el).forEach((d) => d.addEventListener("toggle", () => { if (d.open) OPEN.add(d.dataset.k); else { OPEN.delete(d.dataset.k); OPEN.delete(d.dataset.base); } }));
     if (wantIssue) {
       const t = el.querySelector(`details.rp-is[data-base="${CSS.escape(wantIssue)}"]`); wantIssue = "";
       if (t) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top + window.scrollY - stick() - 12) }));
@@ -461,14 +461,14 @@ const Reports = (() => {
     const org = typeof orgOf === "function" && f.manager && orgOf(f.manager);
     const lists = (t, l, cls) => `<div class="rp-note${cls ? " " + cls : ""}"><div class="rp-lab">${t} <small>${arr(l).length}</small></div>${arr(l).length ? `<ul>${arr(l).map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : `<p class="rp-none">없음</p>`}</div>`;
     const lk = lkOf(f), lkN = lk ? lk.same.length + lk.other.length + lk.mts.length + lk.news.length + lk.next.length : 0;
-    const jumps = [lkN && ["lk", lk.same.length ? `보유 기관 ${lk.same.length}` : "관련"], ["facts", "핵심 지표"], f.trend && arr(f.trend.q).length && ["tr", "변동 추이"], f.qcmp && ["qc", `${f.qcmp.a} → ${f.qcmp.b}`], iss.length && ["iss", `이슈자산 ${iss.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
+    const jumps = [lkN && ["lk", lk.same.length ? `보유 기관 ${lk.same.length}` : "관련"], ["facts", "핵심 지표"], f.trend && arr(f.trend.q).length && ["tr", "변동 추이"], f.qcmp && ["qc", `${f.qcmp.a} → ${f.qcmp.b}`], iss.length && ["iss", `이슈자산 ${iss.length}`], f.qa && arr(f.qa.items).length && ["qa", `${f.qa.title || "Q&A"} ${f.qa.items.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
       (na.length || wl.length) && ["gp", `GP 공시 ${na.length + wl.length}`], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean);
     return `<header class="rp-fh"><div class="rp-fh-t"><div class="eyebrow">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})</div>
           <h2>${h(f.short)}</h2>${has(f.fundName) ? `<div class="rp-fh-n">${h(f.fundName)}</div>` : ""}
           ${old || f.fileName ? `<div class="rp-fh-m">${old ? `<span class="old">최신 기준일(${h(ymd(lt))})보다 이전 보고서</span>` : ""}${f.fileName ? `<span>${h(f.fileName)}</span>` : ""}</div>` : ""}</div>
         <div class="rp-pn">${org ? `<button type="button" class="btn sm" data-org="${h(f.manager)}">기관 보기</button>` : ""}
           ${nav.n ? `<span class="rp-pn-g"><button type="button" class="btn sm" ${nav.prev ? `data-fund="${h(nav.prev.id)}" title="${h(nav.prev.short)}"` : "disabled"}>‹ 이전</button><span class="rp-pn-n">${nav.i + 1} / ${nav.n}</span><button type="button" class="btn sm" ${nav.next ? `data-fund="${h(nav.next.id)}" title="${h(nav.next.short)}"` : "disabled"}>다음 ›</button></span>` : ""}</div></header>
-      <nav class="rp-jump" aria-label="이 펀드 바로가기">${jumps.map(([k, l], j) => `<button type="button" data-jump="${k}" aria-current="${j === 0}">${l}</button>`).join("")}</nav>
+      <nav class="rp-jump" aria-label="이 펀드 바로가기">${jumps.map(([k, l], j) => `<button type="button" data-jump="${k}" aria-current="${j === 0}">${h(l)}</button>`).join("")}</nav>
       <div class="rp-fb">
         ${has(f.asOfNote) ? `<p class="rp-asof"><b>기준일</b>${h(f.asOfNote)}</p>` : ""}
         ${nplHtml(f)}
@@ -477,6 +477,7 @@ const Reports = (() => {
         ${trendSec(f)}
         ${qcmpSec(f)}
         ${iss.length ? sec("이슈자산", iss.length, issueTable(iss, false), "줄을 누르면 핵심 수치·경과·GP 대응·LP 확인 질문", "iss") : ""}
+        ${qaSec(f)}
         ${fl.length ? sec("펀드 단위 이슈", fl.length, `<div class="rp-fls">${fl.map((x) => flagRow(x, false)).join("")}</div>`, "", "fl") : ""}
         ${hold.length ? sec("편입자산", hold.length, holdHtml(hold), "", "hold") : ""}
         ${na.length || wl.length ? sec("GP 공시 · Non-accrual · Watchlist", na.length + wl.length, gpHtml(na.map((n) => ({ ...n, na: 1 })).concat(wl), false), "GP가 공시한 그대로", "gp") : ""}
@@ -700,6 +701,23 @@ const Reports = (() => {
       ${has(c.lead) ? `<p class="rp-tn"><span>${h(c.lead)}</span></p>` : ""}
       ${c.groups.map((g) => `<div class="rp-qg"><div class="rp-lab">${h(g.t)}</div><div class="rp-tw"><table class="rp-t rp-qc rp-cards"><thead><tr><th>항목</th><th>${h(c.a)}</th><th>${h(c.b)}</th><th class="c-n">변화</th><th>해석 · 출처</th></tr></thead><tbody>${g.rows.map(tr).join("")}</tbody></table></div></div>`).join("")}
       ${arr(c.points).length ? `<ul class="rp-tp">${c.points.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}</section>`;
+  }
+
+  // 펀드 한 장의 '심사부 Q&A'(f.qa — 있을 때만): 줄 = 질문 + 한 줄 답(접힌 채로도 보임), 펼치면 답·근거(분기별 문서·쪽)·보고서에 없는 것·운용사에 물어볼 문구
+  function qaSec(f) {
+    const c = f.qa, its = c ? arr(c.items) : []; if (!its.length) return "";
+    const p = (l, t, sm) => (has(t) ? `<div class="rp-lab">${l}${sm ? ` <small>${sm}</small>` : ""}</div><p>${h(t)}</p>` : "");
+    const row = (x, i) => { const k = `qa${i}@${f.id}`; return `<details class="rp-qi" data-k="${h(k)}"${OPEN.has(k) ? " open" : ""}>
+      <summary><span class="rp-qi-n">Q${i + 1}</span><span class="rp-qi-t"><b>${h(x.q)}</b><span>${h(x.s)}</span></span><span class="rp-c-c" aria-hidden="true"></span></summary>
+      <div class="rp-qi-x"><div class="rp-en-c">${p("답", x.ans)}${p("왜 중요한가", x.why)}${p("질문 뜻", x.mean)}</div>
+        <div class="rp-en-c">${arr(x.ev).length ? `<div class="rp-lab">근거 <small>문서·쪽(요약)</small></div><ol class="rp-hist">${x.ev.map((v) => `<li><i>${h(v.d || "")}</i><span>${h(v.t)}</span></li>`).join("")}</ol>` : ""}
+          ${p("보고서에 없는 것", x.unk)}${has(x.ask) ? `<div class="rp-q">${p("운용사에 물어볼 문구", x.ask)}</div>` : ""}</div></div></details>`; };
+    return `<section class="rp-sec" id="rpj-qa"><div class="rp-bh"><h3>${h(c.title || "Q&A")} <small>${its.length}건</small></h3><span class="rp-bh-s">${h([has(c.date) && ymd(c.date) + " 정리", has(c.asOf) && ymd(c.asOf) + " 보고서 기준"].filter(Boolean).join(" · "))} · 줄을 누르면 근거와 운용사에 물어볼 문구</span></div>
+      ${has(c.lead) ? `<p class="rp-tn"><span>${h(c.lead)}</span></p>` : ""}
+      <div class="rp-qis">${its.map(row).join("")}</div>
+      ${arr(c.notes).length ? `<ul class="rp-tp">${c.notes.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}
+      ${arr(c.terms).length ? `<details class="rp-hx"><summary>용어 풀이 <small>${c.terms.length}개</small></summary><dl class="rp-dl">${c.terms.map((t) => `<div><dt>${h(t.k)}</dt><dd>${h(t.v)}</dd></div>`).join("")}</dl></details>` : ""}
+      ${has(c.src) ? `<p class="rp-rel">${h(c.src)}</p>` : ""}</section>`;
   }
 
   // ── 비교표 ─────────────────────────────────────────────

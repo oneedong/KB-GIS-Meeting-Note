@@ -567,3 +567,27 @@ button.rp-ho:hover,button.rp-ho:focus-visible{border-color:var(--kb-yellow)}
 @container rpw (max-width:720px){
   .rp-qc.rp-cards th[scope="row"]{display:block;border:0;padding:0 0 4px}
 }
+
+/* 심사부 Q&A(qa) — 줄 = 질문 + 한 줄 답(details), 펼치면 답 | 근거·물어볼 문구. 좁으면 한 단 */
+.rp-qis{border-top:1.5px solid var(--r-rule);border-bottom:1px solid var(--line);min-width:0;container:rpq/inline-size}
+.rp-qi+.rp-qi{border-top:1px solid var(--line)}
+.rp-qi>summary{display:grid;grid-template-columns:36px minmax(0,1fr) 12px;column-gap:12px;align-items:start;padding:13px 16px 14px;list-style:none;cursor:pointer}
+.rp-qi>summary::-webkit-details-marker{display:none}
+.rp-qi>summary:hover,.rp-qi[open]>summary{background:var(--r-hover)}
+.rp-qi>summary>.rp-c-c{grid-area:auto}
+.rp-qi[open]>summary>.rp-c-c{transform:translateY(2px) rotate(225deg)}
+.rp-qi-n{font:700 13px/1.65 var(--f-display);color:var(--muted);font-variant-numeric:tabular-nums}
+.rp-qi-t{min-width:0;overflow-wrap:anywhere}
+.rp-qi-t>b{display:block;font:700 14.5px/1.45 var(--f-display)}
+.rp-qi-t>span{display:block;margin-top:3px;font-size:13.5px;line-height:1.6;max-width:110ch}
+.rp-qi-x{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px;padding:6px 16px 22px 64px;background:var(--r-hover)}
+.rp-qi-x p{white-space:pre-line}
+.rp-qi-x p+.rp-lab,.rp-qi-x .rp-hist+.rp-lab,.rp-qi-x p+.rp-q{margin-top:16px}
+.rp-qi-x .rp-q>p{font-weight:600}
+@container rpq (max-width:820px){ .rp-qi-x{grid-template-columns:minmax(0,1fr)} }
+@container rpq (max-width:640px){
+  .rp-qi>summary{grid-template-columns:28px minmax(0,1fr) 12px;column-gap:8px;padding:13px 6px 14px 0}
+  .rp-qi>summary:hover,.rp-qi[open]>summary,.rp-qi-x{background:none}
+  .rp-qi-x{padding:2px 0 20px}
+  .rp-qi-x .rp-hist li{grid-template-columns:64px minmax(0,1fr)}
+}
