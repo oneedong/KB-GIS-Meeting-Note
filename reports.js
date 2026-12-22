@@ -7,7 +7,7 @@
  *   펀드 고르기 = PC(1180px~) 왼쪽 목록 #rpNav(대시보드 시트 목록과 같은 틀) · 그보다 좁으면 머리의 선택 상자 #rpFsel.
  *   전체 개요 → 밑줄 탭: 요약(지표 줄·주의 사항·펀드 현황 표·주요 이슈자산) · 이슈자산(표 — 줄을 누르면 그 아래로 핵심 수치·경과·GP 대응·LP 확인 질문,
  *     펀드별 묶음 | 수준순, 수준·추이·펀드 거르기) · 비교표(A~J 나란히) · 공시·확인(펀드 단위 이슈·공시 누락·수치 확인)
- *   펀드 하나 → 한 장(머리·바로가기 밑줄 줄(스크롤 따라 표시)·부실 줄·핵심 지표 8칸·변동 추이(지표×분기)·이슈자산 표·펀드 이슈·편입자산·GP 공시 목록·A~J 정의표·공시 누락/확인/산출 근거)
+ *   펀드 하나 → 한 장(머리·바로가기 밑줄 줄(스크롤 따라 표시)·부실 줄·핵심 지표 8칸·변동 추이(지표×분기)·이슈자산 표·펀드 이슈·편입자산·GP 보고서 기재 목록·A~J 정의표·공시 누락/확인/산출 근거)
  *   변동 추이(2026-12-18, 사용자 요청: '16개 펀드 운용보고서 다 반영하고 변동 추이도 분석') = 전체 개요 탭 '변동 추이'(지표 하나를 펀드 × 분기 표로, 방향 거르기)
  *     + 펀드 한 장 '변동 추이' 절 + 요약의 '분기 변동' 블록. 데이터는 f.trend · D.trendSummary(docs/REPORTS.md)
  *   색은 수준(높음 빨강·중간 주황 — 작은 네모 + 글자)과 추이(악화 빨강·개선 초록 글자)에만. 나머지는 잉크·가는 선, 선택 표시는 KB 노랑.
@@ -83,16 +83,16 @@ const Reports = (() => {
   const range = (ds) => (ds.length ? ymd(ds[0]) + (ds.length > 1 ? " ~ " + ymd(ds[ds.length - 1]) : "") : "미기재");
 
   // 이슈자산 = 운용사(해외 GP·국내 운용사)가 이슈자산·Watchlist·Non-accrual·Default 로 분류한 자산만(2026-12-22, 사용자 요청: '운용사 기준으로 이슈자산/watchlist 로 분류한 자산').
-  //   근거 = issues[].cls { t 분류, who 누가, asOf 기준일, src 자료 } 또는 GP 공시 목록(nonaccrual·watchlist)에 있는 이름.
+  //   근거 = issues[].cls { t 분류, who 누가, asOf 기준일, src 자료 } 또는 GP 보고서 기재 목록(nonaccrual·watchlist)에 있는 이름.
   //   분류가 없는 항목(보고서 수치를 보고 고른 분석 의견)은 refsOf = '그 외 모니터링' — 접어 두고 건수·주의 사항·기관 상세·브리핑에 넣지 않는다. noCls = 분류가 없는 까닭 한 줄
   const bySev = (a, b) => lvo(a.level) - lvo(b.level) || (TO[a.trend] ?? 4) - (TO[b.trend] ?? 4);
   const wlT = (w) => { const r = Number(w.rating); return "GP Watchlist" + (r >= 3 && r <= 5 ? " 등급 " + r : ""); };
   function clsOf(f, x) {
     if (x.cls && has(x.cls.t)) return x.cls;
     const k = norm(x.asset), gpn = (f.A && f.A.gp) || "";
-    if (arr(f.nonaccrual).some((n) => norm(n.name) === k)) return { t: "Non-accrual", who: gpn, asOf: "", src: "GP 공시 목록" };
+    if (arr(f.nonaccrual).some((n) => norm(n.name) === k)) return { t: "Non-accrual", who: gpn, asOf: "", src: "GP 보고서 기재 목록" };
     const w = arr(f.watchlist).find((n) => norm(n.name) === k);
-    return w ? { t: wlT(w), who: gpn, asOf: "", src: "GP 공시 목록" } : null;
+    return w ? { t: wlT(w), who: gpn, asOf: "", src: "GP 보고서 기재 목록" } : null;
   }
   const ownOf = (f) => arr(f.issues).filter((x) => x && x.asset).map((x) => ({ ...x, cls: clsOf(f, x), fund: f.short, fid: f.id, fundAsOf: f.asOf }));
   function issuesOf(f) {
@@ -429,7 +429,7 @@ const Reports = (() => {
     const hist = arr(x.history).filter((v) => v && (v.d || v.t)), ms = arr(x.metrics).filter(has);
     const meta = [has(x.exposure) && ["익스포저", x.exposure], has(x.asOf || x.fundAsOf) && ["기준", x.asOf || ymd(x.fundAsOf)],
       ["운용사 분류", x.cls ? rj(x.cls.t, x.cls.who, x.cls.asOf) : "이슈자산으로 분류하지 않음" + (has(x.noCls) ? " — " + x.noCls : "")], x.cls && has(x.cls.src) && ["분류 근거", x.cls.src]].filter(Boolean);
-    const note = [has(x.related) && h(x.related), x.auto && "GP 공시(Watchlist·Non-accrual)에서 옮긴 항목이라 수준·추이는 기본값입니다."].filter(Boolean).join(" ");
+    const note = [has(x.related) && h(x.related), x.auto && "GP 보고서 기재 목록(Watchlist·Non-accrual)에서 옮긴 항목이라 수준·추이는 기본값입니다."].filter(Boolean).join(" ");
     return `<div class="rp-en">
       ${showFund ? `<div class="rp-en-h"><button type="button" class="link" data-fund="${h(x.fid)}">${h(x.fund)}</button>${lvTag(x.level)}</div>` : ""}
       ${has(x.summary) && x.summary !== head ? `<p class="rp-en-s">${h(x.summary)}</p>` : ""}
@@ -480,7 +480,7 @@ const Reports = (() => {
     const lists = (t, l, cls) => `<div class="rp-note${cls ? " " + cls : ""}"><div class="rp-lab">${t} <small>${arr(l).length}</small></div>${arr(l).length ? `<ul>${arr(l).map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : `<p class="rp-none">없음</p>`}</div>`;
     const lk = lkOf(f), lkN = lk ? lk.same.length + lk.other.length + lk.mts.length + lk.news.length + lk.next.length : 0;
     const jumps = [lkN && ["lk", lk.same.length ? `보유 기관 ${lk.same.length}` : "관련"], ["facts", "핵심 지표"], f.trend && arr(f.trend.q).length && ["tr", "변동 추이"], f.qcmp && ["qc", `${f.qcmp.a} → ${f.qcmp.b}`], (iss.length || refs.length) && ["iss", `이슈자산 ${iss.length}`], f.qa && arr(f.qa.items).length && ["qa", `${f.qa.title || "Q&A"} ${f.qa.items.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
-      (na.length || wl.length) && ["gp", `GP 공시 ${na.length + wl.length}`], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean);
+      (na.length || wl.length) && ["gp", `GP 보고서 기재 ${na.length + wl.length}`], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean);
     return `<header class="rp-fh"><div class="rp-fh-t"><div class="eyebrow">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})</div>
           <h2>${h(f.short)}</h2>${has(f.fundName) ? `<div class="rp-fh-n">${h(f.fundName)}</div>` : ""}
           ${old || f.fileName ? `<div class="rp-fh-m">${old ? `<span class="old">최신 기준일(${h(ymd(lt))})보다 이전 보고서</span>` : ""}${f.fileName ? `<span>${h(f.fileName)}</span>` : ""}</div>` : ""}</div>
@@ -498,7 +498,7 @@ const Reports = (() => {
         ${qaSec(f)}
         ${fl.length ? sec("펀드 단위 이슈", fl.length, `<div class="rp-fls">${fl.map((x) => flagRow(x, false)).join("")}</div>`, "", "fl") : ""}
         ${hold.length ? sec("편입자산", hold.length, holdHtml(hold), "", "hold") : ""}
-        ${na.length || wl.length ? sec("GP 공시 · Non-accrual · Watchlist", na.length + wl.length, gpHtml(na.map((n) => ({ ...n, na: 1 })).concat(wl), false), "GP가 공시한 그대로", "gp") : ""}
+        ${na.length || wl.length ? sec("GP 보고서 기재 · Non-accrual · Watchlist", na.length + wl.length, gpHtml(gpRows(f), false), "GP·운용사 보고서에 적힌 그대로", "gp") : ""}
         <div class="rp-aj">
           ${sec("A · 펀드 개요", null, dl([["투자대상", A.off], ["GP · 운용사", A.gp], ["구조", A.structure], ["투자전략", A.strategy], ["목표수익률", A.target], ["설정 · 만기", rj(A.incept, A.maturity)]]), "", "a")}
           ${sec("B · C 약정 · 성과", null, dl([["약정 · 소진율", rj(B.commit, B.deploy)], ["누적 출자", B.called], ["미인출 약정", B.unfunded], ["누적 분배 · 회수", B.recovered], ["NAV · 기준가", rj(C.nav, C.dnav)], ["IRR", C.irr], ["TVPI · MOIC · DPI", rj(C.tvpi, C.moic, C.dpi)], ["분배율", C.dist], ["Total Net Return", C.tnr]]))}
@@ -511,7 +511,7 @@ const Reports = (() => {
         <p class="basis">Claude 정리${f.updatedAt ? ` · 최종 수정 ${h(f.updatedAt)}` : ""} · "(산출)"은 보고서 수치로 계산한 값입니다.</p>
       </div>`;
   }
-  // 부실 여부를 먼저: Non-accrual·Watchlist(GP 공시) + 이슈자산 높음·중간 건수 — '부실자산 있나?'에 바로 답하는 줄
+  // 부실 여부를 먼저: Non-accrual·Watchlist(GP 보고서 기재) + 이슈자산 높음·중간 건수 — '부실자산 있나?'에 바로 답하는 줄
   function nplHtml(f) {
     const E = f.E || {}, na = arr(f.nonaccrual).length, wl = arr(f.watchlist).length, is = issuesOf(f), c = counts(is);
     const tone = na || c.high ? "bad" : is.length ? "warn" : "ok";
@@ -554,15 +554,25 @@ const Reports = (() => {
       <td class="c-nm"><b>${h(x.name)}</b></td><td class="c-st" data-l="상태"><span class="rp-hs ${h(x.level)}">${h(HOLD[x.level] || "")}</span></td><td class="c-s" data-l="유형">${h(x.type)}</td><td class="c-s" data-l="규모">${h(x.size)}</td>
       <td class="c-w" data-l="주요 조건">${h(x.terms)}</td><td class="c-w" data-l="현황">${h(x.status)}</td><td class="c-d" data-l="기준">${h(x.asOf)}</td></tr>`).join("")}</tbody></table></div>`;
   }
-  // GP 공시 원장: 등급 칸(내부등급 3~5 · NA = Non-accrual · W = 등급 없이 Watchlist로만 공시)
+  // GP 보고서 기재 목록: 등급 칸(내부등급 3~5 · NA = Non-accrual · W = 등급 없이 Watchlist로만 적힘)
+  //   출처 칸 = 그 줄의 src·asOf, 없으면 같은 이름 이슈자산의 분류 근거(cls — 날짜는 수치가 아니라 분류의 기준일이라 '분류 … 기준'). 공개 여부 = pub(true|false), 없으면 출처에 SEC 제출 서류가 있는지로 —
+  //   'SEC 공시'는 누구나 볼 수 있는 자료, '투자자 한정'은 투자자에게만 보낸 보고서·회신
+  const SEC_DOC = /\b(?:10-[QK]|8-K|N-CSRS?|N-PORT)\b|\bSEC\b|EDGAR/i;
+  function gpRows(f) {
+    const src = (n) => { const x = arr(f.issues).find((y) => y && y.cls && norm(y.asset) === norm(n.name)), c = (x && x.cls) || {}, s = has(n.src) ? n.src : c.src || "";
+      return { src: s, srcAt: has(n.asOf) ? n.asOf + " 기준" : !has(n.src) && has(c.asOf) ? "분류 " + c.asOf + " 기준" : "", pub: typeof n.pub === "boolean" ? n.pub : has(s) ? SEC_DOC.test(s) : null }; };
+    const row = (n) => ({ ...n, ...src(n), fund: f.short, fid: f.id });
+    return arr(f.nonaccrual).map((n) => ({ ...row(n), na: 1 })).concat(arr(f.watchlist).map(row));
+  }
   function gpHtml(list, showFund) {
     const sh = new Set(shared().map((s) => s.key));
-    return `<div class="rp-tw"><table class="rp-t rp-gpt rp-cards"><thead><tr><th class="c-r">등급</th><th class="c-nm">차주</th><th>업종 · 메모</th><th class="c-n">원금 → 평가</th><th class="c-n">비중</th>${showFund ? `<th>펀드</th>` : ""}</tr></thead><tbody>${list.map((n) => {
+    return `<div class="rp-tw"><table class="rp-t rp-gpt rp-cards"><thead><tr><th class="c-r">등급</th><th class="c-nm">차주</th><th>업종 · 메모</th><th class="c-n">원금 → 평가</th><th class="c-n">비중</th><th class="c-src">출처 · 기준일</th>${showFund ? `<th>펀드</th>` : ""}</tr></thead><tbody>${list.map((n) => {
       const r = Number(n.rating), rt = n.na ? "na" : r >= 3 && r <= 5 ? String(r) : "w";
-      return `<tr><td class="c-r"><span class="rp-rt r${rt}" title="${n.na ? "Non-accrual" : rt === "w" ? "GP Watchlist (등급 미공시)" : "내부등급 " + rt}">${n.na ? "NA" : rt === "w" ? "W" : rt}</span></td>
+      return `<tr><td class="c-r"><span class="rp-rt r${rt}" title="${n.na ? "Non-accrual" : rt === "w" ? "GP Watchlist (등급 미기재)" : "내부등급 " + rt}">${n.na ? "NA" : rt === "w" ? "W" : rt}</span></td>
         <td class="c-nm"><b>${h(n.name)}</b>${sh.has(norm(n.name)) ? ` <span class="rp-sh">공통</span>` : ""}${n.tag ? ` <span class="rp-tag">${h(n.tag)}</span>` : ""}</td>
         <td class="c-w" data-l="업종 · 메모">${h(n.ind || "")}${n.na && n.note ? `<span class="rp-sub">${h(n.note)}</span>` : ""}</td>
         <td class="c-n" data-l="원금 → 평가">${h(n.principal || "—")}${n.na && n.fv ? ` → ${h(n.fv)}` : ""}</td><td class="c-n" data-l="비중">${h(n.pct || "—")}</td>
+        <td class="c-src" data-l="출처 · 기준일"><div>${n.pub == null ? "" : `<span class="rp-pub" title="${n.pub ? "미국 SEC에 제출한 서류 — 누구나 볼 수 있음" : "투자자에게만 보낸 보고서·회신 — 공개 자료 아님"}">${n.pub ? "SEC 공시" : "투자자 한정"}</span>`}${val(n.src)}${has(n.srcAt) ? `<span class="rp-sub">${h(n.srcAt)}</span>` : ""}</div></td>
         ${showFund ? `<td data-l="펀드"><button type="button" class="link" data-fund="${h(n.fid)}">${h(n.fund)}</button></td>` : ""}</tr>`;
     }).join("")}</tbody></table></div>`;
   }
@@ -591,7 +601,7 @@ const Reports = (() => {
     const shown = grp === "fund" ? byFund.flatMap((b) => b.cards) : list, allOpen = shown.length && shown.every((g) => OPEN.has(g.k || g.key));
     const refs = groups(refsOf).filter((g) => okLv(g) && okTr(g) && (!F.fund || g.entries.some((e) => e.fid === F.fund)));
     const opt = (key, v, l, n, sq) => `<button type="button" class="rp-opt" data-f="${key}" data-fv="${h(v)}" aria-pressed="${F[key] === v}">${sq ? `<i class="rp-sq ${h(v)}"></i>` : ""}${l}${n != null ? `<span>${n}</span>` : ""}</button>`;
-    const gp = funds().flatMap((f) => arr(f.nonaccrual).map((n) => ({ ...n, fund: f.short, fid: f.id, na: 1 })).concat(arr(f.watchlist).map((w) => ({ ...w, fund: f.short, fid: f.id }))))
+    const gp = funds().flatMap(gpRows)
       .sort((a, b) => (b.na ? 9 : Number(b.rating) || 3) - (a.na ? 9 : Number(a.rating) || 3));
     el.innerHTML = `<div class="rp-tools">
         <div class="rp-tg" role="group" aria-label="수준"><span class="rp-tg-l">수준</span><div class="rp-opts">${opt("lv", "", "전체", all.length)}${["high", "mid", "low"].map((l) => opt("lv", l, LV[l], cnt("level", l), 1)).join("")}</div></div>
@@ -607,7 +617,7 @@ const Reports = (() => {
               ${cards.length ? cards.map((x) => issueRow(x, false)).join("") : `<p class="rp-ig-0">운용사 분류 이슈자산 없음 · 부실: ${val((f.E || {}).na)}</p>`}</section>`; }).join("")}</div>`
         : issueTable(list, true)}
       ${refBox(refs, true)}
-      ${gp.length ? `<section class="rp-blk"><div class="rp-bh"><h3>GP 공시 목록 <small>Non-accrual · Watchlist ${gp.length}건</small></h3><span class="rp-bh-s">GP가 공시한 그대로 · 등급 없이 Watchlist로만 공시한 차주는 W</span></div>${gpHtml(gp, true)}</section>` : ""}
+      ${gp.length ? `<section class="rp-blk"><div class="rp-bh"><h3>GP 보고서 기재 목록 <small>Non-accrual · Watchlist ${gp.length}건</small></h3><span class="rp-bh-s">GP·운용사 보고서에 적힌 그대로 · 등급 없이 Watchlist로만 적힌 차주는 W · SEC 공시 = 공개, 투자자 한정 = 비공개</span></div>${gpHtml(gp, true)}</section>` : ""}
       ${foot()}`;
     $$("[data-f]", el).forEach((b) => b.onclick = () => { F[b.dataset.f] = b.dataset.fv; paint(); });
     $("#rpIf", el).onchange = (e) => { F.fund = e.target.value; paint(); };

@@ -846,7 +846,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     && (await page.locator('#rpMain details.rp-is:not(.rp-refs *)').count()) === 3 && (await page.textContent('#rpMain')).includes('H · I · J') && (await page.locator('#rpMain .rp-jump button').count()) >= 5);
   ok('운용보고서: 펀드 고르기에 그 펀드·보기 탭 숨김', (await rpPicked('fake-feeder-1q26')) && (await page.locator('#rpTop .rp-tabs').count()) === 0);
   ok('운용보고서: 펀드 쪽 이슈자산에 다른 펀드에도 있는 자산 표시', (await page.locator('#rpMain .rp-is .rp-sh').count()) === 1);
-  { // 이슈자산 = 운용사 분류(cls·GP 공시 목록)만, 나머지는 접힌 '그 외 모니터링'(건수에 안 넣음)
+  { // 이슈자산 = 운용사 분류(cls·GP 보고서 기재 목록)만, 나머지는 접힌 '그 외 모니터링'(건수에 안 넣음)
     const R = page.locator('#rpj-iss details.rp-refs');
     ok('운용보고서: 이슈자산은 운용사 분류만 — 분류 표시·나머지는 접힌 그 외 모니터링(건수 제외)', (await page.locator('#rpj-iss .rp-cls').allTextContents()).join('|') === '이슈자산|GP Watchlist 등급 4|Non-accrual'
       && (await R.count()) === 1 && !(await R.evaluate((e) => e.open)) && (await R.locator('details.rp-is').count()) === 1 && (await page.textContent('#rpMain .rp-jump [data-jump="iss"]')) === '이슈자산 3',
@@ -855,6 +855,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     ok('운용보고서: 그 외 모니터링 펼치면 분류하지 않은 까닭 · 가로 넘침 없음', (await R.locator('.rp-meta').innerText()).includes('가상 회신 이슈자산 목록에 없음') && (await noX()));
     await R.locator('details.rp-is > summary').click(); await R.locator('> summary').click();
   }
+  ok('운용보고서: 펀드 쪽 GP 보고서 기재(바로가기·출처 칸)', (await page.textContent('#rpMain .rp-jump [data-jump="gp"]')) === 'GP 보고서 기재 2' && (await page.locator('#rpj-gp td.c-src .rp-pub').allTextContents()).join('|') === 'SEC 공시|투자자 한정');
   ok('운용보고서: 펀드 쪽 맨 위 부실·Watchlist 줄', (await page.textContent('#rpMain .rp-npl')).includes('Non-accrual 1건') && (await page.locator('#rpMain .rp-npl--bad').count()) === 1);
   ok('운용보고서: 펀드 쪽 변동 추이(지표 × 분기·변화·KB증권 지분)', (await page.locator('#rpj-tr table.rp-tq tbody tr').count()) === 5 && (await page.locator('#rpj-tr thead th').count()) === 4
     && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '-1.5%p' }).count()) === 1 && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '+1건' }).count()) === 1
@@ -910,6 +911,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#rpBody details.rp-is').first().waitFor();
   ok('운용보고서: 이슈자산 펀드별 묶음(기본) — 펀드 2묶음·공통 자산 표시', (await page.locator('#rpBody .rp-ig').count()) === 2 && (await page.locator('#rpBody .rp-ig details.rp-is').count()) === 4
     && (await page.locator('#rpBody .rp-is .rp-sh').count()) === 2 && (await page.textContent('#rpTop [data-v="issue"]')).includes('3') && (await page.locator('#rpBody details.rp-refs:not([open]) details.rp-is').count()) === 2);
+  { // 건별 출처: 줄의 src·asOf → 없으면 같은 이름 이슈자산의 분류 근거(cls) → 없으면 미기재. 10-Q 등 SEC 서류면 'SEC 공시', 아니면 '투자자 한정'
+    const G = page.locator('#rpBody .rp-gpt'), src = (await G.locator('td.c-src').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    ok('운용보고서: GP 보고서 기재 목록 — 건별 출처·기준일·공개 여부', (await page.textContent('#rpBody .rp-blk:has(.rp-gpt) h3')).startsWith('GP 보고서 기재 목록') && !(await page.textContent('#rpBody')).includes('GP 공시 목록')
+      && src.join('|') === 'SEC 공시가상 BDC 10-Q 12쪽 2026-03-31 기준|투자자 한정가상 GP 보고서 15쪽 분류 2026-03-31 기준|미기재', JSON.stringify(src));
+  }
   await page.locator('#rpBody [data-ig="lv"]').click();
   ok('운용보고서: 이슈자산 수준순(펀드를 가로질러 같은 자산 한 줄)', (await page.locator('#rpBody details.rp-is:not(.rp-refs *)').count()) === 3 && (await page.locator('#rpBody .rp-is .rp-sh').count()) === 1 && (await page.locator('#rpBody .rp-ig').count()) === 0);
   await page.locator('#rpBody details.rp-is >> nth=0 >> summary').click();

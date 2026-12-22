@@ -96,8 +96,8 @@
   "E": {na, wl}, "F": {redeem}, "G": {issue, resolution}, "H": {hedge, fwd},
   "I": {offFee, domFee}, "J": {person, lpa, org},                           // 부실·유동성·이슈·환헤지·보수·거버넌스
   "holdings": [{name, type, size, terms, asOf, level: ok|watch|concern, status}],   // 편입자산(멀티에셋·자산 카드가 있는 재간접)
-  "nonaccrual": [{name, ind, principal, fv, pct, note}],
-  "watchlist": [{name, ind, principal, pct, rating: 3|4|5|null, tag}],              // GP 공시 그대로(등급 없으면 null → 'W')
+  "nonaccrual": [{name, ind, principal, fv, pct, note, src, asOf, pub}],
+  "watchlist": [{name, ind, principal, pct, rating: 3|4|5|null, tag, src, asOf, pub}],   // GP 보고서에 적힌 그대로(등급 없으면 null → 'W'). src·asOf·pub 는 아래 'GP 보고서 기재 목록'
   "issues": [{asset, type: [..], level, trend, exposure, asOf, summary, metrics: [..], history: [{d, t}], gp, question, related,
               cls: { t: "분류(GP Watchlist·D등급 · Watchlist·Default·Non-accrual·이슈자산)", who: "분류한 운용사", asOf: "분류 기준일", src: "근거 자료" } | noCls: "분류가 없는 까닭" }],   // 둘 중 하나
   "flags": [{level, title, target, detail, response, question}],
@@ -120,9 +120,12 @@
 - 펀드를 가로질러 비교하는 표준 키: `gIrr` 역외 IRR·수익률 · `gMul` 역외 배수 · `dIrr` 국내 수익률 · `bp` 기준가 · `called` 소진율(%) · `wl` Watchlist(건). 그 밖의 키(`nav`·`abp` 수정기준가·`nps` 주당 NAV·`itd`·`qret`·`tmc` 등)는 펀드 한 장 표에만.
   같은 키라도 펀드마다 정의가 다르면(ADS 1Y Net Return·EQT VI Gross IRR 등) `cols` 의 이름에 그대로 적는다 — 화면이 펀드 이름 아래에 보여 준다.
 - 값은 보고서 그대로(숫자 칸은 숫자). 계산값은 `ev`·`points` 에 '(산출)'. `dir` 은 분석 판단(직전 분기 대비 펀드 성과·건전성 방향)이며 GP 등급이 아니다.
-- nonaccrual(중간)·watchlist(참고)에 있는데 `issues` 에 없는 이름은 화면이 이슈자산으로 채우고(분류 = GP 공시 목록), `issues` 에 있으면 분류만 이어 준다. `issues` 가 비어 있으면 holdings 의 watch/concern 은 '그 외 모니터링'으로.
+- nonaccrual(중간)·watchlist(참고)에 있는데 `issues` 에 없는 이름은 화면이 이슈자산으로 채우고(분류 = GP 보고서 기재 목록), `issues` 에 있으면 분류만 이어 준다. `issues` 가 비어 있으면 holdings 의 watch/concern 은 '그 외 모니터링'으로.
+- **GP 보고서 기재 목록(2026-12-22, 사용자 요청: 'GP 공시 목록'에서 이름 바꾸고 건별 출처)** = nonaccrual + watchlist 표. 대부분 투자자에게만 온 보고서라 '공시'라고 부르지 않는다. '출처 · 기준일' 칸:
+  `src` = 자료 이름·쪽(수치를 옮긴 바로 그 자료), `asOf` = 그 자료의 기준일(YYYY-MM-DD), `pub` = true(SEC 제출 서류처럼 누구나 보는 자료 → 'SEC 공시') | false(투자자에게만 온 보고서·회신 → '투자자 한정').
+  셋 다 선택 — `src` 가 없으면 같은 이름 이슈자산의 `cls.src`·`cls.asOf`(수치가 아니라 분류의 기준일이라 화면에 '분류 … 기준'), `pub` 이 없으면 출처 글에 10-Q·10-K·SEC 등이 있는지로 정한다. 수치를 새 기준일로 바꾸면 `src`·`asOf` 도 함께 바꾼다.
 - 펀드를 가로질러 **같은 자산은 한 줄**(이름을 소문자·기호 제거·끝의 Inc/LLC/Ltd/Corp 제거로 맞춤) — 여러 펀드면 '공통'. 같은 차주는 펀드마다 같은 표기로.
-- 화면: 맨 위 펀드 줄(전체 | 펀드 하나씩). 전체 = 요약(지표 카드·먼저 볼 것·펀드 카드·주요 이슈자산) / 변동 추이 / 이슈자산(펀드별 묶음 기본·수준순, 수준·추이·펀드 필터, GP 공시 원장) / 비교표(PC 표, 휴대폰 A~J 접이식) / 공시·확인 / 확인 요청.
-  펀드 하나 = 그 펀드 한 쪽: 부실·Watchlist 줄(E.na·E.wl + Non-accrual·이슈 수준 건수) → 보유 기관·관련 → 핵심 지표 → 이슈자산 → 심사부 Q&A(`qa` 있을 때) → 펀드 이슈 → 편입자산 → GP 공시 → A~J → 공시 누락·확인, 바로가기 줄·이전/다음 펀드.
+- 화면: 맨 위 펀드 줄(전체 | 펀드 하나씩). 전체 = 요약(지표 카드·먼저 볼 것·펀드 카드·주요 이슈자산) / 변동 추이 / 이슈자산(펀드별 묶음 기본·수준순, 수준·추이·펀드 필터, GP 보고서 기재 목록) / 비교표(PC 표, 휴대폰 A~J 접이식) / 공시·확인 / 확인 요청.
+  펀드 하나 = 그 펀드 한 쪽: 부실·Watchlist 줄(E.na·E.wl + Non-accrual·이슈 수준 건수) → 보유 기관·관련 → 핵심 지표 → 이슈자산 → 심사부 Q&A(`qa` 있을 때) → 펀드 이슈 → 편입자산 → GP 보고서 기재 → A~J → 공시 누락·확인, 바로가기 줄·이전/다음 펀드.
 - `E.na` 는 '부실자산 있나?'에 한 줄로 답하게: 있으면 건수·자산, 없으면 '없음 — 근거'(Equity 펀드는 원가 하회 자산 수 등).
 - 점검용 가상 데이터: `tests/reports-fixture.json`(가상만).

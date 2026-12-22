@@ -94,7 +94,9 @@
      "principal": "USD 1.0mn",
      "fv": "USD 0.4mn",
      "pct": "0.3%",
-     "note": "가상 구조조정"
+     "note": "가상 구조조정",
+     "src": "가상 BDC 10-Q 12쪽",
+     "asOf": "2026-03-31"
     }
    ],
    "watchlist": [
@@ -156,7 +158,13 @@
      "history": [],
      "gp": null,
      "question": "편입 사유",
-     "related": null
+     "related": null,
+     "cls": {
+      "t": "GP Watchlist 등급 4",
+      "who": "가상 GP",
+      "asOf": "2026-03-31",
+      "src": "가상 GP 보고서 15쪽"
+     }
     },
     {
      "asset": "가상 모니터링자산",

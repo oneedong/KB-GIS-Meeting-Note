@@ -48,8 +48,15 @@ const clean = funds.map((f, i) => {
     if (!HL.includes(h.level)) e(`holdings[${j}] level 은 ${HL.join('|')} (지금 '${h.level}')`);
     return { name: str(h.name), type: str(h.type), size: str(h.size), terms: str(h.terms), asOf: str(h.asOf), level: h.level, status: str(h.status) };
   });
-  o.nonaccrual = arr(f.nonaccrual).map((n) => ({ name: str(n.name), ind: str(n.ind), principal: str(n.principal), fv: str(n.fv), pct: str(n.pct), note: str(n.note) }));
-  o.watchlist = arr(f.watchlist).map((x) => ({ name: str(x.name), ind: str(x.ind), principal: str(x.principal), pct: str(x.pct), rating: x.rating == null || x.rating === '' ? null : Number(x.rating), tag: str(x.tag) }));
+  // 출처(선택): src 자료 이름·쪽, asOf 그 자료의 기준일, pub 공개 여부(true = SEC 제출 서류 등 누구나, false = 투자자 한정) — 없으면 화면이 같은 이름 이슈자산의 cls 로 채운다
+  const srcOf = (n, k) => {
+    if (str(n.asOf) && !/^\d{4}-\d{2}-\d{2}$/.test(str(n.asOf))) e(`${k} '${n.name}' asOf 는 YYYY-MM-DD (지금 '${n.asOf}')`);
+    if (n.pub != null && typeof n.pub !== 'boolean') e(`${k} '${n.name}' pub 은 true 또는 false (지금 '${n.pub}')`);
+    if ((str(n.asOf) || n.pub != null) && !str(n.src)) w(`${k} '${n.name}' 에 asOf·pub 만 있고 src(자료 이름)가 없습니다`);
+    return { ...(str(n.src) ? { src: str(n.src) } : {}), ...(str(n.asOf) ? { asOf: str(n.asOf) } : {}), ...(typeof n.pub === 'boolean' ? { pub: n.pub } : {}) };
+  };
+  o.nonaccrual = arr(f.nonaccrual).map((n) => ({ name: str(n.name), ind: str(n.ind), principal: str(n.principal), fv: str(n.fv), pct: str(n.pct), note: str(n.note), ...srcOf(n, 'nonaccrual') }));
+  o.watchlist = arr(f.watchlist).map((x) => ({ name: str(x.name), ind: str(x.ind), principal: str(x.principal), pct: str(x.pct), rating: x.rating == null || x.rating === '' ? null : Number(x.rating), tag: str(x.tag), ...srcOf(x, 'watchlist') }));
   o.issues = arr(f.issues).map((x, j) => {
     if (!str(x.asset)) e(`issues[${j}] asset 이 비었습니다`);
     if (!LV.includes(x.level)) e(`issues[${j}] level 은 ${LV.join('|')} (지금 '${x.level}')`);
