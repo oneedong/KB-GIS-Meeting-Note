@@ -424,7 +424,7 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
     W.innerHTML=`<div class="empty">왼쪽에서 기관을 선택하세요.</div>`;return}
   const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.date)),ps=peopleOf(o),sig=Object.entries(o.signals||{}).sort((a,b)=>STATES.indexOf(a[1].s)-STATES.indexOf(b[1].s));
   W.innerHTML=BACK+`<div class="head"><div class="t"><div class="eyebrow">${esc(o.type)}${(o.aliases||[]).length?" · 약칭 "+(o.aliases||[]).map(esc).join(", "):""}</div>
-    <h2>${esc(o.name)}</h2><div class="sub2">미팅 ${ms.length}건${ms[0]?` · 최근 ${esc(ms[0].date)}`:""} · 인물 ${ps.length}명</div></div>
+    <h2>${esc(o.name)}</h2><div class="sub2">미팅 ${ms.length}건${ms[0]?` · 최근 ${esc(ms[0].date)}`:""} · 인물 ${ps.length}명</div>${succLine(o)}</div>
     <div class="actions">${starBtn("o",o.id)}${ps.length?`<button class="btn" id="oChart" type="button">조직도</button>`:""}<button class="btn" id="oBrief" type="button" title="미팅 전 공유용 요약 — 화면에 있는 내용만(스탠스·선호·신호·최근 미팅·논의한 펀드·다음 액션·약정·담당자)">브리핑 복사</button><button class="btn" id="oPaper" type="button" title="브리핑과 같은 내용을 A4 한 쪽으로 — 인쇄·PDF">한 장 요약</button>${LINKB("orgs/"+encodeURIComponent(o.id))}${fxBtn("org",o.id,"oFix","btn")}${canWrite?`<button class="btn" id="oMeet" type="button">+ 미팅 추가</button>`:""}${canWrite?`<button class="btn" id="oEdit" type="button">수정</button>`:""}</div></div>
   <nav class="o-jump" aria-label="이 기관 바로가기" hidden></nav>
   <div class="body obody"><div class="ocol">
@@ -460,6 +460,7 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
   const c=$("#oChart");if(c)c.onclick=()=>{pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail()};
   const om=$("#oMeet");if(om)om.onclick=()=>{if(!canWrite)return toast("이 링크에서는 수정 권한이 없습니다.");mMode="new";setTab("meetings");openDetail();setTimeout(()=>{$("#fOrg").value=o.name;$("#fType").value=o.type},0)};
   const e=$("#oEdit");if(e)e.onclick=()=>{oMode="edit";renderOMain()};
+  W.querySelectorAll("[data-succ]").forEach(b=>b.onclick=()=>goOrg(b.dataset.succ));
   $("#oBrief").onclick=()=>shareText(`${o.name} 브리핑`,briefText(o),"브리핑을 복사했습니다 — 카톡·메일에 붙여 넣으세요.");
   $("#oPaper").onclick=()=>openPaper(orgPaperHtml(o),`KB_GIS_기관_${o.name}_${today().replace(/-/g,"")}`,`${o.name} 한 장 요약`);
   $("#oFix").onclick=()=>{oMode="fix";renderOMain();W.scrollIntoView({block:"start"});if(isMob())scrollTo({top:0})};
@@ -749,6 +750,17 @@ function nameKeys(s){s=String(s??"").trim();const k=[nk(s)],m=/^(.+?)\s*\(([^)]+
 // 약정내역의 기관 표기는 부서·계정 꼬리도 뗀다('KB증권 PI' → KB증권, '삼성증권PI' → 삼성증권, 3글자 이상) — scripts/dash_curate.py _keys_lp 와 같은 규칙
 function lpKeys(s){const k=nameKeys(s),t=String(s??"").trim();[t.split(/\s+/)[0]||"",t.replace(/[A-Z]{2,}$/,"")].forEach(y=>{const v=nk(y);if(v.length>=3&&!k.includes(v))k.push(v)});return k}
 function orgKeys(o){const k=new Set();[o.name,...(o.aliases||[])].forEach(n=>nameKeys(n).forEach(x=>k.add(x)));return k}
+// 합병·사명 변경(사용자 요청 2026-12-22): 그때 기록(약정·미팅)은 예전 이름 그대로 두고, 순위·합계는 지금 회사로 함께 센다.
+// 목록은 암호화된 DB ref.succ = [{from:[예전 이름…], to:지금 이름(대시보드 표기), d:'YYYY-MM', how:'합병'|'사명 변경'}] — 공개 코드에 기관명을 두지 않는다.
+let SUCC=[];
+function succOf(l){if(!SUCC.length||!l)return null;const k=lpKeys(l);if(k.includes(nk(String(l))))for(const s of SUCC)if(nk(s.to)===nk(l))return null;
+  return SUCC.find(s=>s.from.some(f=>nameKeys(f).some(x=>k.includes(x))))||null}
+function succInto(o){const K=orgKeys(o);return SUCC.filter(s=>nameKeys(s.to).some(x=>K.has(x)))}   // 이 기관(지금 회사)으로 합쳐진 예전 이름들
+function succLine(o){const out=[],me=succOf(o.name);
+  if(me&&nk(me.to)!==nk(o.name)){const t=succOrg(me);out.push(`${esc(me.d||"")} ${esc(me.to)}${me.how==="합병"?"(으)로 합병":"(으)로 이름 변경"} — 그때 기록은 이 이름, 순위·합계는 ${t?`<button type="button" class="link" data-succ="${esc(t.id)}">${esc(me.to)}</button>`:esc(me.to)}에 같이`)}
+  const into=succInto(o);if(into.length)out.push(`예전 이름 ${into.map(z=>`${z.from.map(esc).join("·")}(${esc(z.d||"")} ${esc(z.how||"")})`).join(", ")} — 순위·합계에 같이 셈`);
+  return out.length?`<div class="sub2 succ">${out.join("<br>")}</div>`:""}
+function succOrg(s){return O.find(o=>!/^(내부|개인|GP)$/.test(o.type||"")&&orgKeys(o).has(nk(s.to)))||null}
 const n2=(v,d=2)=>Number(v||0).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
 let DZ=null;
 function dzTable(D,id){let f=null;D.sheets.forEach(s=>Dash.walk(s.view||[],b=>{if(!f&&b.t==="table"&&b.id===id)f={s,b}}));return f}
@@ -756,7 +768,8 @@ function dzIndex(D){const og=dzTable(D,"og"),cm=dzTable(D,"cm"),com=[],fee=[],fy
   if(og)(og.b.secs||[]).forEach(sec=>{const lbl=String(sec.h||"").replace(/^\d+\.\s*/,"");sec.rows.forEach(r=>com.push({lbl,k:nameKeys(lbl),c:r.c}))});
   if(cm){cm.b.cols.forEach(c=>{const m=/^f(\d{4})$/.exec(c.k);if(m)fy.push(m[1])});(cm.b.secs?cm.b.secs.flatMap(x=>x.rows):cm.b.rows||[]).forEach(r=>fee.push({lbl:String(r.c.lp??""),k:lpKeys(r.c.lp),c:r.c}))}
   return {asof:D.asof,usd:(D.fx||{}).usd||0,com,fee,fy:fy.sort().reverse(),og:og&&og.s.name,cm:cm&&cm.s.name}}
-function dzOf(o){if(!DZ)return null;const K=orgKeys(o),gp=o.type==="GP",mine=x=>gp?K.has(nk(x.c.gp)):x.k.some(k=>K.has(k));
+function dzOf(o){if(!DZ)return null;const K=orgKeys(o),gp=o.type==="GP";if(!gp)succInto(o).forEach(z=>z.from.forEach(f=>nameKeys(f).forEach(x=>K.add(x))));   /* 합병·사명 변경 전 이름의 약정도 같이(succ) */
+  const mine=x=>gp?K.has(nk(x.c.gp)):x.k.some(k=>K.has(k));
   const com=DZ.com.filter(mine),fee=DZ.fee.filter(mine);if(!com.length&&!fee.length)return null;
   const used=new Set(),same=(x,y)=>nk(x.c.ab)===nk(y.c.ab)&&nk(x.c.gp)===nk(y.c.gp);
   const rows=com.map(x=>{let f=fee.find(y=>!used.has(y)&&same(x,y)&&y.k.some(k=>x.k.includes(k)));if(!f&&!gp)f=fee.find(y=>!used.has(y)&&same(x,y));if(f)used.add(f);return {x,f}});
@@ -1164,7 +1177,7 @@ function markNew(){let seen="";try{seen=localStorage.getItem("kbnote-seen")||""}
   if(seen)M.forEach(r=>{if((r.createdAt||"")>seen)NEWS.add(r.id);else if((r.updatedAt||"")>seen)UPDS.add(r.id)});
   try{if(latest)localStorage.setItem("kbnote-seen",latest)}catch(e){}  // 다음에 열 때는 이번 것 이후만 새 소식
   if(NEWS.size||UPDS.size)toast(`지난번 이후 새 미팅 ${NEWS.size}건${UPDS.size?` · 수정 ${UPDS.size}건`:""}`)}
-function load(j){uiVer++;M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];Tap.set(j.tap);indexPosters();indexSearch();markNew();
+function load(j){uiVer++;M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];SUCC=((j.ref||{}).succ||[]).filter(x=>x&&x.to&&(x.from||[]).length);Tap.set(j.tap);indexPosters();indexSearch();markNew();
   mSel=M.length?M[0].id:null;oSel=null;pSel=null;
   authorsRefresh();orgSelRefresh();oGroups();stats();renderTab();
   $("#asof").textContent=j.generatedAt?`${j.generatedAt} 업데이트`:"";DBGEN=j.generatedAt||"";asofBar();renderMList();document.body.classList.add("ready");readyAt=Date.now();

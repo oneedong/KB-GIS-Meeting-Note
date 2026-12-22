@@ -89,7 +89,7 @@ const Dash = (() => {
       keys.forEach((k) => { const kk = nk(k); if (!by.has(kk)) by.set(kk, []); const ty = tyOf(kk, dep.d); by.get(kk).push(ty ? { ...dep, ty } : dep); });
     });
     if (!by.size) return;
-    const y0 = +String((x.range || [])[0] || "").slice(0, 4) || 0;
+    const y0 = +String((x.range || [])[0] || "").slice(0, 4) || 0, yEnd = String((x.range || [])[1] || "").replace(/[./]/g, "-");
     const xcols = [{ k: "d", l: "입금결의일", f: "text" }, { k: "k", l: "구분", f: "text" }, { k: "fx", l: "외화", f: "text" }, { k: "w", l: "원화", f: "won" }, { k: "m", l: "연결", f: "text" }];
     const put = (b, r, keys, after) => {
       const seen = new Set(), deps = [];
@@ -104,7 +104,11 @@ const Dash = (() => {
         r.c.rc = deps[0].d + (deps.length > 1 ? ` 외 ${deps.length - 1}건` : "");
         r.x = (r.x || []).filter((v) => !v.ledger).concat([{ ledger: 1, h: `수수료 입금 ${deps.length}건`, cols: xcols,
           rows: deps.map((dp) => ({ d: dp.d, k: dp.k, fx: `${dp.cy} ${num(dp.a, 2)}`, w: dp.w, m: dp.n > 1 ? `${dp.m} · ${dp.n}곳 함께` : dp.m })) }]);
-      } else if (keys.length && (!y0 || !yr || yr >= y0)) r.c.rc = "없음";
+      } else if (keys.length && (!y0 || !yr || yr >= y0)) {
+        // 입금 내역은 분기가 끝난 뒤 영세율 증빙 자료로 채운다(사용자 확인 2026-12-22) — 마지막 자료일 뒤 약정은 '없음'이 아니라 '분기 증빙 전'
+        const ym = String(r.c.ym || "").slice(0, 7), endM = yEnd.slice(0, 7);
+        r.c.rc = endM && ((/^\d{4}-\d{2}$/.test(ym) && ym > endM) || (!ym && yr > +endM.slice(0, 4))) ? "분기 증빙 전" : "없음";
+      }
     };
     D.sheets.forEach((s) => walk(s.view || [], (b) => {
       if (b.t !== "table" || !["og", "cm", "hi"].includes(b.id)) return;
@@ -119,7 +123,8 @@ const Dash = (() => {
       b.cols.splice(i < 0 ? b.cols.length : i + 1, 0, { k: "rc", l: "입금결의일", f: "text", nw: 1 });
       if (b.card) { const m = b.card.meta || []; if (!m.includes("rc")) b.card.meta = m.concat("rc"); }
       b.notes = (b.notes || []).filter((t) => !/^(원장 입금|입금결의일) =/.test(t)).concat(`입금결의일 = 외화 수수료 입금 내역(${(x.range || []).join("~")})에서 이 약정에 연결된 최근 입금결의일(여럿이면 ' 외 n건'). `
-        + "펀드 전체·약정 합계로 받은 입금은 그 펀드 기관 모두에 보임. '없음' = 이 기간에 약정했는데 연결된 입금이 아직 없음. 행을 펼치면 입금 건.");
+        + "펀드 전체·약정 합계로 받은 입금은 그 펀드 기관 모두에 보임. '없음' = 이 기간에 약정했는데 연결된 입금이 아직 없음. "
+        + `'분기 증빙 전' = 입금 내역 마지막 날(${(x.range || [])[1] || ""}) 뒤 약정 — 입금 내역은 분기가 끝난 뒤 영세율 증빙 자료로 채움. 행을 펼치면 입금 건.`);
     }));
   }
   // 다른 탭(기관 상세의 약정·수수료, 통합 검색)이 대시보드 데이터를 읽을 때. 없거나 못 열면 null
@@ -962,11 +967,30 @@ const Dash = (() => {
   }
 
   // ── 가로 막대(순위) ────────────────────────────────────
+  // 합병·사명 변경 전 이름(app.js succOf)을 지금 회사 이름으로 바꿔 합치고 다시 큰 순서로. 바뀐 것이 없으면 그대로
+  function succMerge(list) {
+    if (typeof succOf !== "function" || !list.some((x) => succOf(x.l))) return list;
+    const at = new Map(), out = [];
+    list.forEach((x) => {
+      const s = succOf(x.l), l = s ? s.to : x.l, k = String(l).toLowerCase().replace(/\s+/g, "");
+      let y = at.get(k);
+      if (!y) { y = { l, v: 0 }; at.set(k, y); out.push(y); }
+      if (!s && y.l !== x.l) y.l = x.l;   // 지금 회사 줄이 따로 있으면 그 표기
+      y.v += typeof x.v === "number" ? x.v : 0;
+      if (s) (y.was || (y.was = [])).push(x.l);
+      if (x.hi) y.hi = x.hi;
+    });
+    return out.sort((a, c) => c.v - a.v);
+  }
   function mountBars(id, b, key) {
     const el = document.getElementById(id); if (!el) return;
     const st = T[key] || (T[key] = { pick: b.def });
     const draw = () => {
-      const items = b.sets ? (b.sets[st.pick] || []) : b.items;
+      const lpb = b.rank && !/GP|운용사|자산군|펀드|전략/.test(`${b.title || ""} ${b.sub || ""}`);
+      // LP 순위: 합병·사명 변경 전 이름은 지금 회사로 합산(사용자 요청 2026-12-22 — 목록은 암호화된 DB ref.succ, app.js succOf).
+      // 잘린 순위는 전체 목록(b.all — dash_views.with_all)으로 합친 뒤 같은 개수로 자른다. 전체 목록이 없는 예전 파일은 보이는 것만 합친다
+      const shown = b.sets ? (b.sets[st.pick] || []) : b.items;
+      const items = lpb ? succMerge(b.all && b.all[st.pick] ? b.all[st.pick] : shown).slice(0, Math.max(shown.length, 1)) : shown;
       const mx = Math.max(1e-9, ...items.map((x) => Math.abs(x.v)));
       const keys = b.sets ? Object.keys(b.sets).sort((a, c) => (c === "전체") - (a === "전체")) : [];   // '전체'는 늘 맨 앞(숫자 키는 JS가 먼저 돌려서)
       const chips = b.sets ? `<div class="seg sm" role="group" aria-label="연도">${keys.map((k) => `<button type="button" data-p="${h(k)}" aria-pressed="${k === st.pick}">${h(k)}</button>`).join("")}</div>` : "";
@@ -978,14 +1002,15 @@ const Dash = (() => {
       const rk = items.map((x) => 1 + items.filter((y) => Math.round((y.v || 0) * 100) > Math.round((x.v || 0) * 100)).length);
       // LP 순위(제목·단위에 LP·기관): 이름 → 기관 상세 + 끝에 최근 미팅 칸(사용자 요청 2026-12-21 '2단계' 9번)
       // 순위 막대 중 이름의 40% 이상(2곳 이상)이 앱 LP 기관과 맞는 것만(GP·자산군·펀드 순위는 빼고)
-      const lpb = b.rank && !/GP|운용사|자산군|펀드|전략/.test(`${b.title || ""} ${b.sub || ""}`);
       let og = lpb ? items.map((x) => orgByLabel(x.l)) : [];
       if (og.filter(Boolean).length < Math.max(2, Math.ceil(items.length * 0.4))) og = [];
       const orgOn = og.some(Boolean);
       const lmCell = (o) => { if (!o) return `<span class="hb-m"></span>`; const lm = lastMeetOf(o), d = sinceD(lm);
         return `<span class="hb-m${d > QUIET_D ? " old" : ""}" title="${h(lmTip(o, lm))}">${lm ? (d > QUIET_D ? `${d}일` : md(lm)) : "없음"}</span>`; };
-      const yl = (x, i) => og[i] ? `<button type="button" class="hb-y dz-org" data-oid="${h(og[i].id)}" title="${h(lmTip(og[i], lastMeetOf(og[i])))}">${h(x.l)}</button>` : `<span class="hb-y" title="${h(x.l)}">${h(x.l)}</span>`;
-      const hb = orgOn ? Object.assign({}, b, { sub: `${b.sub ? b.sub + " · " : ""}끝 칸 = 최근 미팅(주황 = ${QUIET_D}일 넘음)` }) : b;
+      const was = (x) => x.was ? ` · 합산: ${x.was.join(", ")}(합병·사명 변경 전 이름)` : "";
+      const yl = (x, i) => og[i] ? `<button type="button" class="hb-y dz-org" data-oid="${h(og[i].id)}" title="${h(lmTip(og[i], lastMeetOf(og[i])) + was(x))}">${h(x.l)}${x.was ? "*" : ""}</button>` : `<span class="hb-y" title="${h(x.l + was(x))}">${h(x.l)}${x.was ? "*" : ""}</span>`;
+      const wsub = items.some((x) => x.was) ? "* = 합병·사명 변경 전 이름 합산" : "";
+      const hb = orgOn || wsub ? Object.assign({}, b, { sub: [b.sub, wsub, orgOn ? `끝 칸 = 최근 미팅(주황 = ${QUIET_D}일 넘음)` : ""].filter(Boolean).join(" · ") }) : b;
       el.innerHTML = `${head(hb, chips)}<div class="hb${b.rank ? " rank" : ""}${b.cu ? " kr" : ""}${orgOn ? " org" : ""}">${items.length ? items.map((x, i) => `<div class="hb-r${x.hi ? " on" : ""}${b.rank && i === 0 ? " on" : ""}">${b.rank ? `<span class="hb-n">${rk[i]}</span>` : ""}${yl(x, i)}<span class="hb-t"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hb-v">${fmt(x.v, b.f)}${b.cu ? `<small class="krw">${krw(x.v, b.cu)}</small>` : ""}</span>${orgOn ? lmCell(og[i]) : ""}</div>`).join("")
         + (tsum != null ? `<div class="hb-r hb-f"><span class="hb-n"></span><span class="hb-y">${tl}</span><span class="hb-v">${fmt(tsum, b.f)}${b.cu ? `<small class="krw">${krw(tsum, b.cu)}</small>` : ""}</span>${orgOn ? `<span class="hb-m"></span>` : ""}</div>` : "") : `<div class="empty">값 없음</div>`}</div>`;
       if (el.dataset.dr === "1") wireDrillBars(el, b, items, tsum);

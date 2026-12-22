@@ -1519,6 +1519,15 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       const g = Object.assign({}, b, { title: 'Top 3 GP', items: [{ l: 'Sample Capital', v: 3 }, { l: '샘공', v: 2 }, { l: 'Demo Partners', v: 1 }] }); el.innerHTML = ''; Dash.blocks([g], el, 'tmp-gp');
       o.gp = el.querySelectorAll('.dz-org').length; el.remove(); return o; });
     ok('LP 순위 막대: 이름 → 기관 상세 + 끝 칸 최근 미팅(GP 순위는 그대로)', bar.link === 'sample,sample' && /^\d+일\|\d+일\|$/.test(bar.m) && bar.org && bar.sub && bar.gp === 0, JSON.stringify(bar));
+    // 합병·사명 변경(사용자 요청 2026-12-22): 순위는 지금 회사로 합산(잘린 순위는 전체 목록 all 에서 합친 뒤 같은 개수), 기관 상세에 예전 이름 줄 — 목록은 DB ref.succ
+    const sc = await page.evaluate(() => { const keep = SUCC; SUCC = [{ from: ['예전샘플생명'], to: '샘공', d: '2020-01', how: '합병' }];
+      const b = { t: 'bars', id: 'tmp-sc', title: '연도별 수익 기여 Top 2 [가상]', sub: 'USD천', f: 'usdk', rank: true, def: '전체',
+        sets: { '전체': [{ l: '가상기관B', v: 5 }, { l: '샘공', v: 4 }] }, all: { '전체': [{ l: '가상기관B', v: 5 }, { l: '샘공', v: 4 }, { l: '예전샘플생명', v: 3 }] } };
+      const el = document.createElement('div'); document.body.appendChild(el); Dash.blocks([b], el, 'tmp-sc');
+      const o = { ys: [...el.querySelectorAll('.hb-r:not(.hb-f) .hb-y')].map((x) => x.textContent).join('|'), tip: (el.querySelector('.hb-r .hb-y') || {}).title || '', sub: el.textContent.includes('합병·사명 변경 전 이름 합산') };
+      el.remove(); oSel = 'sample'; oMode = 'view'; renderOMain(); o.line = (document.querySelector('#oMain .succ') || {}).textContent || '';
+      SUCC = keep; renderOMain(); o.after = !!document.querySelector('#oMain .succ'); return o; });
+    ok('합병 합산: 순위는 지금 회사로(전체 목록에서 합친 뒤 같은 개수) + 기관 상세에 예전 이름 줄', sc.ys === '샘공*|가상기관B' && sc.sub && /예전샘플생명/.test(sc.tip) && /예전 이름 예전샘플생명/.test(sc.line) && !sc.after, JSON.stringify(sc));
   }
   await page.locator(`${tabSel}[data-tab="meetings"]`).click();
   await page.locator('#mStarOnly').click();

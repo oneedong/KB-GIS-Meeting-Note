@@ -1158,14 +1158,23 @@ def year_table(s, hr, cname, years_c, stop_words=("합계", "검증")):
     return rows
 
 
+def with_all(b, full, n):
+    # 잘린 순위의 전체 목록 — 앱이 합병·사명 변경 전 이름을 지금 회사로 합산한 뒤 다시 n 개로 자른다(사용자 요청 2026-12-22,
+    # 예전 이름 목록은 암호화된 DB ref.succ — 공개 코드에 기관명을 두지 않음). 잘린 것이 없으면 안 붙인다.
+    b["sets"] = {k: v[:n] for k, v in full.items()}
+    if any(len(v) > n for v in full.values()):
+        b["all"] = full
+    return b
+
+
 def ranking(rows, ys, f, title, sub, tid, n=10):
     # 연도 단추: '전체'(모든 연도 합)를 맨 앞·기본값으로, 그 뒤에 연도별(사용자 요청 2026-11-12)
     tot = sorted([{"l": r["c"]["nm"], "v": sum(r["c"].get(f"y{y}") or 0 for y in ys)} for r in rows], key=lambda x: -x["v"])
-    sets = {"전체": [x for x in tot if x["v"] > 0][:n]}
+    full = {"전체": [x for x in tot if x["v"] > 0]}
     for y in ys:
         it = sorted([{"l": r["c"]["nm"], "v": r["c"].get(f"y{y}") or 0} for r in rows], key=lambda x: -x["v"])
-        sets[y] = [x for x in it if x["v"] > 0][:n]
-    return {"t": "bars", "id": tid, "title": title, "sub": sub, "f": f, "sets": sets, "def": "전체", "rank": True}
+        full[y] = [x for x in it if x["v"] > 0]
+    return with_all({"t": "bars", "id": tid, "title": title, "sub": sub, "f": f, "def": "전체", "rank": True}, full, n)
 
 
 # 국내 LP별 순위: 기타·Reporting fee·Annual Fee 는 빼고(검증용 행), KPOST 보험과·예금과·공동은 한 줄로 (사용자 요청 2026-12-16 — 엑셀 Top10 과 같음)
@@ -1667,8 +1676,8 @@ def v_stats(s, ctx):
         it = sorted([{"l": r["c"].get("B"), "v": r["c"].get("H") or 0} for r in tb["rows"]], key=lambda z: -z["v"])
         tb.update({"sort": {"k": "H", "d": -1}, "card": {"title": "B", "amt": "H", "meta": ["G", "I"]}})
         tb.pop("compact", None)
-        tabs.append((lab, {"t": "bars", "id": f"r{n}", "title": f"{lab}별 약정 Top 15", "sub": "USD M · 2010~현재 (USD 환산)", "f": "n1",
-                           "sets": {"전체": [z for z in it if z["v"] > 0][:15]}, "def": "전체", "rank": True}, tb))
+        tabs.append((lab, with_all({"t": "bars", "id": f"r{n}", "title": f"{lab}별 약정 Top 15", "sub": "USD M · 2010~현재 (USD 환산)", "f": "n1",
+                                    "def": "전체", "rank": True}, {"전체": [z for z in it if z["v"] > 0]}, 15), tb))
     if tabs:
         blocks.append({"t": "row", "blocks": [x[1] for x in tabs]})
     # 3·7·8 작은 표
@@ -1744,7 +1753,7 @@ def v_orgs(s, ctx):
     nts = [s.t(r, cB) for r in range(2, hr) if s.t(r, cB) and r > 2]
     if nts: blocks.append({"t": "notes", "items": nts})
     it = sorted([{"l": x["nm"], "v": x["us"] / 1e6} for x in secs], key=lambda z: -z["v"])
-    blocks.append({"t": "bars", "id": "rk", "title": "기관별 약정 Top 15", "sub": "USD M · 2010~현재", "f": "n1", "sets": {"전체": it[:15]}, "def": "전체", "rank": True})
+    blocks.append(with_all({"t": "bars", "id": "rk", "title": "기관별 약정 Top 15", "sub": "USD M · 2010~현재", "f": "n1", "def": "전체", "rank": True}, {"전체": it}, 15))
     cols = [col("ab", "펀드(약칭)"), col("nm", "기관(표기)"), col("yr", "약정연도"), col("gp", "운용사"), col("ac", "자산군", "tag"),
             col("cy", "통화", "tag", d=1), col("am", "총약정금액", "amt", ck="cy"), col("us", "USD 환산", "usd", sum=1),
             col("st", "펀드 상태", "tag", tone=ST_TONE), col("fs", "금감원 보고", "tag", tone=FS_TONE),
