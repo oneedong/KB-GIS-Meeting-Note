@@ -566,11 +566,11 @@ const Reports = (() => {
   }
   function gpHtml(list, showFund) {
     const sh = new Set(shared().map((s) => s.key));
-    return `<div class="rp-tw"><table class="rp-t rp-gpt rp-cards"><thead><tr><th class="c-r">등급</th><th class="c-nm">차주</th><th>업종 · 메모</th><th class="c-n">원금 → 평가</th><th class="c-n">비중</th><th class="c-src">출처 · 기준일</th>${showFund ? `<th>펀드</th>` : ""}</tr></thead><tbody>${list.map((n) => {
+    return `<div class="rp-tw"><table class="rp-t rp-gpt${showFund ? "" : " rp-gpt--1"} rp-cards"><thead><tr><th class="c-r">등급</th><th class="c-nm">차주</th><th>업종 · 메모</th><th class="c-n">원금 → 평가</th><th class="c-n">비중</th><th class="c-src">출처 · 기준일</th>${showFund ? `<th>펀드</th>` : ""}</tr></thead><tbody>${list.map((n) => {
       const r = Number(n.rating), rt = n.na ? "na" : r >= 3 && r <= 5 ? String(r) : "w";
       return `<tr><td class="c-r"><span class="rp-rt r${rt}" title="${n.na ? "Non-accrual" : rt === "w" ? "GP Watchlist (등급 미기재)" : "내부등급 " + rt}">${n.na ? "NA" : rt === "w" ? "W" : rt}</span></td>
         <td class="c-nm"><b>${h(n.name)}</b>${sh.has(norm(n.name)) ? ` <span class="rp-sh">공통</span>` : ""}${n.tag ? ` <span class="rp-tag">${h(n.tag)}</span>` : ""}</td>
-        <td class="c-w" data-l="업종 · 메모">${h(n.ind || "")}${n.na && n.note ? `<span class="rp-sub">${h(n.note)}</span>` : ""}</td>
+        <td class="c-w" data-l="업종 · 메모"><div>${h(n.ind || "")}${n.na && n.note ? `<span class="rp-sub">${h(n.note)}</span>` : ""}</div></td>
         <td class="c-n" data-l="원금 → 평가">${h(n.principal || "—")}${n.na && n.fv ? ` → ${h(n.fv)}` : ""}</td><td class="c-n" data-l="비중">${h(n.pct || "—")}</td>
         <td class="c-src" data-l="출처 · 기준일"><div>${n.pub == null ? "" : `<span class="rp-pub" title="${n.pub ? "미국 SEC에 제출한 서류 — 누구나 볼 수 있음" : "투자자에게만 보낸 보고서·회신 — 공개 자료 아님"}">${n.pub ? "SEC 공시" : "투자자 한정"}</span>`}${val(n.src)}${has(n.srcAt) ? `<span class="rp-sub">${h(n.srcAt)}</span>` : ""}</div></td>
         ${showFund ? `<td data-l="펀드"><button type="button" class="link" data-fund="${h(n.fid)}">${h(n.fund)}</button></td>` : ""}</tr>`;

@@ -856,6 +856,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await R.locator('details.rp-is > summary').click(); await R.locator('> summary').click();
   }
   ok('운용보고서: 펀드 쪽 GP 보고서 기재(바로가기·출처 칸)', (await page.textContent('#rpMain .rp-jump [data-jump="gp"]')) === 'GP 보고서 기재 2' && (await page.locator('#rpj-gp td.c-src .rp-pub').allTextContents()).join('|') === 'SEC 공시|투자자 한정');
+  ok('운용보고서: 펀드 쪽 GP 보고서 기재 — 출처 칸이 안 잘리고 메모가 이름표 칸에 갇히지 않음', await page.evaluate(() => { const t = document.querySelector('#rpj-gp .rp-tw'), m = t.querySelector('.rp-sub'), c = m.closest('td'); return t.scrollWidth <= t.clientWidth && m.parentElement !== c && m.getBoundingClientRect().left >= c.getBoundingClientRect().left && (getComputedStyle(c).display !== 'grid' || m.getBoundingClientRect().left - c.getBoundingClientRect().left > 80); }));
   ok('운용보고서: 펀드 쪽 맨 위 부실·Watchlist 줄', (await page.textContent('#rpMain .rp-npl')).includes('Non-accrual 1건') && (await page.locator('#rpMain .rp-npl--bad').count()) === 1);
   ok('운용보고서: 펀드 쪽 변동 추이(지표 × 분기·변화·KB증권 지분)', (await page.locator('#rpj-tr table.rp-tq tbody tr').count()) === 5 && (await page.locator('#rpj-tr thead th').count()) === 4
     && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '-1.5%p' }).count()) === 1 && (await page.locator('#rpj-tr .rp-tr--worse', { hasText: '+1건' }).count()) === 1

@@ -150,6 +150,10 @@ body.rpmode .page{max-width:var(--page-max)}
 .rp-gpt .c-w{min-width:220px}
 .rp-gpt td.c-n{white-space:normal;min-width:96px}
 .rp-gpt .c-src{min-width:210px;max-width:320px;font-size:12.5px}
+.rp-gpt--1{min-width:720px}
+.rp-gpt--1 .c-nm{min-width:130px}
+.rp-gpt--1 .c-w{min-width:170px}
+.rp-gpt--1 .c-src{min-width:170px}
 .rp-pub{display:inline-block;margin-right:6px;padding:0 5px;border:1px solid var(--line);border-radius:2px;font-size:11px;line-height:17px;font-weight:600;color:var(--muted);white-space:nowrap}
 .rp-gpt td:last-child .link{text-align:left;min-width:110px}
 .rp-rt{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:21px;padding:0 5px;border-radius:2px;font:700 11px/1 var(--f-mono);color:var(--muted);box-shadow:inset 0 0 0 1.5px var(--line)}
