@@ -934,7 +934,7 @@ function gsCal(T,q){if(!GS.gc)return [];const t=today();
   return GS.gc.items.filter(x=>hits([x.name,x.host,x.org,x.ty,x.city,x.place,x.note,"캘린더 행사"].filter(Boolean).join(" ").toLowerCase(),T)).sort((a,b)=>(GpCal.endOf(a)<t?1:0)-(GpCal.endOf(b)<t?1:0)||GpCal.ord(a).localeCompare(GpCal.ord(b)))}
 // 지방이전 명단: 기관(정식 이름·줄임말·DB 약칭)·지역·분야. 주요 기관투자자 먼저. 누르면 지도에서 그 지역을 펼친다
 function gsRelo(T){return Reloc.list().filter(x=>{const o=orgOf(x.n)||orgOf(x.s);
-  return hits([x.n,x.s,...(x.al||[]),...(o?[o.name,...(o.aliases||[])]:[]),x.c,x.rn,x.stay?"":"이전","지방이전 공공기관"].filter(Boolean).join(" ").toLowerCase(),T)}).sort((a,b)=>(b.inv?1:0)-(a.inv?1:0))}
+  return hits([x.n,x.s,...(x.al||[]),...(o?[o.name,...(o.aliases||[])]:[]),x.c,x.rn,x.city,x.stay?"":"이전","지방이전 공공기관"].filter(Boolean).join(" ").toLowerCase(),T)}).sort((a,b)=>(b.inv?1:0)-(a.inv?1:0))}
 // 태핑 플랜(DB tap): 기관·자산군·관심 전략·발언·조건·시점·다음 액션. 누르면 그 자산군 표의 그 기관 줄(Tap.open)
 function gsTap(T,q){const out=[];const D=typeof Tap!=="undefined"&&Tap.data();if(!D)return out;
   D.classes.forEach(c=>(c.items||[]).forEach(i=>{const o=O.find(x=>x.id===i.orgId)||{},lines=[i.strat,i.said,i.cond,i.when,i.act].filter(Boolean).map(String);
@@ -986,7 +986,7 @@ function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBo
   else if(GS.rpSt==="loading")grp("rp","운용보고서","",0,`<p class="gs-wait">운용보고서 여는 중…</p>`);
   if(lu.length)grp("lu","라인업",`${lu.length}개 펀드`,lu.length,cut("lu",lu).map(x=>`<button type="button" class="gs-it" data-glu="${x.no}"><span class="gs-m"><b>${hl(esc(x.t),q)}${x.st&&x.st!=="-"?` <small>${esc(x.st)}</small>`:""}</b><small>${x.s}</small></span></button>`).join(""),moreB("lu",lu.length,"개 펀드"));
   else if(GS.luSt==="loading")grp("lu","라인업","",0,`<p class="gs-wait">라인업 여는 중…</p>`);
-  if(rl.length)grp("rl","지방이전",`${rl.length}곳`,rl.length,cut("rl",rl).map(x=>`<button type="button" class="gs-it" data-grl="${x.id}"><span class="gs-m"><b>${hl(esc(x.n),q)}</b><small>${esc(x.stay?"서울 잔류":`${x.rn} 이전 · ${x.c}`)}</small></span></button>`).join(""),moreB("rl",rl.length,"곳"));
+  if(rl.length)grp("rl","지방이전",`${rl.length}곳`,rl.length,cut("rl",rl).map(x=>`<button type="button" class="gs-it" data-grl="${x.id}"><span class="gs-m"><b>${hl(esc(x.n),q)}</b><small>${esc(x.stay?"서울 잔류":`${x.rn}${x.at?` ${x.at}`:""} 이전 · ${x.c}`)}</small></span></button>`).join(""),moreB("rl",rl.length,"곳"));
   if(gc.length)grp("gc","GP 캘린더",`${gc.length}건`,gc.length,cut("gc",gc).map(x=>`<button type="button" class="gs-it" data-ggc="${esc(x.id)}"><span class="gs-d">${esc(GpCal.when(x))}</span><span class="gs-m"><b>${hl(esc(x.name),q)} <small>${esc(x.st)}</small></b><small>${hl(esc([(x.s||x.m).slice(0,4)+"년",x.host,x.ty,GpCal.place(x)].filter(Boolean).join(" · ")),q)}</small></span></button>`).join(""),moreB("gc",gc.length,"건"));
   const J=G.filter(g=>g.cnt);
   B.innerHTML=G.length?(J.length>2?`<nav class="gs-jump" aria-label="찾은 묶음으로">${J.map(g=>`<button type="button" data-gj="${g.k}">${g.name} <b>${g.cnt}</b></button>`).join("")}</nav>`:"")+G.map(g=>g.h).join(""):`<div class="empty">‘${esc(raw.trim())}’ — 찾은 항목이 없습니다.</div>`;

@@ -1401,7 +1401,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       ok('지방이전(PC): 칸에 마우스 → 기관 하나', await page.evaluate(() => { const t = document.querySelector('.rl-tip'); return t.classList.contains('one') && t.textContent.includes('가투공') && t.textContent.includes('가상 메모'); }));
     }
     await page.locator(`${R} .rl-m[data-r="jeonbuk"] .rl-t`).click(); await page.waitForTimeout(mob ? 500 : 50); const j = await S();
-    ok('지방이전: 지역을 누르면 옆(휴대폰 아래)에 전체 명단', j.side.includes('전북') && j.side.includes('가상 전북연구원 4') && !j.side.includes('부산') && j.w && await page.evaluate(() => document.querySelector('#rlMain .rl-dh').getBoundingClientRect().top < innerHeight - 60), JSON.stringify(j));
+    ok('지방이전: 지역을 누르면 옆(휴대폰 아래)에 전체 명단', j.side.includes('전북') && j.side.includes('가상 전북연구원 4가상시') && !j.side.includes('부산') && j.w && await page.evaluate(() => document.querySelector('#rlMain .rl-dh').getBoundingClientRect().top < innerHeight - 60), JSON.stringify(j));
     await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reloc.png`) });
     ok('지방이전: DB 에 있는 기관만 기관 화면으로 연결', (await page.locator(`${R} .rl-go`).allTextContents()).join() === '샘플공제회');
     await page.locator(`${R} .rl-go`).click(); await page.waitForFunction(() => /^#orgs\//.test(location.hash));

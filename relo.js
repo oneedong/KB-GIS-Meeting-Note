@@ -55,11 +55,11 @@ const Relo = (() => {
   function flat(D) {
     const L = [];
     D.regions.forEach((r) => {
-      const all = r.cats.flatMap((c) => c.i.map((i) => ({ ...i, c: c.c, r: r.k, rn: r.n })));
+      const all = r.cats.flatMap((c) => c.i.map((i) => ({ ...i, c: c.c, r: r.k, rn: r.n, city: i.at || r.sub || '' })));
       all.filter((x) => x.inv).concat(all.filter((x) => !x.inv)).forEach((x) => L.push(x));
     });
     (D.stay || []).forEach((i) => L.push({ ...i, c: '서울 잔류', r: 'seoul', rn: '서울', stay: true }));
-    L.forEach((x, i) => { x.id = i; x.hay = [x.n, x.s, ...(x.al || []), x.c, x.rn, x.stay ? '잔류' : x.inv ? '기관투자자' : ''].map(key).join(' '); });
+    L.forEach((x, i) => { x.id = i; x.hay = [x.n, x.s, ...(x.al || []), x.c, x.rn, x.city, x.stay ? '잔류' : x.inv ? '기관투자자' : ''].map(key).join(' '); });
     return L;
   }
   function find(D, q, L) {
@@ -101,7 +101,7 @@ const Relo = (() => {
     const mark = (s) => {   // 검색어와 맞은 글자
       let out = h(s); q.trim().split(/\s+/).filter(Boolean).forEach((t) => { const i = s.toLowerCase().indexOf(t.toLowerCase()); if (i >= 0) out = h(s.slice(0, i)) + `<mark>${h(s.slice(i, i + t.length))}</mark>` + h(s.slice(i + t.length)); }); return out; };
     const name = (x, full) => {
-      const t = full ? x.n : short(x), go = linkOf(x), sub = x.frm ? `<small>${h(x.frm)}에서</small>` : '';
+      const t = full ? x.n : short(x), go = linkOf(x), sub = x.frm ? `<small>${h(x.frm)}에서</small>` : x.at ? `<small>${h(x.at)}</small>` : '';
       return `<li data-i="${x.id}"${x.inv ? ' class="inv"' : ''}><i class="rl-i${x.inv ? ' inv' : ''}${x.stay ? ' stay' : ''}"></i><span>${go ? `<button type="button" class="rl-go" title="기관 화면 열기">${mark(t)}</button>` : mark(t)}${sub}</span></li>`; };
     const names = (X, full) => `<ul class="rl-n">${X.map((x) => name(x, full)).join('')}</ul>`;
     const cats = (k) => R[k].cats.map((c) => { const X = of(k).filter((x) => x.c === c.c); return `<div class="rl-row"><h4>${h(c.c)}<small>${X.length}</small></h4>${names(X, true)}</div>`; }).join('');
@@ -150,7 +150,7 @@ const Relo = (() => {
 
     // ── 말풍선 ──
     function tipHtml(k, i) {
-      if (i >= 0) { const x = L[i]; return `<b class="t">${h(short(x))}</b><span class="m">${h(x.stay ? '서울에 그대로 남습니다' : `${x.rn} · ${x.c}${x.frm ? ` · ${x.frm}에서 이전` : ''}`)}</span>${x.note ? `<p>${h(x.note)}</p>` : ''}`; }
+      if (i >= 0) { const x = L[i]; return `<b class="t">${h(short(x))}</b><span class="m">${h(x.stay ? '서울에 그대로 남습니다' : `${x.rn}${x.at ? ` ${x.at}` : ''} · ${x.c}${x.frm ? ` · ${x.frm}에서 이전` : ''}`)}</span>${x.note ? `<p>${h(x.note)}</p>` : ''}`; }
       const X = of(k), list = (A) => A.map((x) => (x.inv ? `<b>${h(short(x))}</b>` : h(short(x)))).join(', ');
       if (k === 'seoul') return `<b class="t">서울 잔류 <span>${X.length}곳</span></b><p>${list(X)}</p>`;
       const r = R[k];

@@ -6,7 +6,7 @@
  *    방금(RECENT 안) 확인한 사본은 기다리지 않는다(알림 뒤 새로 열 때). 네트워크 확인은 HTTP 캐시 + ETag(안 바뀌었으면 304 라 금방).
  *    ?fresh = 네트워크 우선(비밀번호 변경·앱으로 돌아왔을 때 확인) — 달라졌으면 요청한 창에도 알림.
  */
-const CACHE = 'kbnote-v103';
+const CACHE = 'kbnote-v104';
 const DCACHE = 'kbnote-data';
 const WAIT = 1200, RECENT = 60e3;
 
