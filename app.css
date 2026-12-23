@@ -1025,3 +1025,17 @@ body.gs-on .band{z-index:31}
 .rl-host{padding:20px 26px 30px;--rl-room:110px}
 @media (max-width:760px){.rl-host{padding:16px 14px 22px}}
 @media print{.rl-host{border:0;padding:0}}
+/* 인물·조직도 탭의 갈래(2026-12-23): 기관 조직도 | GP 한국 오피스 — 위계도 화면은 gpk.css, 여기는 탭 틀만 */
+.pv{align-self:flex-start}
+@media (min-width:901px){#p-people .list{max-height:calc(100vh - 294px)}}
+#p-people.gpv{display:block}
+#p-people[hidden]{display:none}
+#p-people.gpv>.side{margin-bottom:12px}
+#p-people.gpv>.side>:not(.pv),#p-people.gpv>#pMain{display:none}
+#p-people.gpv>#gkMain{display:block}
+.gk-host{padding:14px 24px 26px;--gk-top:var(--stick,0px)}
+:root[data-fs="l"] .gk-host{--gk-top:calc(var(--stick,0px)/1.1)}
+:root[data-fs="xl"] .gk-host{--gk-top:calc(var(--stick,0px)/1.22)}
+@media (max-width:760px){.gk-host{padding:8px 14px 22px}}
+@media print{.gk-host{padding:0}.gk-top{display:none!important}.gk-hd{position:static!important}.gk-r{break-inside:avoid}
+  #p-people.gpv>#pMain,#p-people:not(.gpv)>#gkMain{display:none!important}}

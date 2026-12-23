@@ -65,6 +65,7 @@ git add data.enc.json && git commit -m "data: 미팅노트 갱신" && git push
 | `docs/CONVERT.md` | 미팅노트 텍스트 → 레코드 변환 규칙 |
 | `lineup.js` · `lineup.css` · `lineup.enc.json` | 라인업 탭(해외대체 펀드 라인업, 암호문) |
 | `scripts/lineup_build.py` · `docs/LINEUP.md` | 라인업 엑셀 → 앱 데이터, 갱신 순서 |
+| `gpk.js` · `gpk.css` · `gpkorea.js` · `docs/GPKOREA.md` | 인물·조직도 탭의 'GP 한국 오피스'(해외 운용사 한국 오피스 위계도 — KB GIS Market 과 공용, 자료는 Market 의 공개 `gp-korea.json`) |
 | `relo.js` · `relo.css` · `reloc.js` · `docs/RELOC.md` | 지방이전 탭(2차 공공기관 지방이전 지도 — KB GIS Market 과 공용, 명단은 Market 의 공개 `relocation.json`) |
 | `scripts/fundnews.mjs` · `docs/FUNDNEWS.md` · `fundnews.enc.json` | 마켓 앱 기사 중 판매·라인업 펀드 기사(라인업 탭 목록·서랍 '관련 기사', 암호문) |
 | `scripts/gen-icons.mjs` | 앱 아이콘(KB GIS Market / KB GIS 한 쌍) 생성 |

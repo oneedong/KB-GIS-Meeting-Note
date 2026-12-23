@@ -118,6 +118,7 @@ const server = createServer((req, res) => {
   const file = p === '/data.enc.json' ? (dataAlt || (serveRekeyed ? join(RKD, 'data.enc.json') : ENC)) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC : p === '/gpcal.enc.json' ? GENC
     : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
     : p === '/KB-GIS-App/relocation.json' ? join(ROOT, 'tests/relocation-fixture.json')   // 지방이전 명단은 KB GIS Market 의 공개 파일을 읽는다 — 점검은 가상 명단으로
+    : p === '/KB-GIS-App/gp-korea.json' ? join(ROOT, 'tests/gp-korea-fixture.json')      // GP 한국 오피스도 같은 방법
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
   const body = readFileSync(file), send = () => { res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }); res.end(body); };
@@ -1414,6 +1415,31 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.click('[data-grl]'); await page.waitForFunction(() => document.querySelector('#gs').hidden && location.hash === '#reloc'); const g = await S();
     ok('지방이전: 통합 검색(기관 약칭) → 지도에서 그 지역', g.side.includes('전북') && g.side.includes('샘플공제회'), JSON.stringify(g));
     await page.evaluate(() => { document.querySelector('#gsq').value = ''; setTab('meetings'); });
+  }
+  { // GP 한국 오피스(2026-12-23): 인물·조직도 탭의 두 번째 갈래 — 위계 순서·이음선·인사 변동·검색·기관 화면 연결·통합 검색·주소
+    const nav = vp.width < 760 ? '.bnav button' : '.tab', mob = vp.width < 760, G = '#gkMain';
+    await page.locator(`${nav}[data-tab="people"]`).click(); await page.click('[data-pv="gp"]'); await page.locator(`${G} .gk-r`).first().waitFor();
+    const S = () => page.evaluate(() => { const q = (s) => [...document.querySelectorAll('#gkMain ' + s)], vis = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; };
+      return { h: location.hash, names: q('.gk-chart .gk-n b').map((e) => e.textContent).join(), rows: q('.gk-r').length, list: vis('#pList'), pm: vis('#pMain'), asof: vis('#asofLn') && document.querySelector('#asofLn').textContent, text: document.querySelector('#gkMain').textContent.replace(/\s+/g, ' '), w: document.documentElement.scrollWidth <= innerWidth && !q('.gk *').some((e) => e.getBoundingClientRect().right > innerWidth + 1) }; });
+    const a = await S();
+    ok('GP 한국 오피스: 갈래를 누르면 위계 순서대로(총괄 → 부문 대표·파트너 → 상무·이사)', a.h === '#people/gp-korea' && a.names === '가상하나,가상둘,가상셋,가상넷,Demo Person' && a.rows === 2 && !a.list && !a.pm && /GP 한국 오피스.*2026-01-10/.test(a.asof) && a.w && a.text.includes('한국 대표 공석') && a.text.includes('떠난 사람가상다섯') && a.text.includes('가상에쿼티'), JSON.stringify(a));
+    const pos = await page.evaluate(() => { const r = (l) => document.querySelector(`#gkMain .gk-r[data-k="alpha"] .gk-t[data-l="${l}"] .gk-p`).getBoundingClientRect(); const b = [r(1), r(2), r(3)]; return { x: b.map((v) => Math.round(v.left)), y: b.map((v) => Math.round(v.top)), hd: getComputedStyle(document.querySelector('#gkMain .gk-hd')).display }; });
+    ok(`GP 한국 오피스: ${mob ? '휴대폰은 위에서 아래로' : 'PC 는 왼쪽에서 오른쪽으로'}`, mob ? pos.hd === 'none' && pos.y[0] < pos.y[1] && pos.y[1] < pos.y[2] && pos.x[0] === pos.x[2] : pos.hd === 'grid' && pos.x[0] < pos.x[1] && pos.x[1] < pos.x[2] && pos.y[0] === pos.y[2], JSON.stringify(pos));
+    await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-gpkorea.png`) });
+    await page.locator(`${G} .gk-seg button`).nth(1).click();
+    ok('GP 한국 오피스: 인사 변동 = 최근 것부터, 떠난 사람 포함', (await page.locator(`${G} .gk-mv .gk-mt b`).allTextContents()).join() === '가상둘,가상다섯,Demo Person');
+    await page.locator(`${G} .gk-seg button`).nth(0).click(); await page.fill(`${G} .gk-find input`, '가상은행'); const f = await S();
+    ok('GP 한국 오피스: 전 직장으로 검색 → 그 사람만', f.names === '가상둘' && f.rows === 1, JSON.stringify(f)); await page.click(`${G} .gk-x`);
+    ok('GP 한국 오피스: DB 에 있는 운용사만 기관 화면으로 연결', await page.locator(`${G} .gk-f.go`).count() === 1);
+    await page.click(`${G} .gk-f.go`); await page.waitForFunction(() => /^#orgs\//.test(location.hash));
+    await page.evaluate(() => history.back()); await page.waitForFunction(() => location.hash === '#people/gp-korea'); ok('GP 한국 오피스: 기관 화면에서 뒤로 → 위계도', (await S()).rows === 2);
+    await page.evaluate(() => history.back()); await page.waitForFunction(() => location.hash.startsWith('#people') && !location.hash.includes('gp-korea')); const o = await S();
+    ok('GP 한국 오피스: 한 번 더 뒤로 → 기관 조직도', o.list && !o.names.includes('x') && await page.evaluate(() => document.querySelector('#gkMain').hidden && document.querySelector('[data-pv="org"]').getAttribute('aria-pressed') === 'true'), JSON.stringify(o));
+    await page.evaluate(() => { setTab('meetings'); document.querySelector('#gsq').value = '가상셋'; gsOpen(); }); await page.waitForFunction(() => { gsRun(); return !!document.querySelector('[data-ggk]'); });
+    await page.click('[data-ggk]'); await page.waitForFunction(() => document.querySelector('#gs').hidden && location.hash === '#people/gp-korea'); const g = await S();
+    ok('GP 한국 오피스: 통합 검색 → 위계도에서 그 운용사', g.rows === 1 && g.text.includes('가상셋') && !g.list, JSON.stringify(g));
+    await page.click(`${G} .gk-x`); await page.evaluate(() => { gotoPerson('p-test1'); }); ok('GP 한국 오피스: 다른 화면에서 인물을 열면 기관 조직도 갈래로', await page.evaluate(() => document.querySelector('#gkMain').hidden && /홍길동/.test(document.querySelector('#pMain h2').textContent)));
+    await page.evaluate(() => { document.querySelector('#gsq').value = ''; pSel = null; closeDetail(true); setTab('meetings'); });
   }
   ok('글자 크기 보통으로 돌아옴', await page.evaluate(() => document.documentElement.dataset.fs) === 'm');
   if (vp.width < 760) {   // 3단계(2026-12-21) 16번: 아래 메뉴 글자 = 글자 크기 설정을 따름 · 알림은 아래 메뉴 위

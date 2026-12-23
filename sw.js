@@ -6,7 +6,7 @@
  *    방금(RECENT 안) 확인한 사본은 기다리지 않는다(알림 뒤 새로 열 때). 네트워크 확인은 HTTP 캐시 + ETag(안 바뀌었으면 304 라 금방).
  *    ?fresh = 네트워크 우선(비밀번호 변경·앱으로 돌아왔을 때 확인) — 달라졌으면 요청한 창에도 알림.
  */
-const CACHE = 'kbnote-v105';
+const CACHE = 'kbnote-v106';
 const DCACHE = 'kbnote-data';
 const WAIT = 1200, RECENT = 60e3;
 
@@ -34,6 +34,9 @@ const SHELL = [
   './relo.css',
   './relo.js',
   './reloc.js',
+  './gpk.css',
+  './gpk.js',
+  './gpkorea.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -41,11 +44,11 @@ const SHELL = [
   './icons/apple-touch-icon.png',
 ];
 // 처음 설치 때 사본이 없으면 받아 두는 암호문(없어도 설치는 됨 — 아직 안 올라왔을 수 있음). 암호문이라 기기에 둬도 된다.
-const DATA = ['./data.enc.json', './dash.enc.json', './fees.enc.json', './research.enc.json', './reports.enc.json', './lineup.enc.json', './fundnews.enc.json', './gpcal.enc.json', '../KB-GIS-App/relocation.json'];
-// 지방이전 명단: KB GIS Market 앱이 공개한 파일(암호문 아님, 이 저장소에는 두지 않음) — 데이터와 같은 방법으로 마지막 사본을 남긴다
-const RELO = new URL('../KB-GIS-App/relocation.json', self.location).pathname;
+const DATA = ['./data.enc.json', './dash.enc.json', './fees.enc.json', './research.enc.json', './reports.enc.json', './lineup.enc.json', './fundnews.enc.json', './gpcal.enc.json', '../KB-GIS-App/relocation.json', '../KB-GIS-App/gp-korea.json'];
+// 지방이전 명단·GP 한국 오피스: KB GIS Market 앱이 공개한 파일(암호문 아님, 이 저장소에는 두지 않음) — 데이터와 같은 방법으로 마지막 사본을 남긴다
+const PUB = ['../KB-GIS-App/relocation.json', '../KB-GIS-App/gp-korea.json'].map((u) => new URL(u, self.location).pathname);
 const SHELLP = new Set(SHELL.map((u) => new URL(u, self.location).pathname));
-const isData = (p) => /\.enc\.json$/.test(p) || /\/dash-hist\/index\.json$/.test(p) || p === RELO;
+const isData = (p) => /\.enc\.json$/.test(p) || /\/dash-hist\/index\.json$/.test(p) || PUB.includes(p);
 const rel = (p) => { const s = new URL(self.registration.scope).pathname; return p.startsWith(s) ? p.slice(s.length) : p.replace(/^\//, ''); };
 const stamp = (buf) => new Response(buf, { status: 200, headers: { 'content-type': 'application/json', 'x-kb-at': String(Date.now()) } });
 const same = (a, b) => { if (a.byteLength !== b.byteLength) return false; const x = new Uint8Array(a), y = new Uint8Array(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true; };

@@ -34,6 +34,7 @@
 | "판매 펀드 기사 반영" — 마켓 앱 기사 중 판매(약정내역)·라인업 펀드 기사 → `fundnews.enc.json`, 라인업 탭 목록·서랍 '관련 기사' | `docs/FUNDNEWS.md` |
 | "GP 캘린더 업데이트" — 해외 GP 공식행사(AGM·Investor Day)·업계 행사, 2027년부터·로드쇼 제외 → `gpcal.enc.json`, 매일 예약 작업 | `docs/GPCAL.md` |
 | "지방이전 명단 업데이트" — 2차 공공기관 지방이전 지도·명단(명단은 Market 저장소 `relocation.json` 하나, 두 앱이 함께 읽음) | `docs/RELOC.md` |
+| "GP 한국 오피스 인사 업데이트" — 해외 GP 한국 오피스 위계도·인사 변동(인물·조직도 탭의 두 번째 갈래, 자료는 Market 저장소 `gp-korea.json` 하나, 두 앱이 함께 읽음) | `docs/GPKOREA.md` |
 | "태핑 플랜 업데이트" — DB 의 `tap`, PDF, 플랜 밖 신호 주간 알림 | `docs/TAP.md` |
 | "메일 서명 → 인물·조직도" — 서명 → `people`, 매시 예약 작업 · "명함 넣어줘" — 명함 앱·주소록 파일·명함 사진 → `people`(`scripts/cards.mjs`) | `docs/MAILSIG.md` |
 | "조직개편·인사 기사 반영" — `orgs[].reorg`, 주간 기사 점검 | `docs/REORG.md` |

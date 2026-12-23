@@ -11,7 +11,7 @@
 | `src/move.tsx` | Market 저장소 | 화면 틀: Korea LP 프로필 연결, 관련 기사 |
 
 - **이 저장소에는 명단을 두지 않는다** — 공개 저장소에 기관 이름을 새로 쓰지 않는 규칙 때문이다. `reloc.js` 가 같은 사이트의 `../KB-GIS-App/relocation.json` 을 읽고(CSP `connect-src 'self'` 안),
-  서비스워커(`sw.js` `RELO`)가 마지막 사본을 데이터 캐시에 남겨 오프라인에서도 열린다. 새 명단이 늦게 오면 보던 지역 그대로 바꿔 그린다.
+  서비스워커(`sw.js` `PUB`)가 마지막 사본을 데이터 캐시에 남겨 오프라인에서도 열린다. 새 명단이 늦게 오면 보던 지역 그대로 바꿔 그린다.
 - 점검은 가상 명단 `tests/relocation-fixture.json`(smoke 서버가 `/KB-GIS-App/relocation.json` 자리에 내준다). 이 파일에 실제 기관 이름을 넣지 않는다.
 
 ## 명단 고치기 ("지방이전 명단 업데이트")

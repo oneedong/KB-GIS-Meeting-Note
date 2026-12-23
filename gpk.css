@@ -1,0 +1,111 @@
+/* GP 한국 오피스 위계도(gpk.js) — KB GIS·KB GIS Market 공용, 두 저장소에 같은 파일. 폭에 따른 배치는 이 칸의 폭(@container)으로 정한다. 색은 KB GIS 의 변수를 따르고(다크 포함) 없으면(Market) 아래 기본값 */
+.gk{--g-ink:var(--fg,#2E2B26);--g-mute:var(--muted,#6E665B);--g-line:var(--line,#DEDCD8);--g-ln:#C9C5BD;--g-head:var(--head,#ECEAE6);--g-soft:var(--soft,#F2F1EF);--g-paper:var(--panel,#FFFFFF);--g-gray:var(--kb-gray,#60584C);--g-y:#FFBC00;--g-gap:32px;--g-w:176px;
+  --g-up:var(--s-go,#2F7A4F);--g-mv:var(--s-hold,#B4532A);--g-et:var(--s-done,#2B5D8A);
+  container:gk/inline-size;color:var(--g-ink);font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;min-width:0}
+:root[data-theme="dark"] .gk{--g-ln:#57504A}
+@media (prefers-color-scheme:dark){:root[data-theme]:not([data-theme="light"]) .gk{--g-ln:#57504A}}
+.gk button{font-family:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gk :focus-visible{outline:2px solid var(--g-y);outline-offset:2px}
+/* 갈래·검색 */
+.gk-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 32px;flex-wrap:wrap;margin-bottom:14px}
+.gk-seg{display:flex;gap:22px;border-bottom:1px solid var(--g-line);flex:none}
+.gk-seg button{border:0;background:none;padding:8px 0 9px;font-size:14.5px;font-weight:500;color:var(--g-mute);position:relative}
+.gk-seg button[aria-pressed="true"]{font-weight:700;color:var(--g-ink)}
+.gk-seg button[aria-pressed="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--g-y)}
+.gk-seg small{font-size:12px;font-weight:500;color:var(--g-mute)}
+.gk-find{display:flex;align-items:center;flex:0 1 360px;min-width:220px;border-bottom:1.5px solid var(--g-ink)}
+.gk-find svg{width:19px;height:19px;flex:none;fill:none;stroke:var(--g-mute);stroke-width:1.8;stroke-linecap:round}
+.gk .gk-find input{flex:1;min-width:0;width:auto;border:0;border-radius:0;background:none;color:var(--g-ink);font-family:inherit;font-size:15px;font-weight:500;padding:8px;outline:none;-webkit-appearance:none;appearance:none}
+.gk-find input::-webkit-search-cancel-button{display:none}
+.gk-find:focus-within{border-bottom-color:var(--g-y);box-shadow:0 1px 0 var(--g-y)}
+.gk-x{border:0;background:none;font-size:22px;line-height:1;width:34px;height:34px;color:var(--g-mute)!important}
+/* 위계도: 운용사 | 한국 총괄 | 부문 대표·파트너 | 전무·상무·이사 */
+.gk-hd,.gk-r{display:grid;grid-template-columns:var(--g-w) repeat(3,minmax(0,1fr));column-gap:var(--g-gap)}
+.gk-hd{position:sticky;top:var(--gk-top,0px);z-index:2;padding:7px 0;border-top:1.5px solid var(--g-ink);border-bottom:1px solid var(--g-line);background:var(--g-head);font-size:12.5px;font-weight:700}
+.gk-hd span:first-child{padding-left:14px}
+.gk-r{padding:14px 0;border-bottom:1px solid var(--g-line);align-items:start}
+.gk-f{position:relative;display:block;width:100%;text-align:left;border:0;border-radius:2px;background:var(--g-gray);color:#fff!important;padding:10px 14px 11px;font-size:14px}
+.gk-f b{display:block;font-weight:800;font-size:15px;line-height:1.35}
+.gk-f span{display:block;font-size:11.5px;line-height:1.4;color:rgba(255,255,255,.78)}
+.gk-f.go{padding-right:28px}
+.gk-f.go::after{content:"";position:absolute;right:14px;top:18px;width:6px;height:6px;border-top:1.6px solid currentColor;border-right:1.6px solid currentColor;transform:rotate(45deg);opacity:.75}
+.gk-f.go:hover b{text-decoration:underline;text-decoration-color:var(--g-y);text-underline-offset:3px}
+.gk-t{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0}
+.gk-t h4{display:none}
+.gk-p{position:relative;border:1px solid var(--g-line);border-radius:2px;background:var(--g-paper);padding:8px 12px 9px}
+.gk-n{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;padding-left:13px}
+.gk-n i{position:absolute;left:0;top:8px;width:6px;height:6px;border-radius:1px;background:var(--g-ln)}
+.gk-p.lead .gk-n i{background:var(--g-y)}
+.gk-n b{font-size:14.5px;font-weight:700}
+.gk-p.lead .gk-n b{font-weight:800}
+.gk-n>span:not(.gk-c){font-size:12.5px;color:var(--g-mute)}
+.gk-u{font-size:12.5px;font-weight:600;padding-left:13px}
+.gk-o{font-size:12.5px;color:var(--g-mute);padding-left:13px}
+.gk-s{font-size:12px;color:var(--g-mute);text-decoration:underline;text-decoration-color:var(--g-ln);text-underline-offset:2px;white-space:nowrap}
+.gk-s:hover{color:var(--g-ink);text-decoration-color:var(--g-y)}
+.gk-p>.gk-s{display:table;margin:1px 0 0 13px}
+.gk-p.vac{border-style:dashed;background:none;color:var(--g-mute);font-size:13px}
+.gk-p.vac>.gk-s{margin-left:0}
+.gk-c{--c:var(--g-et);display:inline-flex;align-items:baseline;gap:4px;font-size:11.5px;font-weight:600;color:var(--c);white-space:nowrap}
+.gk-c::before{content:"";position:relative;top:-1px;width:6px;height:6px;border-radius:1px;background:var(--c)}
+.gk-c.up{--c:var(--g-up)}.gk-c.mv{--c:var(--g-mv)}
+/* 이음선: 앞 칸 → 이 칸(가로), 같은 칸의 여러 사람(세로) */
+.gk-t:not(.none)::before{content:"";position:absolute;top:21px;left:calc(var(--g-gap)*-1);width:var(--g-gap);height:2px;background:var(--g-ln)}
+.gk-t.pass::before{width:calc(100% + var(--g-gap))}
+.gk-t .gk-p+.gk-p::before{content:"";position:absolute;top:20px;left:calc(var(--g-gap)/-2 - 1px);width:calc(var(--g-gap)/2);height:2px;background:var(--g-ln)}
+.gk-t .gk-p:not(:last-child)::after{content:"";position:absolute;top:20px;bottom:-31px;left:calc(var(--g-gap)/-2 - 1px);width:2px;background:var(--g-ln)}
+/* 떠난 사람 */
+.gk-left{grid-column:2/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;margin-top:10px;font-size:12.5px;color:var(--g-mute)}
+.gk-left>span{grid-row:1/span 20;font-weight:700}
+.gk-left>div{grid-column:2}
+.gk-left b{font-weight:600;color:var(--g-ink)}
+.gk em{font-style:normal}
+.gk-left .gk-c,.gk-ol .gk-c{margin:0 5px 0 6px}
+/* 책임자를 확인하지 못한 곳 */
+.gk-open{margin-top:26px}
+.gk-open h3{margin:0;padding-bottom:7px;border-bottom:1.5px solid var(--g-gray);font-size:15px;font-weight:700}
+.gk-open ul{list-style:none;margin:0;padding:0}
+.gk-open li{display:grid;grid-template-columns:var(--g-w) minmax(0,1fr);gap:2px var(--g-gap);padding:10px 0;border-bottom:1px solid var(--g-line);font-size:13.5px}
+.gk-open li>b{font-weight:700}
+.gk-ol{font-size:12.5px;color:var(--g-mute);margin-top:2px}
+/* 인사 변동 */
+.gk-mv{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--g-ink)}
+.gk-mv li{display:grid;grid-template-columns:88px 84px 150px minmax(0,1fr);gap:2px 16px;padding:10px 0;border-bottom:1px solid var(--g-line);align-items:baseline}
+.gk-mv time{font-size:13px;color:var(--g-mute);font-variant-numeric:tabular-nums}
+.gk-mv .gk-c{font-size:12.5px}
+.gk-mf{font-weight:700}
+.gk-mt b{font-weight:700;margin-right:4px}
+.gk-no{margin:0;padding:34px 0;text-align:center;color:var(--g-mute);border-top:1.5px solid var(--g-ink)}
+.gk-ft{margin-top:22px;font-size:12.5px;line-height:1.7;color:var(--g-mute)}
+.gk-ft p{margin:0}
+/* 프로필 안(운용사 하나) */
+.gk.one .gk-r{border:0;padding:4px 0}
+.gk.one .gk-open{margin-top:0}.gk.one .gk-open li{border:0;padding:0}
+/* 조금 좁은 칸(GP 프로필 안 등) */
+@container gk (max-width:960px){.gk-hd,.gk-r,.gk-open li{--g-gap:24px;--g-w:132px}.gk-hd span:first-child{padding-left:12px}.gk-f{padding-left:12px}}
+/* 좁은 칸·휴대폰: 운용사 아래로 이어 내린다(KB GIS 조직도의 휴대폰 모양) */
+@container gk (max-width:760px){
+  .gk-top{margin-bottom:10px}
+  .gk-seg,.gk-find{flex:1 1 100%}
+  .gk .gk-find input{font-size:16px}
+  .gk-hd{display:none}
+  .gk-r{display:block;padding:16px 0 18px}
+  .gk-chart>.gk-hd+.gk-r{padding-top:6px}
+  .gk-f{display:flex;align-items:baseline;gap:8px;padding:11px 14px;min-height:44px}
+  .gk-f.go::after{top:19px}
+  .gk-f b{font-size:15.5px}
+  .gk-t{gap:8px;margin-left:22px;padding:12px 0 0 16px;border-left:2px solid var(--g-ln)}
+  .gk-t.none,.gk-t.pass{display:none}
+  .gk-t h4{display:block;margin:0 0 -2px;font-size:12px;font-weight:700;color:var(--g-mute)}
+  .gk-t:not(.none)::before{display:none}
+  .gk-t .gk-p::before,.gk-t .gk-p+.gk-p::before{content:"";position:absolute;top:20px;left:-17px;width:16px;height:2px;background:var(--g-ln)}
+  .gk-t .gk-p:not(:last-child)::after{display:none}
+  .gk-left{margin:0 0 0 22px;padding:12px 0 0 16px;border-left:2px solid var(--g-ln);display:block}
+  .gk-left>span{display:block;font-size:12px}
+  .gk-s{padding:4px 0;margin-top:-1px}
+  .gk-open li{grid-template-columns:minmax(0,1fr)}
+  .gk-mv,.gk-no{border-top:0}
+  .gk-mv li{grid-template-columns:auto auto 1fr;gap:3px 12px;padding:12px 0}
+  .gk-mf{grid-row:1;grid-column:1}.gk-mv .gk-c{grid-row:1;grid-column:2}.gk-mv time{grid-row:1;grid-column:3;text-align:right}
+  .gk-mt{grid-column:1/-1}
+}

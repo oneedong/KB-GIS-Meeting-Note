@@ -9,7 +9,7 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 let db=null, canWrite=false;
 const C={meetings:null,orgs:null,people:null};
 let M=[],O=[],P=[];
-let tab="meetings", mSel=null, mMode="view", oSel=null, oMode="view", pSel=null, pOrg="", pMode="view", confirmDel=false, cellSel=null;
+let tab="meetings", mSel=null, mMode="view", oSel=null, oMode="view", pSel=null, pOrg="", pMode="view", pView="org", confirmDel=false, cellSel=null;   /* pView = 인물·조직도 탭의 갈래(org 기관 조직도 · gp GP 한국 오피스) */
 let cutOnly=false, showMatrix=false, starOnly=false, actOnly=false, actAll=false, actBy="date", oStarOnly=false, oQuiet=false, dRecent=false; const listY={};
 const mq=matchMedia("(max-width:760px)"); const isMob=()=>mq.matches;
 const BACK=`<div class="backbar"><button class="btn sm" type="button" data-back>← 목록</button></div>`;
@@ -24,6 +24,7 @@ let routing=false,awaitPop=false,navTick=false,navClick=false,urlQ=false;
 function stateHash(){const det=k=>!isMob()||$("#p-"+k).classList.contains("detail"),e=encodeURIComponent;
   if(tab==="meetings"&&mSel&&det(tab)&&M.some(x=>x.id===mSel))return`meetings/${e(mSel)}`;
   if(tab==="orgs"&&oSel&&det(tab)&&O.some(x=>x.id===oSel))return`orgs/${e(oSel)}`;
+  if(tab==="people"&&pView==="gp")return"people/gp-korea";
   if(tab==="people"&&det(tab)){if(pSel&&P.some(x=>x.id===pSel))return`people/${e(pSel)}`;const o=$("#pOrg").value&&orgOf($("#pOrg").value);if(o)return`people/@${e(o.id)}`}
   if(tab==="reports"&&typeof Reports!=="undefined"&&Reports.scope&&Reports.scope())return`reports/${e(Reports.scope())}`;
   return tab}
@@ -36,10 +37,11 @@ addEventListener("input",e=>{if(e.target&&e.target.id==="pOrg")navMark()},true);
 addEventListener("change",e=>{if(e.target&&e.target.id==="rpFsel"&&!(Reports.scope&&Reports.scope()))navMark()},true);   /* 운용보고서 전체 → 펀드 상자로 펀드 = 이동(펀드 → 펀드 는 옆으로) */
 function route(h){const s=String(h||"").replace(/^#/,""),i=s.indexOf("/"),t=i<0?s:s.slice(0,i);let id="";try{id=i<0?"":decodeURIComponent(s.slice(i+1))}catch(e){}
   if(!TABS.includes(t)||stateHash()===s)return;routing=true;let ok=false;   /* ok = 주소의 항목이 있음(없는 id 면 그 탭 목록 — 주소는 syncSoon 이 고침) */
+  if(t==="people"){const v=id==="gp-korea"?"gp":"org";if(v!==pView){pView=v;tabStale(t)}}   /* 인물·조직도 탭의 갈래 */
   try{
     if(t==="meetings"&&id&&M.some(x=>x.id===id)){mSel=id;mMode="view";ok=true}
     else if(t==="orgs"&&id&&O.some(x=>x.id===id)){oSel=id;oMode="view";ok=true}
-    else if(t==="people"&&id){const o=id[0]==="@"&&O.find(x=>x.id===id.slice(1));if(o){pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;ok=true}
+    else if(t==="people"&&id&&pView==="org"){const o=id[0]==="@"&&O.find(x=>x.id===id.slice(1));if(o){pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;ok=true}
       else{const p=P.find(x=>x.id===id),f=$("#pOrg");if(p){pSel=id;pMode="view";ok=true;if(f.value&&f.value!==p.org){f.value=p.org;pOrg=p.org}}}}
     const rch=t==="reports"&&typeof Reports!=="undefined"&&Reports.go?Reports.go(id):false;
     const sec=$("#p-"+t),dk=isMob()&&["meetings","orgs","people"].includes(t);
@@ -126,7 +128,7 @@ document.querySelectorAll(".tab,.bnav button").forEach(b=>b.onclick=()=>{if(b.da
 mq.addEventListener?.("change",()=>{uiVer++;if(!isMob())document.querySelectorAll(".split.detail").forEach(s=>s.classList.remove("detail"));if(tab==="demand")renderDemand();fabSync()});
 // 탭별 데이터 기준일(사용자 요청 2026-12-18): 탭 맨 위 한 줄 — 무엇의 언제 기준인지 + 보통 갱신 주기보다 오래되면 '오래됨'.
 // 미팅노트 DB 탭(미팅·기관·인물·수요판)은 늘, 자기 머리에 날짜가 있는 탭은 오래됐을 때만 보인다
-const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"],gpcal:[3,"GP 캘린더","매일"]};
+const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"],gpcal:[3,"GP 캘린더","매일"],gpkorea:[180,"GP 한국 오피스","요청할 때"]};
 let DBGEN="";const IN_OLD=21;
 // 입력 경로별 최근 날짜(2026-12-21 1단계): 미팅 source 의 '카톡 … YYYY-MM-DD 게시'·'직접 입력 · YYYY-MM-DD'(날짜가 없으면 createdAt), 인물 source 의 '메일 서명 YYYY-MM-DD'
 function inputDates(){const k=[],d=[],g=[];M.forEach(m=>{const x=String(m.source||"");let y=/카톡.*?(\d{4}-\d{2}-\d{2})/.exec(x);if(y)k.push(y[1]);
@@ -137,7 +139,8 @@ function asofHtml(k,when,extra){const r=ASOF_RULE[k],d=(String(when||"").match(/
   const n=Math.round((Date.parse(today())-Date.parse(d))/864e5),old=n>r[0];
   return `<span class="al-k">${esc(r[1])}</span><span>기준 <b>${esc(String(when).slice(0,16))}</b>${n>0?` <span class="al-ago">${esc(ago(d)||n+"일 전")}</span>`:""}</span>${extra?`<span class="al-x">${extra}</span>`:""}${old&&!String(extra||"").includes("al-old")?`<span class="al-old" title="${esc(`보통 ${r[2]} 갱신 — ${r[0]}일 넘게 그대로입니다`)}">오래됨 · 보통 ${esc(r[2])}</span>`:""}`}
 function asofBar(){const el=$("#asofLn");if(!el)return;const t=tab;
-  const set=(k,w,x)=>{if(t!==tab)return;const h=asofHtml(k,w,x),old=h.includes("al-old");el.innerHTML=h;el.hidden=!h||(k!=="db"&&!old);el.classList.toggle("old",old)};   /* 머리에 날짜가 이미 있는 탭(대시보드·태핑·리서치·운용보고서·라인업)은 오래됐을 때만 */
+  const set=(k,w,x)=>{if(t!==tab)return;const h=asofHtml(k,w,x),old=h.includes("al-old");el.innerHTML=h;el.hidden=!h||(!["db","gpkorea"].includes(k)&&!old);el.classList.toggle("old",old)};   /* 머리에 날짜가 이미 있는 탭(대시보드·태핑·리서치·운용보고서·라인업)은 오래됐을 때만 */
+  if(t==="people"&&pView==="gp"){el.hidden=true;return GpKorea.data().then(D=>{if(D&&pView==="gp")set("gpkorea",D.asof)})}
   if(["meetings","orgs","people","demand"].includes(t)){const I=inputDates();
     if(t==="people")return set("db",DBGEN,I.sig?`메일 서명 반영 ${esc(sdate(I.sig))}`:"");
     if(t!=="meetings"||!M[0])return set("db",DBGEN,"");
@@ -146,11 +149,11 @@ function asofBar(){const el=$("#asofLn");if(!el)return;const t=tab;
   if(t==="tap"){const T=Tap.data();return set("tap",T&&T.asof,T&&T.asof?`작성 뒤 미팅 ${M.filter(m=>m.date>T.asof&&m.category!=="시장정보").length}건`:"")}
   el.hidden=true;const mod={dash:Dash,research:Research,reports:Reports,lineup:Lineup,gpcal:GpCal}[t];
   if(mod)mod.data().then(D=>{if(D)set(t,t==="lineup"?(D.asof||D.generatedAt):D.generatedAt,t==="dash"&&D.asof?`기준일 ${esc(D.asof)}`:"")})}
-function renderTab(){({meetings:()=>{renderMList();renderMMain()},orgs:()=>{renderOList();renderOMain()},demand:renderDemand,tap:()=>Tap.render(),people:()=>{renderPList();renderPMain()},dash:()=>Dash.render(),research:()=>Research.render(),reports:()=>Reports.render(),lineup:()=>Lineup.render(),reloc:()=>Reloc.render(),gpcal:()=>GpCal.render()})[tab]();painted[tab]=uiVer;syncSoon()}
+function renderTab(){({meetings:()=>{renderMList();renderMMain()},orgs:()=>{renderOList();renderOMain()},demand:renderDemand,tap:()=>Tap.render(),people:renderPeople,dash:()=>Dash.render(),research:()=>Research.render(),reports:()=>Reports.render(),lineup:()=>Lineup.render(),reloc:()=>Reloc.render(),gpcal:()=>GpCal.render()})[tab]();painted[tab]=uiVer;syncSoon()}
 function gotoOrg(name){const o=orgOf(name);if(!o){toast("기관 프로필이 아직 없습니다. 기관 탭에서 추가하세요.");return}oSel=o.id;oMode="view";setTab("orgs");openDetail()}
 function goOrg(id){oSel=id;oMode="view";setTab("orgs");openDetail()}   /* 다른 탭(태핑 플랜 등)에서 기관 상세로 */
 function gotoMeeting(id){mSel=id;mMode="view";setTab("meetings");if(isMob()){openDetail();return}setTimeout(()=>{const el=document.querySelector(`#mList [data-id="${CSS.escape(id)}"]`);if(el)el.scrollIntoView({block:"nearest"})},30)}
-function gotoPerson(id){const p=P.find(x=>x.id===id);if(!p)return;pSel=id;pMode="view";const f=$("#pOrg");if(f.value&&f.value!==p.org){f.value=p.org;pOrg=p.org}setTab("people");openDetail()}   /* 다른 기관으로 거른 상태면 그 사람 기관으로(조직도도 그 기관) */
+function gotoPerson(id){const p=P.find(x=>x.id===id);if(!p)return;pView="org";pSel=id;pMode="view";const f=$("#pOrg");if(f.value&&f.value!==p.org){f.value=p.org;pOrg=p.org}setTab("people");openDetail()}   /* 다른 기관으로 거른 상태면 그 사람 기관으로(조직도도 그 기관) */
 
 function nOrg(){return O.filter(o=>o.type!=="개인").length}
 function stats(){$("#stats").textContent=`미팅 ${M.length} · 기관 ${nOrg()} · 인물 ${P.length}`}
@@ -457,7 +460,7 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
   W.querySelectorAll("[data-lufd]").forEach(b=>b.onclick=()=>luOpenByName(b.dataset.lufd));
   drawRfp(o);
   W.querySelectorAll(".own-c[data-oid]").forEach(b=>b.onclick=()=>{oSel=b.dataset.oid;oMode="view";renderOList();renderOMain();if(isMob())scrollTo({top:0});else $("#oMain").scrollIntoView({block:"nearest"})});
-  const c=$("#oChart");if(c)c.onclick=()=>{pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail()};
+  const c=$("#oChart");if(c)c.onclick=()=>{pOrg=o.name;pSel=null;pMode="view";pView="org";$("#pOrg").value=o.name;setTab("people");openDetail()};
   const om=$("#oMeet");if(om)om.onclick=()=>{if(!canWrite)return toast("이 링크에서는 수정 권한이 없습니다.");mMode="new";setTab("meetings");openDetail();setTimeout(()=>{$("#fOrg").value=o.name;$("#fType").value=o.type},0)};
   const e=$("#oEdit");if(e)e.onclick=()=>{oMode="edit";renderOMain()};
   W.querySelectorAll("[data-succ]").forEach(b=>b.onclick=()=>goOrg(b.dataset.succ));
@@ -634,6 +637,10 @@ $("#dRecent").onclick=()=>{dRecent=!dRecent;renderDemand()};
 ["dStrat","dType","dq"].forEach(i=>$("#"+i).addEventListener("input",renderDemand));
 
 // ═════ 인물·조직도 ═════
+// 두 갈래(사용자 요청 2026-12-23): 기관 조직도(DB 인물) · GP 한국 오피스(gpkorea.js — 해외 운용사 한국 오피스 위계도). 주소 #people · #people/gp-korea
+function renderPeople(){const gp=pView==="gp";$("#p-people").classList.toggle("gpv",gp);$("#gkMain").hidden=!gp;document.querySelectorAll("[data-pv]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pv===pView)));
+  if(gp){$("#p-people").classList.remove("detail");GpKorea.render()}else{renderPList();renderPMain()}}
+document.querySelectorAll("[data-pv]").forEach(b=>b.onclick=()=>{if(b.dataset.pv===pView)return;pView=b.dataset.pv;renderPeople();asofBar();syncSoon()});
 function orgSelRefresh(){const el=$("#pOrg"),cur=el.value||pOrg;const cnt={};P.forEach(p=>cnt[p.org]=(cnt[p.org]||0)+1);
   el.innerHTML=`<option value="">기관 전체</option>`+Object.keys(cnt).sort().map(n=>`<option value="${esc(n)}"${n===cur?" selected":""}>${esc(n)} (${cnt[n]})</option>`).join("")}
 function pFiltered(){const T=terms($("#pq").value),org=$("#pOrg").value;
@@ -892,7 +899,8 @@ function gsOpen(){const el=$("#gs"),i=$("#gsq");if(!el.hidden){if(document.activ
   if(!GS.rp){GS.rpSt="loading";Reports.data().then(R=>{GS.rp=R;GS.rpSt=R?"ready":"none";if(!el.hidden)gsRun()})}
   if(!GS.lu){GS.luSt="loading";Lineup.data().then(R=>{GS.lu=R;GS.luSt=R?"ready":"none";if(!el.hidden)gsRun()})}
   if(!GS.gc){GS.gcSt="loading";GpCal.data().then(R=>{GS.gc=R;GS.gcSt=R?"ready":"none";if(!el.hidden)gsRun()})}
-  if(!Reloc.list().length)Reloc.data().then(R=>{if(R&&!el.hidden)gsRun()})}
+  if(!Reloc.list().length)Reloc.data().then(R=>{if(R&&!el.hidden)gsRun()});
+  if(!GpKorea.list().length)GpKorea.data().then(R=>{if(R&&!el.hidden)gsRun()})}
 function gsHide(){$("#gs").hidden=true;document.body.classList.remove("gs-on");$("#gsq").blur()}
 // 머리줄의 긴 검색창(사용자 요청 2026-11-23: 맨 위에 길게) — 결과 창은 PC 에선 검색창 바로 아래 같은 폭, 휴대폰에선 머리줄 아래 전체
 function gsPlace(){const c=$("#gs .gs-card"),r=$("#hsearch").getBoundingClientRect();
@@ -935,6 +943,9 @@ function gsCal(T,q){if(!GS.gc)return [];const t=today();
 // 지방이전 명단: 기관(정식 이름·줄임말·DB 약칭)·지역·분야. 주요 기관 먼저. 누르면 지도에서 그 지역을 펼친다
 function gsRelo(T){return Reloc.list().filter(x=>{const o=orgOf(x.n)||orgOf(x.s);
   return hits([x.n,x.s,...(x.al||[]),...(o?[o.name,...(o.aliases||[])]:[]),x.c,x.rn,x.city,x.stay?"":"이전","지방이전 공공기관"].filter(Boolean).join(" ").toLowerCase(),T)}).sort((a,b)=>(b.inv?1:0)-(a.inv?1:0))}
+// GP 한국 오피스(gpkorea.js): 이름·운용사·직함·부문·경력. 누르면 위계도에서 그 운용사
+function gsGpk(T){return GpKorea.list().filter(({f,p})=>{const o=orgOf(f.n)||orgOf(f.en);
+  return hits([p.n,p.t,p.u,p.note,p.x,p.c&&p.c.t,f.n,f.en,...(f.al||[]),...(o?[o.name,...(o.aliases||[])]:[]),"한국 오피스"].filter(Boolean).join(" ").toLowerCase(),T)})}
 // 태핑 플랜(DB tap): 기관·자산군·관심 전략·발언·조건·시점·다음 액션. 누르면 그 자산군 표의 그 기관 줄(Tap.open)
 function gsTap(T,q){const out=[];const D=typeof Tap!=="undefined"&&Tap.data();if(!D)return out;
   D.classes.forEach(c=>(c.items||[]).forEach(i=>{const o=O.find(x=>x.id===i.orgId)||{},lines=[i.strat,i.said,i.cond,i.when,i.act].filter(Boolean).map(String);
@@ -964,7 +975,7 @@ function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBo
   const oScore=o=>{const ns=[o.name,...(o.aliases||[])].map(x=>x.toLowerCase());return ns.includes(q)?2:hits(ns.join(" "),T)?1:0};
   const ms=M.filter(r=>hits(hayM(r),T)).sort((a,b)=>orgHit(b)-orgHit(a)||(b.date||"").localeCompare(a.date||""));
   const os=O.filter(o=>hits(hayO(o),T)).sort((a,b)=>oScore(b)-oScore(a)||(lastMeet(b)||"").localeCompare(lastMeet(a)||""));
-  const ps=P.filter(p=>hits(hayP(p),T)).sort((a,b)=>(hits(a.name.toLowerCase(),T)?0:1)-(hits(b.name.toLowerCase(),T)?0:1)),dz=gsDash(T),rs=gsResearch(T,q),rp=gsReports(T,q),lu=gsLineup(T,q),gc=gsCal(T,q),rl=gsRelo(T);
+  const ps=P.filter(p=>hits(hayP(p),T)).sort((a,b)=>(hits(a.name.toLowerCase(),T)?0:1)-(hits(b.name.toLowerCase(),T)?0:1)),dz=gsDash(T),rs=gsResearch(T,q),rp=gsReports(T,q),lu=gsLineup(T,q),gc=gsCal(T,q),rl=gsRelo(T),gk=gsGpk(T);
   const tp=gsTap(T,q),rf=gsRfp(T,q),rg=gsReorg(T,q),G=[];
   const grp=(k,name,n,cnt,body,all)=>G.push({k,name,cnt,h:`<section class="gs-g" data-gk="${k}"><div class="gs-gh"><b>${name}</b><span>${n}</span>${all||""}</div>${body}</section>`});
   const moreB=(k,n,unit)=>n>LIM?`<button type="button" class="link gs-more" data-gmore="${k}" aria-expanded="${more(k)}">${more(k)?"접기":`${n}${unit} 모두 보기`}</button>`:"";
@@ -986,6 +997,7 @@ function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBo
   else if(GS.rpSt==="loading")grp("rp","운용보고서","",0,`<p class="gs-wait">운용보고서 여는 중…</p>`);
   if(lu.length)grp("lu","라인업",`${lu.length}개 펀드`,lu.length,cut("lu",lu).map(x=>`<button type="button" class="gs-it" data-glu="${x.no}"><span class="gs-m"><b>${hl(esc(x.t),q)}${x.st&&x.st!=="-"?` <small>${esc(x.st)}</small>`:""}</b><small>${x.s}</small></span></button>`).join(""),moreB("lu",lu.length,"개 펀드"));
   else if(GS.luSt==="loading")grp("lu","라인업","",0,`<p class="gs-wait">라인업 여는 중…</p>`);
+  if(gk.length)grp("gk","GP 한국 오피스",`${gk.length}명`,gk.length,cut("gk",gk).map(x=>`<button type="button" class="gs-it" data-ggk="${esc(x.f.n)}"><span class="gs-m"><b>${hl(esc(x.p.n),q)} <small>${esc(x.p.gone?`전 ${x.p.t}`:x.p.t)}</small></b><small>${hl(esc([x.f.n,x.p.u,x.p.gone?x.p.k:x.p.note].filter(Boolean).join(" · ")),q)}</small></span></button>`).join(""),moreB("gk",gk.length,"명"));
   if(rl.length)grp("rl","지방이전",`${rl.length}곳`,rl.length,cut("rl",rl).map(x=>`<button type="button" class="gs-it" data-grl="${x.id}"><span class="gs-m"><b>${hl(esc(x.n),q)}</b><small>${esc(x.stay?"서울 잔류":`${x.rn}${x.at?` ${x.at}`:""} 이전 · ${x.c}`)}</small></span></button>`).join(""),moreB("rl",rl.length,"곳"));
   if(gc.length)grp("gc","GP 캘린더",`${gc.length}건`,gc.length,cut("gc",gc).map(x=>`<button type="button" class="gs-it" data-ggc="${esc(x.id)}"><span class="gs-d">${esc(GpCal.when(x))}</span><span class="gs-m"><b>${hl(esc(x.name),q)} <small>${esc(x.st)}</small></b><small>${hl(esc([(x.s||x.m).slice(0,4)+"년",x.host,x.ty,GpCal.place(x)].filter(Boolean).join(" · ")),q)}</small></span></button>`).join(""),moreB("gc",gc.length,"건"));
   const J=G.filter(g=>g.cnt);
@@ -999,18 +1011,19 @@ function gsRun(){const raw=$("#gsq").value,q=raw.trim().toLowerCase(),B=$("#gsBo
   B.querySelectorAll("[data-gtp]").forEach(b=>b.onclick=()=>gsGo(()=>{Tap.open(b.dataset.gtp,b.dataset.oid);setTab("tap")}));
   B.querySelectorAll("[data-grf]").forEach(b=>b.onclick=()=>gsGo(()=>{const o=O.find(x=>x.id===b.dataset.grf);if(!o)return;Object.assign(rfSt,{oid:o.id,ac:"",all:true});goOrg(o.id);
     requestAnimationFrame(()=>{const li=document.querySelectorAll("#oRfp li.rf-i")[+b.dataset.i];if(!li)return;const d=li.querySelector("details");if(d)d.open=true;li.classList.add("gs-hit");li.scrollIntoView({block:"center"});setTimeout(()=>li.classList.remove("gs-hit"),2200)})}));
-  B.querySelectorAll("[data-grg]").forEach(b=>b.onclick=()=>gsGo(()=>{const o=O.find(x=>x.id===b.dataset.grg);if(!o)return;pOrg=o.name;pSel=null;pMode="view";$("#pOrg").value=o.name;setTab("people");openDetail();
+  B.querySelectorAll("[data-grg]").forEach(b=>b.onclick=()=>gsGo(()=>{const o=O.find(x=>x.id===b.dataset.grg);if(!o)return;pOrg=o.name;pSel=null;pMode="view";pView="org";$("#pOrg").value=o.name;setTab("people");openDetail();
     requestAnimationFrame(()=>{const li=document.querySelectorAll("#pMain .oc-rgsec .rg-i")[+b.dataset.i];if(!li)return;li.classList.add("gs-hit");li.scrollIntoView({block:"center"});setTimeout(()=>li.classList.remove("gs-hit"),2200)})}));
   B.querySelectorAll("[data-gd]").forEach(b=>b.onclick=()=>{const x=dz[+b.dataset.gd];gsGo(()=>{Dash.open(x.s.name,x.q);setTab("dash")})});
   B.querySelectorAll("[data-gr]").forEach(b=>b.onclick=()=>gsGo(()=>{Research.open(b.dataset.gr);setTab("research")}));
   B.querySelectorAll("[data-grp]").forEach(b=>b.onclick=()=>{const x=rp[+b.dataset.grp];gsGo(()=>{Reports.open(x.k==="f"?{fund:x.id}:{issue:x.key});setTab("reports")})});
   B.querySelectorAll("[data-glu]").forEach(b=>b.onclick=()=>gsGo(()=>{Lineup.open(b.dataset.glu);setTab("lineup")}));
   B.querySelectorAll("[data-grl]").forEach(b=>b.onclick=()=>{const x=Reloc.list()[+b.dataset.grl];gsGo(()=>{Reloc.open({name:x.n});setTab("reloc")})});
+  B.querySelectorAll("[data-ggk]").forEach(b=>b.onclick=()=>gsGo(()=>{GpKorea.open({firm:b.dataset.ggk});pView="gp";setTab("people")}));
   B.querySelectorAll("[data-ggc]").forEach(b=>b.onclick=()=>gsGo(()=>{GpCal.open(b.dataset.ggc);setTab("gpcal")}));
   B.querySelectorAll("[data-gall]").forEach(b=>b.onclick=()=>gsGo(()=>{const k=b.dataset.gall,v=raw.trim(),sec=$("#p-"+({m:"meetings",o:"orgs",p:"people"})[k]);if(isMob()&&sec)sec.classList.remove("detail");   /* 휴대폰: 열려 있던 상세 대신 걸러진 목록 */
     if(k==="m"){mResetFilters();$("#mq").value=v;mSel=ms[0].id;setTab("meetings")}
     else if(k==="o"){oStarOnly=false;$("#oType").value="";$("#oq").value=v;oSel=null;setTab("orgs")}
-    else{$("#pOrg").value="";pOrg="";$("#pq").value=v;pSel=null;setTab("people")}}))}
+    else{pView="org";$("#pOrg").value="";pOrg="";$("#pq").value=v;pSel=null;setTab("people")}}))}
 function mResetFilters(){["mCat","mType","mAsset","mAuthor","mFlag"].forEach(i=>$("#"+i).value="");starOnly=actOnly=actAll=newOnly=cutOnly=false}
 $("#gsq").addEventListener("focus",gsOpen);$("#gsq").addEventListener("click",gsOpen);$("#gsClose").onclick=()=>gsClose();
 document.querySelector(".band").addEventListener("click",e=>{if(!$("#gs").hidden&&!e.target.closest("#hsearch"))gsClose()});   /* 머리줄의 다른 곳(탭 등)을 누르면 결과 창 닫기 */
@@ -1032,7 +1045,8 @@ function printDoc(name){name=String(name||"").replace(/[\\/:*?"<>|\u0000-\u001f]
   const t0=document.title;let back=()=>{back=()=>{};document.title=t0};document.title=name;addEventListener("afterprint",()=>back(),{once:true});setTimeout(()=>back(),60000);
   try{window.print()}catch(e){back()}}
 const TABL={meetings:"미팅노트",orgs:"기관",people:"인물",demand:"전략수요판",tap:"태핑플랜",dash:"대시보드",research:"리서치",reports:"운용보고서",lineup:"라인업",reloc:"지방이전",gpcal:"GP캘린더"};
-function printName(){const d=today().replace(/-/g,""),r=tab==="meetings"&&M.find(x=>x.id===mSel),o=tab==="orgs"&&O.find(x=>x.id===oSel),p=tab==="people"&&P.find(x=>x.id===pSel);
+function printName(){const d=today().replace(/-/g,""),r=tab==="meetings"&&M.find(x=>x.id===mSel),o=tab==="orgs"&&O.find(x=>x.id===oSel),p=tab==="people"&&pView==="org"&&P.find(x=>x.id===pSel);
+  if(tab==="people"&&pView==="gp")return `KB_GIS_GP_한국오피스_${d}`;
   if(r)return `KB_GIS_미팅_${String(r.date||"").replace(/-/g,"")}_${r.org}`;if(o)return `KB_GIS_기관_${o.name}_${d}`;if(p)return `KB_GIS_인물_${p.org}_${p.name}_${d}`;
   const po=tab==="people"&&$("#pOrg").value;return po?`KB_GIS_조직도_${po}_${d}`:`KB_GIS_${TABL[tab]||tab}_${d}`}
 $("#printBtn").onclick=()=>printDoc(printName());
@@ -1208,7 +1222,7 @@ topBtn.onclick=()=>scrollTo({top:0,behavior:smooth()});
 addEventListener("keydown",e=>{const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||"");
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==="k"&&$("#gate").hidden&&document.body.classList.contains("ready")){e.preventDefault();gsOpen();return}
   if(!$("#gs").hidden){if(e.key==="Escape"){e.preventDefault();gsClose()}return}   /* 통합 검색 창이 열려 있으면 그 창만 */
-  if(e.key==="/"&&!typing&&$("#gate").hidden){/* 비밀번호 화면이 아닐 때만 */const box={meetings:"#mq",orgs:"#oq",demand:"#dq",tap:"#tpq",people:"#pq",reloc:"#rlMain .rl-find input"}[tab];if(tab==="dash"){if(Dash.focusFind())e.preventDefault()}else if(box){e.preventDefault();$(box).focus();$(box).select()}}
+  if(e.key==="/"&&!typing&&$("#gate").hidden){/* 비밀번호 화면이 아닐 때만 */const box={meetings:"#mq",orgs:"#oq",demand:"#dq",tap:"#tpq",people:pView==="gp"?"#gkMain .gk-find input":"#pq",reloc:"#rlMain .rl-find input"}[tab];if(tab==="dash"){if(Dash.focusFind())e.preventDefault()}else if(box){e.preventDefault();$(box).focus();$(box).select()}}
   else if(e.key==="Escape"&&typing&&document.activeElement.type==="search"&&document.activeElement.value){document.activeElement.value="";document.activeElement.dispatchEvent(new Event("input"))}});
 addEventListener("offline",()=>toast("오프라인 — 마지막으로 받은 사본을 보여줍니다"));addEventListener("online",()=>toast("다시 연결됐습니다"));
 /* 머리줄·왼쪽 메뉴의 'KB증권 | GIS' 로고 = 새로고침(사용자 요청 2026-12-14). 보던 탭은 주소 #탭 으로 다시 열고(load 끝), 키는 기억돼 있어 비밀번호 없이 열린다 */
