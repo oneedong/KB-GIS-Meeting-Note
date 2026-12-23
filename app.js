@@ -128,7 +128,7 @@ document.querySelectorAll(".tab,.bnav button").forEach(b=>b.onclick=()=>{if(b.da
 mq.addEventListener?.("change",()=>{uiVer++;if(!isMob())document.querySelectorAll(".split.detail").forEach(s=>s.classList.remove("detail"));if(tab==="demand")renderDemand();fabSync()});
 // 탭별 데이터 기준일(사용자 요청 2026-12-18): 탭 맨 위 한 줄 — 무엇의 언제 기준인지 + 보통 갱신 주기보다 오래되면 '오래됨'.
 // 미팅노트 DB 탭(미팅·기관·인물·수요판)은 늘, 자기 머리에 날짜가 있는 탭은 오래됐을 때만 보인다
-const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"],gpcal:[3,"GP 캘린더","매일"],gpkorea:[180,"GP 한국 오피스","요청할 때"]};
+const ASOF_RULE={db:[14,"미팅노트 DB","새 미팅·메일 서명이 들어올 때"],dash:[4,"대시보드","평일 매일"],tap:[45,"태핑 플랜","미팅이 쌓이면"],research:[120,"리서치","분기 리포트마다"],reports:[120,"운용보고서","분기마다"],lineup:[10,"라인업","매주 금요일"],gpcal:[3,"GP 캘린더","매일"],gpkorea:[10,"GP 한국 오피스","매주 월요일"]};
 let DBGEN="";const IN_OLD=21;
 // 입력 경로별 최근 날짜(2026-12-21 1단계): 미팅 source 의 '카톡 … YYYY-MM-DD 게시'·'직접 입력 · YYYY-MM-DD'(날짜가 없으면 createdAt), 인물 source 의 '메일 서명 YYYY-MM-DD'
 function inputDates(){const k=[],d=[],g=[];M.forEach(m=>{const x=String(m.source||"");let y=/카톡.*?(\d{4}-\d{2}-\d{2})/.exec(x);if(y)k.push(y[1]);
