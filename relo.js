@@ -1,6 +1,6 @@
 /*
  * 지방이전 지도 — KB GIS 와 KB GIS Market 이 함께 쓰는 화면 조각 (사용자 요청 2026-12-23)
- *   한 칸 = 이전 기관 한 곳. 노란 칸 = 주요 기관투자자, 회색 칸 = 그 밖의 이전 기관, 빈 칸 = 서울 잔류.
+ *   한 칸 = 이전 기관 한 곳. 노란 칸 = 주요 기관, 회색 칸 = 그 밖의 이전 기관, 빈 칸 = 서울 잔류(주요 기관이면 노란 테두리).
  *   지역에 마우스를 올리면 그 지역 명단, 칸에 올리면 기관 이름, 누르면 옆에 고정. 검색하면 맞는 칸만 남는다.
  * 두 저장소의 relo.js·relo.css 는 글자까지 같은 파일이다 — 한쪽을 고치면 다른 쪽에도 그대로 복사한다.
  *   원본 = KB-GIS-App(Market). 명단 = KB-GIS-App 의 relocation.json 하나뿐이고 KB GIS 도 그 파일을 읽는다.
@@ -51,7 +51,7 @@ const Relo = (() => {
   const key = (s) => String(s ?? '').toLowerCase().replace(/[\s·.,()㈜]/g, '');
   const short = (x) => x.s || x.n;
 
-  // 명단을 한 줄로 편다. 칸 순서 = 주요 기관투자자 먼저
+  // 명단을 한 줄로 편다. 칸 순서 = 주요 기관 먼저
   function flat(D) {
     const L = [];
     D.regions.forEach((r) => {
@@ -59,7 +59,7 @@ const Relo = (() => {
       all.filter((x) => x.inv).concat(all.filter((x) => !x.inv)).forEach((x) => L.push(x));
     });
     (D.stay || []).forEach((i) => L.push({ ...i, c: '서울 잔류', r: 'seoul', rn: '서울', stay: true }));
-    L.forEach((x, i) => { x.id = i; x.hay = [x.n, x.s, ...(x.al || []), x.c, x.rn, x.city, x.stay ? '잔류' : x.inv ? '기관투자자' : ''].map(key).join(' '); });
+    L.forEach((x, i) => { x.id = i; x.hay = [x.n, x.s, ...(x.al || []), x.c, x.rn, x.city, x.stay ? '잔류' : '', x.inv ? '주요기관' : ''].map(key).join(' '); });
     return L;
   }
   function find(D, q, L) {
@@ -69,7 +69,7 @@ const Relo = (() => {
 
   function mount(el, o) {
     const D = o.data, L = flat(D), R = Object.fromEntries(D.regions.map((r) => [r.k, r]));
-    const of = (k) => L.filter((x) => x.r === k), nInv = L.filter((x) => x.inv).length, nAll = L.filter((x) => !x.stay).length;
+    const of = (k) => L.filter((x) => x.r === k), nInv = L.filter((x) => x.inv).length, nAll = L.filter((x) => !x.stay).length, nStay = L.filter((x) => x.stay && x.inv).length;
     const links = new Map();
     const linkOf = (x) => { if (!links.has(x.id)) links.set(x.id, (o.link && o.link(x)) || null); return links.get(x.id); };
     const k0 = o.state || {}; let q = k0.q || '', reg = k0.reg || '', view = k0.view || 'inv', hot = -1;
@@ -87,9 +87,9 @@ const Relo = (() => {
           <g class="rl-land">${D.regions.map((r) => `<path data-r="${r.k}" d="${GEO[r.k]}"/>`).join('')}<path class="isle" data-r="gyeongbuk" d="${ULL}"/></g>
           <path class="rl-o sel"/><path class="rl-o on"/>
           <text class="rl-isle" x="417" y="157" text-anchor="middle">울릉도</text><text class="rl-isle" x="449" y="168" text-anchor="middle">독도</text>
-          ${D.regions.map((r) => { const p = POS[r.k], X = of(r.k); return `<g class="rl-m${p.l ? ' out' : ''}" data-r="${r.k}" tabindex="0" role="button" aria-label="${h(`${r.n} ${X.length}곳, 주요 기관투자자 ${X.filter((x) => x.inv).length}곳`)}">${p.l ? `<path class="rl-l" d="${p.l}"/>` : ''}<rect class="rl-hit" x="${p.b[0] - 6}" y="${p.t[1] - 14}" width="${Math.max(p.b[2] * P, 40) + 10}" height="${Math.ceil(X.length / p.b[2]) * P + 26}"/>${label(p.t, r.n, X.length)}${cells(X, p.b)}</g>`; }).join('')}
-          ${stay.length ? `<g class="rl-m stay" data-r="seoul" tabindex="0" role="button" aria-label="서울 잔류 ${stay.length}곳">${label(STAY.t, '서울 잔류', stay.length)}${cells(stay, STAY.b)}</g>` : ''}
-        </svg><ul class="rl-lg" aria-label="범례"><li><i class="rl-i inv"></i>주요 기관투자자</li><li><i class="rl-i"></i>그 밖의 이전 기관</li><li><i class="rl-i stay"></i>서울 잔류</li><li class="u">한 칸이 기관 한 곳</li></ul></div>
+          ${D.regions.map((r) => { const p = POS[r.k], X = of(r.k); return `<g class="rl-m${p.l ? ' out' : ''}" data-r="${r.k}" tabindex="0" role="button" aria-label="${h(`${r.n} ${X.length}곳, 주요 기관 ${X.filter((x) => x.inv).length}곳`)}">${p.l ? `<path class="rl-l" d="${p.l}"/>` : ''}<rect class="rl-hit" x="${p.b[0] - 6}" y="${p.t[1] - 14}" width="${Math.max(p.b[2] * P, 40) + 10}" height="${Math.ceil(X.length / p.b[2]) * P + 26}"/>${label(p.t, r.n, X.length)}${cells(X, p.b)}</g>`; }).join('')}
+          ${stay.length ? `<g class="rl-m stay" data-r="seoul" tabindex="0" role="button" aria-label="서울 잔류 ${stay.length}곳, 주요 기관 ${nStay}곳">${label(STAY.t, '서울 잔류', stay.length)}${cells(stay, STAY.b)}</g>` : ''}
+        </svg><ul class="rl-lg" aria-label="범례"><li><i class="rl-i inv"></i>주요 기관</li><li><i class="rl-i"></i>그 밖의 이전 기관</li><li><i class="rl-i stay"></i>서울 잔류</li><li class="u">한 칸이 기관 한 곳</li></ul></div>
         <div class="rl-side"></div>
       </div></div>`;
     const root = el.firstElementChild, svg = root.querySelector('.rl-map svg'), side = root.querySelector('.rl-side'), inp = root.querySelector('input'), clr = root.querySelector('.rl-x');
@@ -106,6 +106,7 @@ const Relo = (() => {
     const names = (X, full) => `<ul class="rl-n">${X.map((x) => name(x, full)).join('')}</ul>`;
     const cats = (k) => R[k].cats.map((c) => { const X = of(k).filter((x) => x.c === c.c); return `<div class="rl-row"><h4>${h(c.c)}<small>${X.length}</small></h4>${names(X, true)}</div>`; }).join('');
     const regBtn = (r, n) => `<button type="button" class="rl-rb" data-go="${r.k}">${h(r.n)}${r.sub ? `<small>${h(r.sub)}</small>` : ''}<b>${n}</b></button>`;
+    const at0 = (k) => (k === 'seoul' ? { k, n: '서울 잔류', sub: '이전하지 않음' } : R[k]);
     const sec = (t, body, u = '') => `<section class="rl-sec"><h3>${t}${u ? `<small>${u}</small>` : ''}</h3>${body}</section>`;
     const stayHtml = () => (stay.length ? sec('서울 잔류', `<div class="rl-row one">${names(stay)}</div>`, '이전하지 않음') : '');
     const planHtml = () => (D.plan && D.plan.length ? sec('앞으로 일정', `<ul class="rl-plan">${D.plan.map((p) => { const [a, b] = p.q; return `<li${p.go ? ' class="go"' : ''}><b>${a === b ? `${a}분기` : a === 1 && b === 2 ? '상반기' : '하반기'}</b><span class="rl-q" aria-hidden="true">${[1, 2, 3, 4].map((i) => `<i${i >= a && i <= b ? ' class="f"' : ''}></i>`).join('')}</span><span>${h(p.t)}</span></li>`; }).join('')}</ul>`, `${D.planYear}년`) : '');
@@ -114,16 +115,16 @@ const Relo = (() => {
       if (q.trim()) {
         const F = find(D, q, L), ks = [...new Set(F.map((x) => x.r))];
         if (!F.length) return `<div class="rl-none"><b>‘${h(q.trim())}’</b> 이번 이전 명단에서 찾지 못했습니다.<br>기관의 정식 이름이나 지역 이름으로 다시 찾아 보세요.</div>`;
-        return `<p class="rl-cnt"><b>${F.length}곳</b>${ks.length > 1 ? ` · ${ks.length}개 지역` : ''}</p><div class="rl-tb">${ks.map((k) => { const X = F.filter((x) => x.r === k); return `<div class="rl-row">${k === 'seoul' ? `<span class="rl-rb off">서울 잔류<b>${X.length}</b></span>` : regBtn(R[k], X.length)}${names(X, true)}</div>${X.length === 1 && X[0].note ? `<p class="rl-nt in">${h(X[0].note)}</p>` : ''}`; }).join('')}</div>`;
+        return `<p class="rl-cnt"><b>${F.length}곳</b>${ks.length > 1 ? ` · ${ks.length}개 지역` : ''}</p><div class="rl-tb">${ks.map((k) => { const X = F.filter((x) => x.r === k); return `<div class="rl-row">${regBtn(at0(k), X.length)}${names(X, true)}</div>${X.length === 1 && X[0].note ? `<p class="rl-nt in">${h(X[0].note)}</p>` : ''}`; }).join('')}</div>`;
       }
-      if (reg === 'seoul') return `<div class="rl-dh"><button type="button" class="rl-bk">← 전체</button><h3>서울 잔류</h3><p>${stay.length}곳</p></div><div class="rl-tb"><div class="rl-row one">${names(stay, true)}</div></div>`;
+      if (reg === 'seoul') return `<div class="rl-dh"><button type="button" class="rl-bk">← 전체</button><h3>서울 잔류<small>이전하지 않음</small></h3><p>${stay.length}곳${nStay ? ` · 주요 기관 <b>${nStay}곳</b>` : ''}</p></div><div class="rl-tb"><div class="rl-row one">${names(stay, true)}</div></div>`;
       if (reg) {
         const r = R[reg], X = of(reg), n = X.filter((x) => x.inv).length;
-        return `<div class="rl-dh"><button type="button" class="rl-bk">← 전체</button><h3>${h(r.n)}${r.sub ? `<small>${h(r.sub)}</small>` : ''}</h3><p>${X.length}곳${n ? ` · 주요 기관투자자 <b>${n}곳</b>` : ''}</p></div><div class="rl-tb">${cats(reg)}</div>${[r.note, ...X.filter((x) => x.note).map((x) => `${x.n}: ${x.note}`)].filter(Boolean).map((t) => `<p class="rl-nt">${h(t)}</p>`).join('')}`;
+        return `<div class="rl-dh"><button type="button" class="rl-bk">← 전체</button><h3>${h(r.n)}${r.sub ? `<small>${h(r.sub)}</small>` : ''}</h3><p>${X.length}곳${n ? ` · 주요 기관 <b>${n}곳</b>` : ''}</p></div><div class="rl-tb">${cats(reg)}</div>${[r.note, ...X.filter((x) => x.note).map((x) => `${x.n}: ${x.note}`)].filter(Boolean).map((t) => `<p class="rl-nt">${h(t)}</p>`).join('')}`;
       }
-      const seg = `<div class="rl-seg" role="group" aria-label="보기"><button type="button" data-v="inv" aria-pressed="${view === 'inv'}">주요 기관투자자 <small>${nInv}</small></button><button type="button" data-v="all" aria-pressed="${view === 'all'}">전체 기관 <small>${nAll}</small></button></div>`;
-      if (view === 'all') return `${seg}${D.regions.map((r) => `<section class="rl-sec"><h3>${regBtn(r, of(r.k).length)}</h3>${cats(r.k)}</section>`).join('')}${foot()}`;
-      return `${seg}<div class="rl-tb">${D.invOrder.map((k) => { const X = of(k).filter((x) => x.inv); return `<div class="rl-row">${regBtn(R[k], X.length)}${names(X)}</div>`; }).join('')}</div>${stayHtml()}${planHtml()}${foot()}`;
+      const seg = `<div class="rl-seg" role="group" aria-label="보기"><button type="button" data-v="inv" aria-pressed="${view === 'inv'}">주요 기관 <small>${nInv}</small></button><button type="button" data-v="all" aria-pressed="${view === 'all'}">전체 기관 <small>${nAll}</small></button></div>`;
+      if (view === 'all') return `${seg}${D.regions.map((r) => `<section class="rl-sec"><h3>${regBtn(r, of(r.k).length)}</h3>${cats(r.k)}</section>`).join('')}${stayHtml()}${foot()}`;
+      return `${seg}<div class="rl-tb">${D.invOrder.concat(nStay ? 'seoul' : []).map((k) => { const X = of(k).filter((x) => x.inv); return `<div class="rl-row">${regBtn(at0(k), X.length)}${names(X)}</div>`; }).join('')}</div>${planHtml()}${foot()}`;
     }
     function paint() {
       const T = q.trim(), F = T ? new Set(find(D, q, L).map((x) => x.id)) : null;

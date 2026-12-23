@@ -33,12 +33,13 @@
 .rl-l{fill:none;stroke:var(--r-rule);stroke-width:.8;pointer-events:none}
 .rl-t{font-size:13px;font-weight:700;fill:var(--r-ink);paint-order:stroke;stroke:var(--r-land);stroke-width:3px;stroke-linejoin:round}
 .rl-m.out .rl-t{stroke:var(--r-paper)}.rl-m.stay .rl-t{stroke:var(--r-cell);font-weight:600;font-size:11.5px}
-.rl-m.sel:not(.out) .rl-t{stroke:var(--r-sel)}
+.rl-m.sel:not(.out):not(.stay) .rl-t{stroke:var(--r-sel)}
 .rl-c{font-weight:500}
 .rl-isle{font-size:9px;fill:var(--r-mute)}
 .rl-s{fill:var(--r-dot);transition:opacity .15s}
 .rl-s.inv{fill:var(--r-y);stroke:var(--r-yp);stroke-width:.8}
 .rl-s.stay{fill:var(--r-paper);stroke:var(--r-rule);stroke-width:1}
+.rl-s.stay.inv{fill:var(--r-sel);stroke:var(--r-yp);stroke-width:1.8}
 .rl-s.hot,.rl-s:hover{stroke:var(--r-ink);stroke-width:2}
 .find .rl-s:not(.hit){opacity:.16}
 .find .rl-s.hit:not(.inv):not(.stay){fill:var(--r-ink)}
@@ -48,6 +49,7 @@
 .rl-i{display:inline-block;flex:none;width:9px;height:9px;background:var(--r-dot)}
 .rl-i.inv{background:var(--r-y);box-shadow:inset 0 0 0 1px var(--r-yp)}
 .rl-i.stay{background:none;box-shadow:inset 0 0 0 1px var(--r-rule)}
+.rl-i.stay.inv{background:var(--r-sel);box-shadow:inset 0 0 0 1.5px var(--r-yp)}
 /* 옆 칸 */
 .rl-side{grid-area:side;min-width:0;scroll-margin-top:52vh}
 .rl-seg{display:flex;gap:22px;border-bottom:1px solid var(--r-line);margin-bottom:2px}

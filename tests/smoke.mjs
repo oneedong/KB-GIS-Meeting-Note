@@ -1393,7 +1393,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator(`${nav}[data-tab="reloc"]`).click(); await page.locator(`${R} .rl-map svg`).waitFor();
     const S = () => page.evaluate(() => { const q = (s) => [...document.querySelectorAll('#rlMain ' + s)]; return { h: location.hash, cells: q('.rl-s').length, inv: q('.rl-s.inv').length, hit: q('.rl-s.hit').length, side: document.querySelector('#rlMain .rl-side').textContent.replace(/\s+/g, ' '), w: document.documentElement.scrollWidth <= innerWidth && !q('.rl-side *').some((e) => e.getBoundingClientRect().right > innerWidth + 1) }; });
     const a = await S();
-    ok('지방이전: 지도 칸 = 이전 기관 + 서울 잔류, 노란 칸 = 주요 기관투자자', a.h === '#reloc' && a.cells === 53 && a.inv === 2 && a.side.includes('샘플공제') && a.w, JSON.stringify(a));
+    ok('지방이전: 지도 칸 = 이전 기관 + 서울 잔류, 노란 칸 = 주요 기관(서울 잔류 포함)', a.h === '#reloc' && a.cells === 53 && a.inv === 3 && a.side.includes('주요 기관 3') && a.side.includes('샘플공제') && a.side.includes('가상 잔류은행') && !a.side.includes('가상 감독원') && a.w, JSON.stringify(a));
     if (!mob) {
       await page.locator(`${R} .rl-m[data-r="busan"] .rl-t`).hover();
       ok('지방이전(PC): 지역에 마우스 → 그 지역 명단 말풍선', await page.evaluate(() => { const t = document.querySelector('.rl-tip'), b = t.getBoundingClientRect(); return !t.hidden && t.textContent.includes('부산') && t.textContent.includes('가상 부산기술원') && b.right <= innerWidth && b.bottom <= innerHeight; }));

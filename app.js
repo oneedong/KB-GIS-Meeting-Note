@@ -932,7 +932,7 @@ function gsLineup(T,q){const out=[];if(!GS.lu)return out;
 // GP 캘린더: 행사 이름·주최·장소·종류. 다가오는 것 먼저
 function gsCal(T,q){if(!GS.gc)return [];const t=today();
   return GS.gc.items.filter(x=>hits([x.name,x.host,x.org,x.ty,x.city,x.place,x.note,"캘린더 행사"].filter(Boolean).join(" ").toLowerCase(),T)).sort((a,b)=>(GpCal.endOf(a)<t?1:0)-(GpCal.endOf(b)<t?1:0)||GpCal.ord(a).localeCompare(GpCal.ord(b)))}
-// 지방이전 명단: 기관(정식 이름·줄임말·DB 약칭)·지역·분야. 주요 기관투자자 먼저. 누르면 지도에서 그 지역을 펼친다
+// 지방이전 명단: 기관(정식 이름·줄임말·DB 약칭)·지역·분야. 주요 기관 먼저. 누르면 지도에서 그 지역을 펼친다
 function gsRelo(T){return Reloc.list().filter(x=>{const o=orgOf(x.n)||orgOf(x.s);
   return hits([x.n,x.s,...(x.al||[]),...(o?[o.name,...(o.aliases||[])]:[]),x.c,x.rn,x.city,x.stay?"":"이전","지방이전 공공기관"].filter(Boolean).join(" ").toLowerCase(),T)}).sort((a,b)=>(b.inv?1:0)-(a.inv?1:0))}
 // 태핑 플랜(DB tap): 기관·자산군·관심 전략·발언·조건·시점·다음 액션. 누르면 그 자산군 표의 그 기관 줄(Tap.open)
