@@ -117,6 +117,7 @@ const server = createServer((req, res) => {
   if (p.endsWith('/')) p += 'index.html';
   const file = p === '/data.enc.json' ? (dataAlt || (serveRekeyed ? join(RKD, 'data.enc.json') : ENC)) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC : p === '/gpcal.enc.json' ? GENC
     : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
+    : p === '/KB-GIS-App/relocation.json' ? join(ROOT, 'tests/relocation-fixture.json')   // 지방이전 명단은 KB GIS Market 의 공개 파일을 읽는다 — 점검은 가상 명단으로
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
   if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); return res.end(); }
   const body = readFileSync(file), send = () => { res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }); res.end(body); };
@@ -1386,6 +1387,33 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.evaluate(() => { document.querySelector('#gsq').value = ''; });
     await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-gpcal.png`) });
     await page.evaluate(() => setTab('meetings'));
+  }
+  { // 지방이전(2026-12-23): 지도 칸 = 기관 수·마우스 말풍선·지역 고르기·검색·기관 화면 연결·통합 검색
+    const R = '#rlMain', nav = vp.width < 760 ? '.bnav button' : '.tab', mob = vp.width < 760;
+    await page.locator(`${nav}[data-tab="reloc"]`).click(); await page.locator(`${R} .rl-map svg`).waitFor();
+    const S = () => page.evaluate(() => { const q = (s) => [...document.querySelectorAll('#rlMain ' + s)]; return { h: location.hash, cells: q('.rl-s').length, inv: q('.rl-s.inv').length, hit: q('.rl-s.hit').length, side: document.querySelector('#rlMain .rl-side').textContent.replace(/\s+/g, ' '), w: document.documentElement.scrollWidth <= innerWidth && !q('.rl-side *').some((e) => e.getBoundingClientRect().right > innerWidth + 1) }; });
+    const a = await S();
+    ok('지방이전: 지도 칸 = 이전 기관 + 서울 잔류, 노란 칸 = 주요 기관투자자', a.h === '#reloc' && a.cells === 53 && a.inv === 2 && a.side.includes('샘플공제') && a.w, JSON.stringify(a));
+    if (!mob) {
+      await page.locator(`${R} .rl-m[data-r="busan"] .rl-t`).hover();
+      ok('지방이전(PC): 지역에 마우스 → 그 지역 명단 말풍선', await page.evaluate(() => { const t = document.querySelector('.rl-tip'), b = t.getBoundingClientRect(); return !t.hidden && t.textContent.includes('부산') && t.textContent.includes('가상 부산기술원') && b.right <= innerWidth && b.bottom <= innerHeight; }));
+      await page.locator(`${R} .rl-m[data-r="jeonbuk"] .rl-s`).nth(1).hover();
+      ok('지방이전(PC): 칸에 마우스 → 기관 하나', await page.evaluate(() => { const t = document.querySelector('.rl-tip'); return t.classList.contains('one') && t.textContent.includes('가투공') && t.textContent.includes('가상 메모'); }));
+    }
+    await page.locator(`${R} .rl-m[data-r="jeonbuk"] .rl-t`).click(); await page.waitForTimeout(mob ? 500 : 50); const j = await S();
+    ok('지방이전: 지역을 누르면 옆(휴대폰 아래)에 전체 명단', j.side.includes('전북') && j.side.includes('가상 전북연구원 4') && !j.side.includes('부산') && j.w && await page.evaluate(() => document.querySelector('#rlMain .rl-dh').getBoundingClientRect().top < innerHeight - 60), JSON.stringify(j));
+    await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-reloc.png`) });
+    ok('지방이전: DB 에 있는 기관만 기관 화면으로 연결', (await page.locator(`${R} .rl-go`).allTextContents()).join() === '샘플공제회');
+    await page.locator(`${R} .rl-go`).click(); await page.waitForFunction(() => /^#orgs\//.test(location.hash));
+    await page.evaluate(() => history.back()); await page.waitForFunction(() => location.hash === '#reloc'); const bk = await S();
+    ok('지방이전: 기관 화면에서 뒤로 → 보던 지역 그대로', bk.side.includes('가상 전북연구원 4'), JSON.stringify(bk));
+    await page.fill(`${R} .rl-find input`, '부산 기술원'); const f = await S();
+    ok('지방이전: 검색 → 맞는 칸만 남음', f.hit === 1 && f.side.includes('1곳') && f.side.includes('세종에서') && f.w, JSON.stringify(f));
+    await page.click(`${R} .rl-x`);
+    await page.evaluate(() => { setTab('meetings'); document.querySelector('#gsq').value = '샘공'; gsOpen(); }); await page.waitForFunction(() => { gsRun(); return !!document.querySelector('[data-grl]'); });
+    await page.click('[data-grl]'); await page.waitForFunction(() => document.querySelector('#gs').hidden && location.hash === '#reloc'); const g = await S();
+    ok('지방이전: 통합 검색(기관 약칭) → 지도에서 그 지역', g.side.includes('전북') && g.side.includes('샘플공제회'), JSON.stringify(g));
+    await page.evaluate(() => { document.querySelector('#gsq').value = ''; setTab('meetings'); });
   }
   ok('글자 크기 보통으로 돌아옴', await page.evaluate(() => document.documentElement.dataset.fs) === 'm');
   if (vp.width < 760) {   // 3단계(2026-12-21) 16번: 아래 메뉴 글자 = 글자 크기 설정을 따름 · 알림은 아래 메뉴 위
