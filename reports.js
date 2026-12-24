@@ -311,10 +311,9 @@ const Reports = (() => {
   function topHtml(g) {
     const all = funds();
     const sel = `<label class="rp-fsel"><span>펀드</span><select id="rpFsel"><option value="">전체 개요 · 펀드 ${all.length}개</option>${all.map((f) => `<option value="${h(f.id)}"${scope === f.id ? " selected" : ""}>${h(f.short)} · ${h(f.period)}</option>`).join("")}</select></label>`;
-    if (scope) return `<div class="rp-bar"><button type="button" class="btn sm rp-back" data-back>← 전체</button>${sel}</div>`;
-    return `<div class="rp-head"><div class="rp-head-t"><div class="eyebrow">LP 관점 10개 표준 항목${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</div>
-        <h2>${h(D.title || "운용보고서")}</h2>
-        <div class="rp-head-m"><span>펀드 ${all.length}개</span><span>기준일 ${h(range(dates()))}</span><span>이슈자산 ${g.length}건</span></div></div>${sel}</div>
+    if (scope) return `<div class="rp-bar"><button type="button" class="btn sm rp-back" data-back>전체 개요로</button>${sel}</div>`;
+    return `<header class="k-hd rp-head"><div class="rp-head-t"><h2>${h(D.title || "운용보고서")}</h2>
+        <p class="k-lead rp-head-m">펀드 <b>${all.length}개</b> · 이슈자산 <b>${g.length}건</b> · 기준일 ${h(range(dates()))}${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</p></div>${sel}</header>
       <nav class="rp-tabs" aria-label="운용보고서 보기">${VIEWS.map(([k, l]) => { const n = k === "issue" ? g.length : k === "ask" ? askOpen() : null;
         return `<button type="button" data-v="${k}" aria-pressed="${view === k}"${k === "ask" ? ` title="아직 답을 받지 않은 요청 ${n}건 — 운용사별 질문·공시 누락 모음"` : ""}>${l}${n != null ? `<span>${n}</span>` : ""}</button>`; }).join("")}</nav>`;
   }
@@ -377,7 +376,7 @@ const Reports = (() => {
       ${ds.length > 1 ? `<p class="rp-asof"><b>기준일이 펀드마다 다릅니다</b>${ds.length}개 시점(${h(range(ds))}). 같은 시점 비교가 아니므로 수치는 아래 표의 기준일과 함께 보세요.</p>` : ""}
       ${attHtml(g)}
       ${trendBrief()}
-      <section class="rp-blk"><div class="rp-bh"><h3>펀드 현황 <small>${all.length}개</small></h3><span class="rp-bh-s">줄을 누르면 그 펀드 정리로</span></div>${ovHtml()}</section>
+      <section class="rp-blk"><div class="rp-bh"><h3>펀드 현황 <small>${all.length}개</small></h3></div>${ovHtml()}</section>
       ${key.length ? `<section class="rp-blk"><div class="rp-bh"><h3>주요 이슈자산 <small>높음·중간 ${key.length}건 / 전체 ${g.length}건</small></h3><button type="button" class="rp-more" data-gv="issue">이슈자산 전체 보기</button></div>${issueTable(key, true)}</section>` : ""}
       ${foot()}`;
   }
@@ -410,7 +409,7 @@ const Reports = (() => {
         <td class="c-i" data-l="주요 이슈">${lead}</td>
         <td class="c-n" data-l="공시 누락"><b>${arr(f.gaps).length}</b></td></tr>`; }).join("")}</tbody></table></div>`;
   }
-  const foot = () => `<p class="basis rp-foot">${h(D.notice || "")} <b>이슈자산</b>은 해외 GP·국내 운용사가 이슈자산·Watchlist·Non-accrual·Default로 분류한 자산만 셉니다(분류·기준일·자료는 줄을 펼치면). 운용사가 분류하지 않은 항목은 ‘그 외 모니터링’에 따로 두고 건수에 넣지 않습니다. 수준(높음·중간·참고)과 추이는 보고서 수치를 근거로 한 분석 판단이며 GP 등급이 아닙니다.<br>새 운용보고서는 Claude에 PDF를 주고 “운용보고서 업데이트해줘”라고 하면 이 탭에 반영됩니다.</p>`;
+  const foot = () => `<p class="basis rp-foot">${h(D.notice || "")} <b>이슈자산</b>은 해외 GP·국내 운용사가 이슈자산·Watchlist·Non-accrual·Default로 분류한 자산만 셉니다(분류·기준일·자료는 줄을 펼치면). 운용사가 분류하지 않은 항목은 ‘그 외 모니터링’에 따로 두고 건수에 넣지 않습니다. 수준(높음·중간·참고)과 추이는 보고서 수치를 근거로 한 분석 판단이며 GP 등급이 아닙니다.</p>`;
 
   // ── 이슈자산 표(요약·이슈자산 보기·펀드 한 장에서 같이 씀) ──
   // 줄 = <details class="rp-is">: summary 가 표의 한 줄(수준 · 자산·유형 · 현황 · 핵심 수치 · 추이 · (펀드)), 펼치면 바로 아래에 상세
@@ -492,11 +491,11 @@ const Reports = (() => {
     const lk = lkOf(f), lkN = lk ? lk.same.length + lk.other.length + lk.mts.length + lk.news.length + lk.next.length : 0;
     const jumps = [lkN && ["lk", lk.same.length ? `보유 기관 ${lk.same.length}` : "관련"], ["facts", "핵심 지표"], f.trend && arr(f.trend.q).length && ["tr", "변동 추이"], f.qcmp && ["qc", `${f.qcmp.a} → ${f.qcmp.b}`], (iss.length || refs.length) && ["iss", `이슈자산 ${iss.length}`], f.qa && arr(f.qa.items).length && ["qa", `${f.qa.title || "Q&A"} ${f.qa.items.length}`], fl.length && ["fl", `펀드 이슈 ${fl.length}`], hold.length && ["hold", `편입자산 ${hold.length}`],
       (na.length || wl.length) && ["gp", `GP 보고서 기재 ${na.length + wl.length}`], ["a", "A~J 항목"], ["notes", `공시 누락 ${arr(f.gaps).length} · 확인 ${arr(f.checks).length}`]].filter(Boolean);
-    return `<header class="rp-fh"><div class="rp-fh-t"><div class="eyebrow">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})</div>
-          <h2>${h(f.short)}</h2>${has(f.fundName) ? `<div class="rp-fh-n">${h(f.fundName)}</div>` : ""}
+    return `<header class="rp-fh"><div class="rp-fh-t"><h2>${h(f.short)}</h2>
+          <div class="rp-fh-n">${h(f.manager || "")} · ${f.structure === "multi" ? "멀티에셋" : "재간접"} · ${h(f.period)} (${h(f.asOf)})${has(f.fundName) ? `<br>${h(f.fundName)}` : ""}</div>
           ${old || f.fileName ? `<div class="rp-fh-m">${old ? `<span class="old">최신 기준일(${h(ymd(lt))})보다 이전 보고서</span>` : ""}${f.fileName ? `<span>${h(f.fileName)}</span>` : ""}</div>` : ""}</div>
         <div class="rp-pn">${org ? `<button type="button" class="btn sm" data-org="${h(f.manager)}">기관 보기</button>` : ""}
-          ${nav.n ? `<span class="rp-pn-g"><button type="button" class="btn sm" ${nav.prev ? `data-fund="${h(nav.prev.id)}" title="${h(nav.prev.short)}"` : "disabled"}>‹ 이전</button><span class="rp-pn-n">${nav.i + 1} / ${nav.n}</span><button type="button" class="btn sm" ${nav.next ? `data-fund="${h(nav.next.id)}" title="${h(nav.next.short)}"` : "disabled"}>다음 ›</button></span>` : ""}</div></header>
+          ${nav.n ? `<span class="rp-pn-g"><button type="button" class="btn sm" ${nav.prev ? `data-fund="${h(nav.prev.id)}" title="${h(nav.prev.short)}"` : "disabled"}>이전</button><span class="rp-pn-n">${nav.i + 1} / ${nav.n}</span><button type="button" class="btn sm" ${nav.next ? `data-fund="${h(nav.next.id)}" title="${h(nav.next.short)}"` : "disabled"}>다음</button></span>` : ""}</div></header>
       <nav class="rp-jump" aria-label="이 펀드 바로가기">${jumps.map(([k, l], j) => `<button type="button" data-jump="${k}" aria-current="${j === 0}">${h(l)}</button>`).join("")}</nav>
       <div class="rp-fb">
         ${has(f.asOfNote) ? `<p class="rp-asof"><b>기준일</b>${h(f.asOfNote)}</p>` : ""}
@@ -505,7 +504,7 @@ const Reports = (() => {
         <div class="rp-facts" id="rpj-facts">${fact("약정", B.commit)}${fact("소진율", B.deploy)}${fact("누적 출자", B.called)}${fact("미인출 약정", B.unfunded)}${fact("평가액 · NAV", C.nav)}${fact("기준가 · 순자산", C.dnav)}${fact("IRR", C.irr)}${fact("TVPI · MOIC · DPI", rj(C.tvpi, C.moic, C.dpi))}</div>
         ${trendSec(f)}
         ${qcmpSec(f)}
-        ${iss.length || refs.length ? sec("이슈자산", iss.length, (iss.length ? issueTable(iss, false) : `<p class="rp-none rp-iss0">운용사가 이슈자산·Watchlist로 분류한 자산이 없습니다.</p>`) + refBox(refs, false), iss.length ? "운용사 분류 기준 · 줄을 누르면 핵심 수치·경과·GP 대응·LP 확인 질문" : "", "iss") : ""}
+        ${iss.length || refs.length ? sec("이슈자산", iss.length, (iss.length ? issueTable(iss, false) : `<p class="rp-none rp-iss0">운용사가 이슈자산·Watchlist로 분류한 자산이 없습니다.</p>`) + refBox(refs, false), iss.length ? "운용사 분류 기준" : "", "iss") : ""}
         ${qaSec(f)}
         ${fl.length ? sec("펀드 단위 이슈", fl.length, `<div class="rp-fls">${fl.map((x) => flagRow(x, false)).join("")}</div>`, "", "fl") : ""}
         ${hold.length ? sec("편입자산", hold.length, holdHtml(hold), "", "hold") : ""}
@@ -555,7 +554,7 @@ const Reports = (() => {
     const sub = [mts.length && `<div class="rp-lkc"><div class="rp-lab">관련 미팅 <small>${mts.length}</small></div>${list(mts, mtRow)}</div>`,
       nw.length && `<div class="rp-lkc"><div class="rp-lab">관련 기사 <small>${nw.length}</small></div>${list(nw, (x) => Lineup.newsLi(x, e.keys))}</div>`,
       nx.length && `<div class="rp-lkc"><div class="rp-lab">라인업 <small>${nx.some((x) => x.back) ? "다음 호수 — 전작 실적·이슈를 제안 근거로" : "같은 펀드"}</small></div><div class="rp-lus">${nx.map(luBtn).join("")}</div></div>`].filter(Boolean);
-    return `<section class="rp-sec rp-lk" id="rpj-lk"><div class="rp-bh"><h3>보유 기관 <small>${cnt(S)}</small></h3><span class="rp-bh-s">대시보드 약정내역에서 이 ${f.structure === "multi" ? "편입자산(피투자펀드)" : "피투자펀드"}에 ${h(mgr.join(" · ") || "운용사 미기재")} 경유로 약정한 기관 · 누르면 기관 상세</span></div>
+    return `<section class="rp-sec rp-lk" id="rpj-lk"><div class="rp-bh"><h3>보유 기관 <small>${cnt(S)}</small></h3><span class="rp-bh-s">대시보드 약정내역에서 이 ${f.structure === "multi" ? "편입자산(피투자펀드)" : "피투자펀드"}에 ${h(mgr.join(" · ") || "운용사 미기재")} 경유로 약정한 기관</span></div>
       ${S.length ? `<div class="rp-hos">${S.map((g) => hoRow(g, false)).join("")}</div>` : `<p class="rp-none">이 운용사를 거친 약정 행이 없습니다${X.length ? " — 같은 피투자펀드는 아래 다른 경로" : ""}.</p>`}
       ${X.length ? `<details class="rp-hx"><summary>같은 피투자펀드 · 다른 경로 <b>${cnt(X)}</b><small>직접투자·다른 운용사 경유 — 피투자펀드 이슈는 같음</small></summary><div class="rp-hos">${X.map((g) => hoRow(g, true)).join("")}</div></details>` : ""}
       ${sub.length ? `<div class="rp-lkg">${sub.join("")}</div>` : ""}</section>`;
@@ -811,7 +810,7 @@ const Reports = (() => {
       });
       body = `<div class="rp-cw"><table class="rp-cmp">${t}</tbody></table></div>`;
     }
-    el.innerHTML = `${picks}${body}<p class="basis rp-foot">10개 표준 항목(A~J)으로 펀드를 나란히 봅니다. 기준일이 서로 다르니 수치는 기준일과 함께 보세요. 펀드 이름을 누르면 그 펀드 정리로 갑니다.</p>`;
+    el.innerHTML = `${picks}${body}<p class="basis rp-foot">10개 표준 항목(A~J)으로 펀드를 나란히 봅니다. 기준일이 서로 다르니 수치는 기준일과 함께 보세요.</p>`;
     $$("[data-pk]", el).forEach((b) => b.onclick = () => { const k = b.dataset.pk; if (PICK.has(k)) PICK.delete(k); else PICK.add(k); if (!PICK.size) all.forEach((f) => PICK.add(f.id)); paint(); });
   }
 

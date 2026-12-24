@@ -39,7 +39,7 @@
 | "메일 서명 → 인물·조직도" — 서명 → `people`, 매시 예약 작업 · "명함 넣어줘" — 명함 앱·주소록 파일·명함 사진 → `people`(`scripts/cards.mjs`) | `docs/MAILSIG.md` |
 | "조직개편·인사 기사 반영" — `orgs[].reorg`, 주간 기사 점검 | `docs/REORG.md` |
 | "위탁 공고 이력" — 기관별 해외대체 RFP·선정 결과 `orgs[].rfp`, 기관 상세 '해외대체 위탁 공고' | `docs/RFP.md` |
-| 화면 수정 — 디자인(KB GIS Market 과 같은 토큰)·메뉴·검색·조직도·지분·기준일 줄·기관 목록 등 화면 규칙 | `docs/UI.md` |
+| 화면 수정 — 디자인 원칙(두 앱 공용 `kb.css`)·메뉴·검색·조직도·지분·기준일 줄·기관 목록 등 화면 규칙 | `docs/UI.md` |
 | 안드로이드 APK — WebView 앱, 빌드·서명 키 | `docs/ANDROID.md` |
 | 비밀번호 바꾸기·기기 잠금 | 아래 '보안' |
 
@@ -47,6 +47,7 @@
 - 저장소를 최신으로 시작한다: `git fetch origin && git rebase origin/main`(dash-hist bot 커밋·다른 예약 작업의 커밋이 자주 생김). 암호문은 합칠 수 없으니 push 가 거절되면 fetch·rebase 뒤 암호문을 다시 만든다.
 - 커밋 메시지에 기관명·사람 이름·펀드명·숫자를 쓰지 않는다. push 뒤 GitHub Actions 'App check' 성공을 확인한다.
 - 화면 파일을 바꾸면 `sw.js` 의 `CACHE` 버전을 올린다(앱 파일은 기기 캐시에서 바로 열려 — 안 올리면 반영 안 됨, App check 가 막음). 인라인 `<script>`를 고치거나 외부 주소를 더하면 `node scripts/csp.mjs`(점검은 `--check`).
+- **디자인은 항상 KB GIS Market 과 같게(2026-12-24, 사용자 요청)**: 공용 파일(`kb.css` 등)은 Market 이 원본 — Market 을 고치고 이 저장소로 복사해 함께 올린다(Market 먼저). 순서·원칙은 `docs/UI.md`, 점검 `node scripts/same-design.mjs ../kb-gis-app`(App check 가 올릴 때마다 견줌).
 - 점검: `node tests/smoke.mjs`(Playwright, 가상 데이터) — 끝 줄 '모두 통과'.
 - 공개 코드·문서에 고객 기관명·인물 이름을 새로 쓰지 않는다(검색 `SYN` 도 일반 GP명·업계 용어만). 기관별 사정은 암호화된 DB(`ref.convertSpec`·`orgs`)에.
 - 평문은 스크래치패드에만 두고, 쓰고 나면 지운다.

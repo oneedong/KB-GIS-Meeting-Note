@@ -237,7 +237,7 @@ const Flow = (() => {
     // ② 약정
     const com = s.cm.map((r) => ({ c: { lp: r.c.lp, ym: r.c.ym || "", cy: r.c.cy, am: r.c.am, us: usOf(r.c), ft: r.c.ft, rt: r.c.rt, st: r.c.st, rc: r.c.rc, ab: r.c.ab, sh: "약정내역(2022~)" }, x: (r.x || []).filter((v) => v.ledger) }))
       .concat(s.hi.map((r) => ({ c: { lp: r.c.lp, ym: r.c.ym || String(r.c.yr || ""), cy: r.c.cy, am: r.c.am, us: usOf(r.c), fe2: r.c.fe, st: r.c.st, rc: r.c.rc, ab: r.c.ab, sh: "약정내역(2010~21)" }, x: (r.x || []).filter((v) => v.ledger) })));
-    if (com.length) blocks2.push({ t: "table", id: "flc", title: "LP 약정", sub: "대시보드 약정내역 · 행을 누르면 입금 건", cols: [T_("lp", "기관"), T_("ym", "약정", "text", { nw: 1 }), T_("am", "총약정금액", "amt"),
+    if (com.length) blocks2.push({ t: "table", id: "flc", title: "LP 약정", sub: "대시보드 약정내역", cols: [T_("lp", "기관"), T_("ym", "약정", "text", { nw: 1 }), T_("am", "총약정금액", "amt"),
       T_("us", "USD 환산", "usd", { cu: "1" }), T_("ft", "수수료 합계(USD, 2022~)", "usd2", { cu: "1" }), T_("rt", "수수료율", "pct2"), T_("st", "수수료 상태", "tag"), T_("rc", "입금결의일", "text", { nw: 1 }),
       T_("fe2", "보수 조건", "text", { d: 1 }), T_("ab", "펀드(약칭)", "text", { d: 1 }), T_("sh", "시트", "text", { d: 1 })], rows: com.map((r, i) => Object.assign({ _i: i }, r)),
       sort: { k: "ym", d: -1 }, card: { title: "lp", sub: ["ym"], amt: "am", meta: ["us", "ft", "rt", "rc"], chips: ["st"] } });

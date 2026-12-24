@@ -73,9 +73,10 @@ const Tap = (() => {
     const extra = orgs().filter((o) => !inPlan.has(o.id) && o.type !== "GP" && o.type !== "내부" && o.type !== "개인" && (!ty || o.type === ty)
       && (c.subs || []).some((k) => LIVE.includes(((o.signals || {})[k] || {}).s))
       && (!ql || [o.name, ...(o.aliases || [])].join(" ").toLowerCase().includes(ql)));
-    const sched = (c.sched || []).map((s) => `<tr><td class="w">${h(s.t)}</td><td class="o">${h(s.org)}</td><td>${h(s.do)}</td></tr>`).join("");
+    const when = [...new Set((c.sched || []).map((s) => s.t))];   // 때(12월·2027 1Q·수시)마다 한 묶음
+    const sched = when.map((t) => `<div class="tp-sg1"><h4>${h(t)}</h4><ul>${c.sched.filter((s) => s.t === t).map((s) => `<li><b>${h(s.org)}</b>${h(s.do)}</li>`).join("")}</ul></div>`).join("");
     host.innerHTML = `
-      <div class="tp-head"><div><div class="eyebrow">${h(T.year)} 태핑 플랜 · 작성 ${h(T.asof)} · 근거 ${h(T.basis)}</div><h2>자산군별 태핑 대상 기관</h2></div></div>
+      <header class="k-hd tp-head"><div><h2>태핑 플랜</h2><p class="k-lead"><b>${h(T.year)}년</b> 자산군별 태핑 대상 기관 · 작성 ${h(T.asof)} · 근거 ${h(T.basis)}</p></div></header>
       <div class="tp-bar">
         ${segHtml()}
         <div class="tp-tools"><select id="tpType" aria-label="업권"><option value="">업권 전체</option>${types.map((t) => `<option${t === ty ? " selected" : ""}>${h(t)}</option>`).join("")}</select>
@@ -83,10 +84,10 @@ const Tap = (() => {
       </div>
       <div class="tp-top">
         <section class="tp-box"><h3>요약</h3><ol class="tp-sum">${(c.summary || []).map((s) => `<li>${h(s)}</li>`).join("")}</ol></section>
-        <section class="tp-box"><h3>태핑 일정(안) <small>당부서 제안</small></h3><table class="tp-sched"><tbody>${sched}</tbody></table></section>
+        <section class="tp-box"><h3>태핑 일정(안) <small>당부서 제안</small></h3><div class="tp-sched">${sched}</div></section>
       </div>
       ${tiers}
-      <section class="tp-tier tp-extra"><h3><span class="tp-n">+</span>플랜 밖 신호 <b>${extra.length}곳</b><small>전략 수요판에 ${h(c.name)} 신호(진행·관심·약정)가 있지만 플랜에 없는 기관</small></h3>
+      <section class="tp-tier tp-extra"><h3>플랜 밖 신호 <b>${extra.length}곳</b><small>전략 수요판에 ${h(c.name)} 신호(진행·관심·약정)가 있지만 플랜에 없는 기관</small></h3>
         ${extra.length ? `<div class="tp-ex">${extra.map((o) => `<div class="tp-exi"><button type="button" class="link" data-go="${h(o.id)}">${h(o.name)}</button><small>${h(o.type || "")}</small><div>${sig(o)}</div></div>`).join("")}</div>` : `<div class="tp-none">없음</div>`}</section>
       <p class="basis">기관 발언은 미팅 당시 기준입니다. '다음 액션'·'태핑 일정(안)'·'당부서 계획·판단'은 당부서 의견이고, '전언'은 다른 기관·운용사를 통해 들은 내용입니다. 현재 신호는 기관 탭의 전략 시그널을 그대로 보여 줍니다.</p>`;
     wireCommon(host);
@@ -186,7 +187,7 @@ const Tap = (() => {
         <td class="tp-cpc" data-l=""><button type="button" class="btn sm tp-cp" data-cp="${h(r.id)}" title="이 기관 콜 메모(플랜·최근 미팅·만난 사람·현재 신호)를 복사">복사</button></td></tr>`; };
     const SORTS = [["", "구분순(우선 태핑 먼저)"], ["old", "오래 안 만난 순"], ["multi", "자산군 많은 순"], ["name", "이름순"]];
     host.innerHTML = `
-      <div class="tp-head"><div><div class="eyebrow">${h(T.year)} 태핑 플랜 · 작성 ${h(T.asof)} · 근거 ${h(T.basis)}</div><h2>기관별 콜 리스트</h2></div></div>
+      <header class="k-hd tp-head"><div><h2>태핑 플랜</h2><p class="k-lead"><b>${h(T.year)}년</b> 기관별 콜 리스트 · 작성 ${h(T.asof)} · 근거 ${h(T.basis)}</p></div></header>
       <div class="tp-bar">
         ${segHtml()}
         <div class="tp-tools call"><select id="tpType" aria-label="업권"><option value="">업권 전체</option>${types.map((t) => `<option${t === ty ? " selected" : ""}>${h(t)}</option>`).join("")}</select>

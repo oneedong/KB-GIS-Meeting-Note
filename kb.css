@@ -1,0 +1,205 @@
+/* KB 공용 디자인 — KB GIS · KB GIS Market 두 저장소에 글자까지 같은 파일(원본 = KB GIS Market, App check 가 같은지 확인).
+ * 디자인을 바꿀 때는 이 파일을 고치고 두 저장소에 함께 올린다. 기준 화면 = 지방이전 지도(relo.css).
+ *
+ * 원칙  흰 지면 한 장. 상자·그림자·색 바탕으로 나누지 않고 여백과 가는 선으로 나눈다.
+ *       제목은 글자 크기와 굵기로, 이름표는 왼쪽 칸에, 내용은 오른쪽 칸에.
+ *       노랑은 '지금 고른 것·중요한 것'에만 — 탭 밑줄 3px, 작은 네모 9px, 옅은 노랑 줄.
+ *       단추는 밑줄 그은 글자, 노랑 바탕 단추는 저장·열기처럼 화면에 하나.
+ * .k-* = 두 앱이 함께 쓰는 이름. 뒤에 붙은 이름(.seg·.qbtn·.chip …)은 KB GIS 에서 쓰던 이름으로 모양이 같다. */
+:root{
+  --kb-yellow:#FFBC00; --kb-gray:#60584C; --kb-ink:#2E2B26; --kb-gold:#85714D; --yellow-press:#E0A600; --faint:#C4C0B9; --cell:#F5F4F2;
+  --bg:#FFFFFF; --panel:#FFFFFF; --hdr:#FFFFFF; --fg:#2E2B26; --muted:#6E665B; --line:#DEDCD8; --soft:#F5F4F2; --sel:#FFF4D1;
+  --s-done:#2B5D8A; --s-done-bg:#E3ECF5; --s-go:#2F7A4F; --s-go-bg:#E2F1E8; --s-watch:#8A6A00; --s-watch-bg:#FFF2C8;
+  --s-hold:#B4532A; --s-hold-bg:#FBE8DE; --s-no:#6E737B; --s-no-bg:#ECEDEF; --warn:#9A4A12; --warn-bg:#FDF0E2;
+  --head:#ECEAE6; --rule:#8A8D8F; --press:#FFFFFF; --hover:#FAF9F6; --dot:#A39C90;
+  --f-display:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",-apple-system,sans-serif;
+  --f-body:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",-apple-system,sans-serif;
+  --f-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --i-find:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236E665B' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E");
+  --i-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236E665B' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+}
+/* 다크 모드는 화면 모드를 고를 수 있는 앱(html 에 data-theme 이 있는 KB GIS)에서만 */
+@media (prefers-color-scheme:dark){:root[data-theme]:not([data-theme="light"]){
+  --kb-gray:#4A443B; --kb-ink:#3A352D; --kb-gold:#C9B48A; --yellow-press:#B98A00; --faint:#57504A; --cell:#26231E; --hdr:#1B1915;
+  --bg:#1B1915; --panel:#1B1915; --fg:#ECE7DE; --muted:#A79F92; --line:#3A352D; --soft:#26231E; --sel:#3A3120;
+  --s-done:#8DB8E0; --s-done-bg:#1E2C3A; --s-go:#7CC79A; --s-go-bg:#1D3226; --s-watch:#E9C55A; --s-watch-bg:#372E14;
+  --s-hold:#E59A76; --s-hold-bg:#3B261C; --s-no:#A3A8B0; --s-no-bg:#2C2F34; --warn:#F0B37E; --warn-bg:#3A2A1A;
+  --head:#2A2722; --rule:#7A7265; --press:#3A352D; --hover:#23201B; --dot:#8B8375;
+  --i-find:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A79F92' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E");
+  --i-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A79F92' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+  color-scheme:dark}}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{
+  --kb-gray:#4A443B; --kb-ink:#3A352D; --kb-gold:#C9B48A; --yellow-press:#B98A00; --faint:#57504A; --cell:#26231E; --hdr:#1B1915;
+  --bg:#1B1915; --panel:#1B1915; --fg:#ECE7DE; --muted:#A79F92; --line:#3A352D; --soft:#26231E; --sel:#3A3120;
+  --s-done:#8DB8E0; --s-done-bg:#1E2C3A; --s-go:#7CC79A; --s-go-bg:#1D3226; --s-watch:#E9C55A; --s-watch-bg:#372E14;
+  --s-hold:#E59A76; --s-hold-bg:#3B261C; --s-no:#A3A8B0; --s-no-bg:#2C2F34; --warn:#F0B37E; --warn-bg:#3A2A1A;
+  --head:#2A2722; --rule:#7A7265; --press:#3A352D; --hover:#23201B; --dot:#8B8375;
+  --i-find:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A79F92' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E");
+  --i-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A79F92' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+  color-scheme:dark}
+:root[data-fs="l"]{--z:1.1}:root[data-fs="xl"]{--z:1.22}   /* KB GIS 글자 크기 '가' = .page 의 zoom. 붙어 있는 줄의 top 을 이 값으로 나눈다 */
+
+/* ── 1. 쪽 머리: 큰 제목 + 한 줄 설명(중요한 숫자만 굵게), 오른쪽에 글자 단추 ── */
+.k-hd{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:6px 28px;margin:2px 0 16px;min-width:0}
+.k-hd>div:first-child{min-width:0;flex:1 1 320px}
+.k-hd h2,.k-h{margin:0;font:800 22px/1.3 var(--f-display);color:var(--fg);text-wrap:balance}
+.k-hd h2 small{margin-left:7px;font:500 14px var(--f-body);color:var(--muted)}
+.k-lead{margin:4px 0 0;font:400 14px/1.6 var(--f-body);color:var(--muted)}
+.k-lead b{font-weight:700;color:var(--fg)}
+.k-hl{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 16px}   /* 제목 옆 고르기(날짜·주간) */
+.k-act{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
+
+/* ── 2. 찾기 칸 = 돋보기 + 밑줄, 고르기 칸 = 글자 + 꺾쇠 ── */
+.k-find{display:flex;align-items:center;gap:8px;min-width:0;border-bottom:1.5px solid var(--fg);color:var(--muted)}
+.k-find:focus-within{border-bottom-color:var(--kb-yellow);box-shadow:0 1px 0 var(--kb-yellow)}
+.k-find input{flex:1;min-width:0;width:auto;border:0;background:none;color:var(--fg);font:500 15px/1.4 var(--f-body);padding:9px 0;outline:none;-webkit-appearance:none;appearance:none}
+.k-find input::placeholder{color:var(--muted);font-weight:400}
+.k-find input::-webkit-search-cancel-button{display:none}
+.k-sel{-webkit-appearance:none;appearance:none;max-width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--i-down) right 0 center/13px no-repeat;color:var(--fg);font:600 13.5px/1.5 var(--f-body);padding:6px 19px 6px 0;text-overflow:ellipsis;cursor:pointer}
+.k-sel:hover{border-bottom-color:var(--fg)}
+button.k-sel{text-align:left}
+
+/* ── 3. 갈래 탭: 글자, 고른 것 = 굵은 글자 + 노랑 밑줄 3px ── */
+.k-tabs,.seg,.utabs,.rp-tabs,.o-jump,.rp-jump{display:flex;gap:0 22px;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;box-shadow:inset 0 -1px 0 var(--line)}
+.k-tabs::-webkit-scrollbar,.seg::-webkit-scrollbar,.utabs::-webkit-scrollbar,.rp-tabs::-webkit-scrollbar,.o-jump::-webkit-scrollbar,.rp-jump::-webkit-scrollbar{display:none}
+.k-tabs button,.seg button,.utabs button,.rp-tabs button,.o-jump button,.rp-jump button{-webkit-appearance:none;appearance:none;flex:none;position:relative;display:inline-flex;align-items:baseline;gap:5px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--muted);font:500 14.5px/1.45 var(--f-body);padding:8px 0 10px;cursor:pointer;white-space:nowrap}
+.k-tabs button:hover,.seg button:hover,.utabs button:hover,.rp-tabs button:hover,.o-jump button:hover,.rp-jump button:hover{color:var(--fg)}
+.k-tabs button[aria-pressed="true"],.seg button[aria-pressed="true"],.utabs button[aria-pressed="true"],.rp-tabs button[aria-pressed="true"],.o-jump button[aria-current="true"],.rp-jump button[aria-current="true"]{color:var(--fg);font-weight:700}
+.k-tabs button[aria-pressed="true"]::after,.seg button[aria-pressed="true"]::after,.utabs button[aria-pressed="true"]::after,.rp-tabs button[aria-pressed="true"]::after,.o-jump button[aria-current="true"]::after,.rp-jump button[aria-current="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--kb-yellow)}
+.k-tabs button :is(small,span),.seg button :is(small,span),.utabs button :is(small,span),.rp-tabs button :is(small,span){font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.k-tabs.sm,.seg.sm{gap:0 16px;box-shadow:none}
+.k-tabs.sm button,.seg.sm button{font-size:13px;padding:4px 0 6px}
+.k-tabs.sm button[aria-pressed="true"]::after,.seg.sm button[aria-pressed="true"]::after{height:2px}
+.k-tabs button:focus-visible,.seg button:focus-visible,.utabs button:focus-visible,.rp-tabs button:focus-visible,.o-jump button:focus-visible,.rp-jump button:focus-visible{outline-offset:-2px}
+/* 여러 줄로 모두 보이는 탭(가로로 밀지 않음) */
+.k-tabs.wrap{flex-wrap:wrap;overflow:visible}
+.k-tabs.grid{display:grid;justify-content:space-between;gap:0 6px;overflow:visible}
+.k-tw{display:inline-grid;font:inherit}   /* 굵은 글씨 폭을 미리 잡아 고를 때 줄이 흔들리지 않게 */
+.k-tw::after{content:attr(data-b);height:0;overflow:hidden;visibility:hidden;font-weight:700}
+
+/* ── 4. 켜고 끄기: 지도 범례와 같은 작은 네모 + 글자, 켜면 노랑 네모 ── */
+.k-tg,.qbtn,.fchip{-webkit-appearance:none;appearance:none;flex:none;display:inline-flex;align-items:baseline;gap:6px;border:0;border-radius:0;background:none;color:var(--muted);font:500 13.5px/1.5 var(--f-body);padding:4px 0;cursor:pointer;white-space:nowrap}
+.k-tg::before,.qbtn[aria-pressed]::before,.fchip[aria-pressed]::before{content:"";flex:none;align-self:center;width:9px;height:9px;box-shadow:inset 0 0 0 1px var(--rule)}
+.seg .qbtn[aria-pressed]::before{content:none}   /* 탭 줄 안에서는 네모 없이 밑줄만 */
+.k-tg:hover,.qbtn:hover,.fchip:hover{color:var(--fg)}
+.k-tg[aria-pressed="true"],.qbtn[aria-pressed="true"],.fchip[aria-pressed="true"]{color:var(--fg);font-weight:700}
+.k-tg[aria-pressed="true"]::before,.qbtn[aria-pressed="true"]::before,.fchip[aria-pressed="true"]::before{background:var(--kb-yellow);box-shadow:inset 0 0 0 1px var(--yellow-press)}
+.k-tg :is(small,span),.qbtn :is(small,span),.fchip :is(small,span){font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.k-tg :is(small,span):empty,.qbtn :is(small,span):empty{display:none}
+
+/* 여럿 중 하나 고르기(거르기 줄): 고른 것 = 굵은 글자 + 노랑 밑줄 2px */
+.k-opts{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px}
+.k-opt{-webkit-appearance:none;appearance:none;flex:none;display:inline-flex;align-items:baseline;gap:5px;border:0;background:none;color:var(--muted);font:500 13.5px/1.5 var(--f-body);padding:4px 0 5px;cursor:pointer;white-space:nowrap}
+.k-opt:hover{color:var(--fg)}
+.k-opt[aria-pressed="true"]{color:var(--fg);font-weight:700;box-shadow:inset 0 -2px 0 var(--kb-yellow)}
+.k-opt small{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* ── 5. 단추: 금색 밑줄 글자. 노랑 바탕은 저장·열기 하나만 ── */
+.k-btn,.btn,.qbtn:not([aria-pressed]),.link,.k-go{-webkit-appearance:none;appearance:none;border:0;border-radius:0;background:none;color:var(--fg);cursor:pointer;text-decoration:underline;text-decoration-color:var(--kb-gold);text-decoration-thickness:1px;text-underline-offset:4px}
+.k-btn,.btn,.qbtn:not([aria-pressed]){font:600 13.5px/1.5 var(--f-body);padding:4px 0;white-space:nowrap}
+.link,.k-go{font:inherit;padding:0;text-align:inherit;text-underline-offset:3px}
+.k-btn:hover,.btn:hover,.qbtn:not([aria-pressed]):hover,.link:hover,.k-go:hover{color:var(--fg);text-decoration-color:var(--kb-yellow);text-decoration-thickness:2px}
+.k-btn.sm,.btn.sm{font-size:13px}
+.k-btn small{margin-left:4px;font-size:12px;font-weight:500;color:var(--muted)}
+.k-src{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;margin-left:3px;font:500 12.5px/1.8 var(--f-body);color:var(--muted);text-decoration:underline;text-decoration-color:var(--kb-gold);text-underline-offset:3px;cursor:pointer}   /* 문장 끝 출처 */
+.k-src:hover{color:var(--fg)}
+.k-btn[disabled],.btn[disabled]{opacity:.45;cursor:not-allowed}
+.k-btn.danger,.btn.danger{color:var(--s-hold);text-decoration-color:currentColor}
+.k-btn.main,.btn.primary{background:var(--kb-yellow);color:#2A2621;font-weight:700;padding:8px 18px;border-radius:2px;text-decoration:none}
+.k-btn.main:hover,.btn.primary:hover{background:var(--yellow-press);color:#2A2621}
+
+/* ── 6. 섹션: 굵은 제목 + 1.5px 선 ── */
+.k-sec{min-width:0}
+.k-sec+.k-sec{margin-top:30px}
+.k-sh{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0 0 2px;padding-bottom:7px;border-bottom:1.5px solid var(--rule)}
+.k-sh h3,h3.k-sh{font:700 16px/1.45 var(--f-display);color:var(--fg)}
+.k-sh h3{margin:0}
+.k-sh small{font:500 12.5px/1.5 var(--f-body);color:var(--muted)}
+.k-sh>.r{margin-left:auto}
+.k-sub{margin:18px 0 4px;font:700 14px/1.5 var(--f-display);color:var(--fg)}
+
+/* ── 7. 줄: 이름표 칸 + 내용 칸, 아래 가는 선 ── */
+.k-row{display:grid;grid-template-columns:132px minmax(0,1fr);gap:4px 18px;padding:11px 0;border-bottom:1px solid var(--line);align-items:start}
+.k-row>:first-child{margin:0;font:600 13px/1.65 var(--f-body);color:var(--muted)}
+.k-li{display:block;width:100%;padding:12px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;text-align:left}
+button.k-li,a.k-li,.k-li.on,.k-li[role="button"]{cursor:pointer}
+button.k-li:hover,a.k-li:hover,.k-li[role="button"]:hover{background:var(--hover)}
+.k-li.on{background:var(--sel)}
+.k-hit{cursor:pointer}
+.k-hit:hover{background:var(--hover)}
+.k-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}   /* 넓은 화면에서 목록을 두 칸으로 */
+.k-two>:nth-child(-n+2){border-top:0!important}
+
+/* ── 8. 작은 네모 + 글자(상태·중요), 태그는 가운뎃점으로 나눈 글자 ── */
+.k-sq{display:inline-flex;align-items:baseline;gap:6px;font-weight:600;color:var(--fg);white-space:nowrap}
+.k-sq::before,.k-key::before{content:"";flex:none;align-self:center;width:8px;height:8px;background:var(--c,var(--kb-yellow))}
+.k-sq.off::before{background:none;box-shadow:inset 0 0 0 1px var(--rule)}
+.k-tags{display:flex;flex-wrap:wrap;gap:0;font:500 12.5px/1.6 var(--f-body);color:var(--muted)}
+.k-tags>*+*::before{content:"·";margin:0 6px;color:var(--faint)}
+.k-meta{font:400 12.5px/1.6 var(--f-body);color:var(--muted)}
+/* 꼭 볼 한 줄(다음 액션·시사점): 노랑 네모 + 굵은 글자 */
+.k-key{display:grid;grid-template-columns:8px minmax(0,1fr);gap:0 10px;margin:0;font:600 14.5px/1.65 var(--f-body);color:var(--fg)}
+.k-key::before{align-self:start;margin-top:.62em}
+
+/* ── 9. 불릿: 작은 점, 둘째 단은 짧은 줄 ── */
+.k-ul{list-style:none;margin:0;padding:0}
+.k-ul>li{position:relative;margin:6px 0;padding-left:15px;line-height:1.7}
+.k-ul>li::before{content:"";position:absolute;left:2px;top:.75em;width:4px;height:4px;border-radius:50%;background:var(--dot)}
+.k-ul.sub>li{margin:3px 0;padding-left:13px;line-height:1.65}
+.k-ul.sub>li::before{left:0;top:.8em;width:6px;height:1px;border-radius:0}
+
+/* ── 10. 숫자 줄: 상자 없이 큰 숫자, 위에 진한 선 ── */
+.k-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 24px;border-top:1.5px solid var(--rule);border-bottom:1px solid var(--line)}
+.k-num{min-width:0;padding:11px 0 12px}
+.k-num>span{display:block;font:600 12.5px/1.5 var(--f-body);color:var(--muted)}
+.k-num>b{display:block;margin-top:1px;font:800 21px/1.35 var(--f-display);color:var(--fg);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.k-num>small{display:block;font:400 12px/1.5 var(--f-body);color:var(--muted)}
+
+/* ── 11. 표: 위 진한 선, 줄마다 가는 선, 바탕색 없음 ── */
+.k-t{width:100%;border-collapse:collapse;border-top:1.5px solid var(--rule);font:400 13.5px/1.55 var(--f-body);font-variant-numeric:tabular-nums}
+.k-t th{padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);font-weight:600;font-size:12.5px;text-align:left;vertical-align:bottom;color:var(--muted)}
+.k-t td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.k-t :is(th,td):last-child{padding-right:0}
+.k-t tbody th{border-bottom-color:var(--line);color:var(--fg);vertical-align:top}
+
+/* ── 12. 앱 틀: 왼쪽 메뉴·머리줄·아래 메뉴. KB GIS 의 .tabs·.band·.bnav(app.css)와 치수가 같다 — 하나를 고치면 다른 쪽도 ── */
+.k-logo{display:flex;align-items:center;gap:10px;flex:none;color:var(--kb-gray);cursor:pointer;-webkit-user-select:none;user-select:none}
+.k-logo:hover{opacity:.78}
+.k-logo img{display:block;height:23px;width:auto}
+.k-logo span{padding-left:10px;border-left:1px solid var(--faint);font:700 17px/1 var(--f-display);letter-spacing:.02em}
+.k-side{flex:none;display:flex;flex-direction:column;width:220px;overflow-y:auto;border-right:1px solid var(--line);padding:21px 0 18px}
+.k-side .k-logo{padding:0 22px 26px}
+.k-side button{-webkit-appearance:none;appearance:none;flex:none;position:relative;display:flex;align-items:center;gap:12px;height:42px;padding:0 22px;border:0;background:none;color:var(--muted);font:500 14.5px var(--f-display);text-align:left;cursor:pointer}
+.k-side button:hover{color:var(--fg)}
+.k-side button.gap{margin-top:16px}
+.k-side button.on{color:var(--fg);font-weight:700}
+.k-side button.on::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:4px;background:var(--kb-yellow)}
+.k-top{flex:none;display:flex;align-items:center;gap:14px;height:64px;padding:0 24px;border-bottom:1px solid var(--line)}
+.k-top .k-find{flex:1;border:0;box-shadow:none}
+.k-top .k-meta{white-space:nowrap}
+.k-bn{flex:none;display:flex;border-top:1px solid var(--line);background:var(--bg);padding:0 4px env(safe-area-inset-bottom,0px)}
+.k-bn>div{flex:1;min-width:0;height:58px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font:500 11.5px var(--f-body);letter-spacing:-.02em;white-space:nowrap;cursor:pointer}
+.k-bn>.on{color:var(--fg);font-weight:700}
+.k-bn>.on::before{content:"";position:absolute;top:-1px;left:50%;width:28px;margin-left:-14px;height:3px;background:var(--kb-yellow)}
+.k-n{font:600 12px/1 var(--f-body);color:var(--s-hold);font-variant-numeric:tabular-nums}   /* 메뉴 옆 새 글 수 */
+.k-bn .k-n{position:absolute;top:8px;left:50%;margin-left:13px}
+.k-side .k-n{margin-left:auto}
+
+/* 좁은 화면·손가락 */
+@media (max-width:760px){
+  .k-hd{margin-bottom:12px}
+  .k-hd h2,.k-h{font-size:20px}
+  .k-lead{font-size:13.5px}
+  .k-hd>div:first-child{flex-basis:220px}
+  .k-row{grid-template-columns:minmax(0,1fr);gap:2px}
+}
+@media (max-width:760px),(pointer:coarse){
+  .k-tabs button,.seg button,.utabs button,.rp-tabs button,.o-jump button,.rp-jump button{padding:11px 0 12px}
+  .k-tabs.sm button,.seg.sm button{padding:9px 0 10px}
+  .k-tg,.qbtn,.fchip,.k-btn,.btn{min-height:38px;align-items:center}
+  .k-opt{min-height:36px;padding:8px 0 7px}
+  .k-opts{gap:0 18px}
+  .k-btn,.btn,.qbtn:not([aria-pressed]){display:inline-flex}
+  .k-sel{min-height:40px;font-size:14px}
+}

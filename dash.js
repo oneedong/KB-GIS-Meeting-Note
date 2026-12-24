@@ -405,7 +405,7 @@ const Dash = (() => {
       const txt = n ? [t.nw.length && `새로 ${t.nw.length}`, t.ch.length && `바뀜 ${t.ch.length}`, t.gone.length && `빠짐 ${t.gone.length}`].filter(Boolean).join(" · ") : "변동 없음";
       return n ? `<button type="button" class="chg-c" data-i="${i}" aria-expanded="false"><b>${nm}</b><span>${txt}</span></button>` : `<span class="chg-c none"><b>${nm}</b><span>${txt}</span></span>`;
     }).join("");
-    return `<section class="blk pnl chg" id="${id}"><div class="bh"><h3>지난 월말 이후 바뀐 것</h3><small class="bu">${h(monTag(cx.x))} 대시보드 대비 · 행 단위${cx.tabs.some(tot) ? " · 누르면 목록" : ""}</small></div>
+    return `<section class="blk pnl chg" id="${id}"><div class="bh"><h3>지난 월말 이후 바뀐 것</h3><small class="bu">${h(monTag(cx.x))} 대시보드 대비 · 행 단위${cx.tabs.some(tot) ? "" : ""}</small></div>
       <div class="chg-g">${chips}</div><div class="chg-l" hidden></div></section>`;
   }
   function chgLine(b, x) {   // 목록 한 줄: 카드 제목 칸(굵게) + 달(묶음 머리)·부제 칸
@@ -421,7 +421,7 @@ const Dash = (() => {
       return `${h(c ? c.l : k)} <s>${h(vtx(c, k, y.p.r.c))}</s> → <b>${h(vtx(c, k, y.x.r.c))}</b>`; }).join(" · ")}</span></li>`));
     t.gone.forEach((x) => li.push(`<li class="gone"><span class="chg-tg g">빠짐</span>${chgLine(b, x)}</li>`));
     const CAP = 30, more = li.length - CAP;
-    return `<ul>${li.slice(0, CAP).join("")}</ul><div class="chg-f">${more > 0 ? `<span>외 ${more}건</span>` : ""}<button type="button" class="dz-link chg-go">${h(t.s.short || t.s.name)}에서 보기 →</button></div>`;
+    return `<ul>${li.slice(0, CAP).join("")}</ul><div class="chg-f">${more > 0 ? `<span>외 ${more}건</span>` : ""}<button type="button" class="dz-link chg-go">${h(t.s.short || t.s.name)}에서 보기</button></div>`;
   }
   function mountChg(id) {
     const el = document.getElementById(id), cx = CHX; if (!el || !cx) return;
@@ -485,10 +485,12 @@ const Dash = (() => {
     const hx = HIST.find((x) => x.m === cur);
     // 기준 달(사용자 요청 2026-12-16: 드롭다운으로 '2026-09' 꼴 — 맨 위 = 이번 달 최신, 아래로 지난 월말)
     const asof = HIST.length ? `<label class="dz-asof${cur ? " past" : ""}"><span>기준</span><select id="dzAsof" aria-label="대시보드 기준 달 (지난 달은 월말)"><option value="">${h(String(LIVE.asof || "").slice(0, 7))} (최신 ${h(md(LIVE.asof))})</option>${HIST.map((x) => `<option value="${h(x.m)}"${cur === x.m ? " selected" : ""}>${h(x.m)}</option>`).join("")}</select></label>` : "";
-    const past = hx ? `<div class="dz-past" role="status"><span><b>${h(mLabel(hx))}</b> 대시보드를 보는 중 · 기준일 ${h(D.asof)} <small>${D.partial ? h(D.partial) : "(수수료 입금 내역 쪽은 최신에만)"}</small></span><button type="button" class="dz-link" id="dzLive">최신으로 →</button></div>`
+    const past = hx ? `<div class="dz-past" role="status"><span><b>${h(mLabel(hx))}</b> 대시보드를 보는 중 · 기준일 ${h(D.asof)} <small>${D.partial ? h(D.partial) : "(수수료 입금 내역 쪽은 최신에만)"}</small></span><button type="button" class="dz-link" id="dzLive">최신으로</button></div>`
       : hErr ? `<div class="dz-past err" role="alert"><span>${h(hErr)}</span></div>` : "";
     $("#dzMain").innerHTML = `${past}
-      <div class="dz-head"><div class="dz-top"><div class="eyebrow">${eyebrow}</div>${meta}</div><div class="t"><h2>${h(title)}</h2>${!isSum && s.short !== s.name ? `<div class="sub2">${h(s.name)}</div>` : ""}</div>${asof}${seg}</div>
+      <header class="dz-head"><div class="dz-top"><div class="dz-t"><h2>${h(title)}</h2>${asof}</div>${meta}</div>
+        <p class="eyebrow">${eyebrow}${!isSum && s.short !== s.name ? ` · ${h(s.name)}` : ""}</p>
+        ${seg ? `<div class="dz-bar">${seg}<div class="dz-tools" id="dzTools"></div></div>` : ""}</header>
       ${gs}<div id="dzBody" class="dz-body"></div>`;
     const asel = $("#dzAsof"); if (asel) asel.onchange = () => setAsof(asel.value);
     const lv = $("#dzLive"); if (lv) lv.onclick = () => setAsof("");
@@ -535,7 +537,7 @@ const Dash = (() => {
   //   한 줄 전체 블록(지표 카드·설명·연도 묶음·도구줄 있는 표·넓은 표)은 혼자. 혼자 남은 작은 블록은 바로 뒤의 넓은 표를 건너
   //   다음 작은 블록을 당겨 오고(표 순서는 그대로), 그래도 혼자인 차트는 오른쪽에 값 표를 붙인다. 같은 줄 패널은 높이가 같고
   //   짧은 쪽은 fillRows 가 차트를 키우거나 줄 간격을 벌려 채운다. 엑셀에서 짝지은 줄(row)은 함께 둔다. 휴대폰은 예전처럼 한 줄에 하나.
-  const PACK_MIN = 900, GAP = 10;
+  const PACK_MIN = 900, GAP = 32;   // GAP = dash.css .prow 의 칸 사이
   const cw = (s) => { let w = 0; for (const ch of String(s)) w += ch.charCodeAt(0) > 0x2e80 ? 12.5 : 7.3; return w; };
   const allRows = (b) => (b.secs || [{ rows: b.rows || [] }]).flatMap((s) => s.rows);
   const hasTools = (b) => !b.compact && (allRows(b).length > 12 || b.pick || (b.filters || []).length);
@@ -682,7 +684,7 @@ const Dash = (() => {
     $$(".yseg button", el).forEach((x) => x.onclick = () => paintTab(x.dataset.k));
     paintTab(tabSel[key] || b.sel || b.items[0].k);
   }
-  // 패널 머리(A3처럼): 제목 앞 노랑 막대 + 단위·설명은 오른쪽 흐린 글자
+  // 패널 머리: 제목 + 아래 선, 단위·설명은 오른쪽 흐린 글자
   const head = (b, extra = "") => (b.title || extra) ? `<div class="bh"><h3>${h(b.title || "")}</h3>${b.sub ? `<small class="bu">${h(b.sub)}</small>` : ""}${extra}</div>` : "";
   // 차트 값 표(A3처럼): h = 차트 아래(행 = 계열, 열 = 항목), v = 차트 오른쪽(행 = 항목). 올해 칸·합계는 노랑
   function valsHtml(b, vt) {
@@ -934,7 +936,7 @@ const Dash = (() => {
       const g = e.target.closest(".cg"); if (!g) { tip.hidden = true; return; }
       const i = +g.dataset.i, f = b.f || "n1", touch = dr && pt === "touch"; tipI = i;
       const kw = (v) => b.cu ? ` <small>${krw(v, b.cu)}</small>` : "";
-      const rows = b.series.map((s, j) => `<div><i style="background:${col[j]}"></i>${h(s.n)}<b>${fmt(s.v[i] || 0, f)}${kw(s.v[i] || 0)}</b>${touch && chartCan(b, i, j) ? `<button type="button" class="tip-go" data-j="${j}" aria-label="${h(s.n)} ${h(b.cats[i])} 근거 보기">근거 ›</button>` : ""}</div>`).join("");
+      const rows = b.series.map((s, j) => `<div><i style="background:${col[j]}"></i>${h(s.n)}<b>${fmt(s.v[i] || 0, f)}${kw(s.v[i] || 0)}</b>${touch && chartCan(b, i, j) ? `<button type="button" class="tip-go" data-j="${j}" aria-label="${h(s.n)} ${h(b.cats[i])} 근거 보기">근거</button>` : ""}</div>`).join("");
       const tv = b.tot ? b.tot[i] : b.series.reduce((a, s) => a + (s.v[i] || 0), 0);
       const tot = b.stack && b.series.length > 1 ? `<div class="tt"><span>합계</span><b>${fmt(tv, f)}${kw(tv)}</b></div>` : "";
       const lnv = b.ln && typeof b.ln.v[i] === "number" ? `<div class="ly"><i class="lnsw"></i>${h(b.ln.n)}<b>${fmt(b.ln.v[i], f)}</b></div>` : "";
@@ -1703,7 +1705,7 @@ const Dash = (() => {
     $$(".kc", el).forEach((c, i) => { const k = b.items[i], rc = k && drRule(k.l); if (!rc || !rc.card) return;
       const go = () => drillOpen(drNorm(k.l), "", "", typeof k.v === "number" ? fmt(k.v, k.f || "n0") + (k.u || "") : String(k.v ?? ""), drGo(rc, "", ""));
       c.classList.add("dz-dk"); c.tabIndex = 0; c.setAttribute("role", "button"); c.title = "누르면 근거(원본 행)";
-      const l = $(".kc-l", c); if (l && !$(".kc-go", l)) l.insertAdjacentHTML("beforeend", `<span class="kc-go" aria-hidden="true">근거 ›</span>`);
+      const l = $(".kc-l", c); if (l && !$(".kc-go", l)) l.insertAdjacentHTML("beforeend", `<span class="kc-go" aria-hidden="true">근거</span>`);
       c.onclick = (e) => { if (e.target.closest("a,button,select,input")) return; go(); };
       c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
     });
@@ -1875,10 +1877,10 @@ const Dash = (() => {
     });
     const inCard = (r, c) => { const z = ZQ.at(r, c); return !!(z && z.rc.card); };
     host.innerHTML = `
-      <div class="sh-tools a3tools"><span class="a3cap">엑셀 「대시보드」 시트(A3 인쇄 영역) 배치 그대로 · 화면에 꽉 차게 · 차트는 정리 화면과 같은 데이터</span>
-        <div class="sh-zoom" role="group" aria-label="확대"><button type="button" class="btn sm" id="zOut" aria-label="축소">−</button><span id="zLab">100%</span><button type="button" class="btn sm" id="zIn" aria-label="확대">+</button><button type="button" class="btn sm" id="zFit">화면 맞춤</button>${document.fullscreenEnabled ? `<button type="button" class="btn sm" id="zFull" aria-label="전체 화면">전체 화면</button>` : ""}</div></div>
+      <div class="sh-tools a3tools"><div class="sh-zoom" role="group" aria-label="확대"><button type="button" class="btn sm" id="zOut" aria-label="축소">−</button><span id="zLab">100%</span><button type="button" class="btn sm" id="zIn" aria-label="확대">+</button><button type="button" class="btn sm" id="zFit">화면 맞춤</button>${document.fullscreenEnabled ? `<button type="button" class="btn sm" id="zFull" aria-label="전체 화면">전체 화면</button>` : ""}</div></div>
       <div class="a3wrap" id="a3wrap"><div class="a3" id="a3"></div></div>`;
-    const wrap = $("#a3wrap"), cv = $("#a3");
+    const wrap = $("#a3wrap"), cv = $("#a3"), slot = $("#dzTools"), tl = $(".a3tools", host);
+    if (slot && tl) { slot.textContent = ""; slot.appendChild(tl); }   // 확대 단추는 보기 전환 줄 오른쪽에 — 표가 그만큼 위로
     // 화면 맞춤 = 가로·세로를 따로 늘려 화면을 꽉 채운다(사용자 요청 2026-11-23). 휴대폰은 폭 맞춤(두 손가락 확대)
     const fitS = () => {
       const fx = Math.max(0.15, (wrap.clientWidth - 2) / W);
@@ -1895,14 +1897,15 @@ const Dash = (() => {
       const cbox = (r0, c0, r1, c1) => { const [a, b] = gut(r0, r1, c0, c1), l = X[c0] + a * G, w = X[c1] - b * G - l;
         return `left:${l.toFixed(1)}px;top:${Y[r0].toFixed(1)}px;width:${Math.max(0, w).toFixed(1)}px;height:${(Y[r1] - Y[r0]).toFixed(1)}px`; };
       let out = "";
-      // 맨 위 제목 띠(엑셀 노랑 채우기) = 흰 바탕 + KB증권 로고 + 노랑 밑줄(사용자 요청 2026-12-14: '대시보드 디자인 너무 투박해')
+      // 맨 위 제목 띠(엑셀 노랑 채우기) = 흰 바탕 + KB증권 로고 + 진한 밑줄(사용자 요청 2026-12-14: '대시보드 디자인 너무 투박해')
       if (BAND) out += `<div class="a3hd" style="${box(BAND.r0, BAND.c0, BAND.r1 + 1, BAND.c1 + 1)}"></div>`;
       A.cells.forEach(([r, c, t, k, cs, rs, sz, va, wr]) => {
         const st = D.styles[k] || [], al = st[4], nm = t && NUMRE.test(t.trim());
         const band = isBand(k), neg = nm && /^-\s*[\d.]/.test(t.trim());
         const ja = al === "center" ? "center" : (al === "right" || (nm && al !== "left")) ? "flex-end" : "flex-start";
         const ai = va === "t" ? "flex-start" : va === "b" ? "flex-end" : "center";
-        const fs = Math.round(Math.max(sz, MINPT) * 4 / 3 * fz * 10) / 10;   // 엑셀에서 6~8pt 로 줄인 글자도 읽히게
+        const two = band && ja === "flex-end" && t && t.includes("|");   // 띠 오른쪽 '기준일 | 환율' = 두 줄, 자리는 제목 띠 전체 높이의 가운데
+        const fs0 = Math.max(sz, MINPT) * 4 / 3 * fz, fs = Math.round((two ? Math.min(fs0, 9 * 4 / 3 * fz) : fs0) * 10) / 10;   // 엑셀에서 6~8pt 로 줄인 글자도 읽히게
         let spill = 0;
         if (t && !wr && rs === 1 && ja !== "center") {
           if (ja === "flex-start") { let e = c + cs; while (e < nc && !full.has(r + ":" + e)) e++; spill = X[e] - X[c + cs]; }
@@ -1915,7 +1918,7 @@ const Dash = (() => {
         const meta = band && ja === "flex-end" && t && t.includes("|");
         const inner = !t ? "" : logo ? `<svg class="a3logo" viewBox="0 0 2040 490" role="img" aria-label="KB증권"><use href="#kblogo"/></svg>`
           : meta ? `<span>${h(t.slice(0, t.indexOf("|")).trim())}<br>${h(t.slice(t.indexOf("|") + 1).trim())}</span>` : `<span${sp}>${h(t).replace(/\n/g, "<br>")}</span>`;
-        out += `<div class="${cls}" data-r="${r}" data-c="${c}" style="${cbox(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${inner}</div>`;
+        out += `<div class="${cls}" data-r="${r}" data-c="${c}" style="${meta ? cbox(BAND.r0, c, BAND.r1 + 1, c + cs) : cbox(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${meta ? "center" : ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${inner}</div>`;
       });
       // 지표 값 오른쪽 = 전월 말 대비(전월 보관본이 있을 때)
       const dfs = Math.round(9.5 * 4 / 3 * fz * 10) / 10;   // 다른 칸처럼 화면 배율 그대로(휴대폰에서 겹치지 않게)

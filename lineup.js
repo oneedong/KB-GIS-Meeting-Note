@@ -154,11 +154,10 @@ const Lineup = (() => {
     const opt = (cur, all, lab) => { const cnt = (v) => D.funds.filter((f) => tagOk(v, lab(f))).length;
       return all.filter((v) => cnt(v)).concat(cnt("-") ? ["-"] : []).map((v) => `<option value="${h(v)}"${v === cur ? " selected" : ""}>${h(v === "-" ? "미기재" : v)} ${cnt(v)}</option>`).join(""); };
     el.innerHTML = `
-      <div class="lu-head"><div class="t"><div class="eyebrow">펀드 라인업 · 기준일 ${h(dot(D.asof))}</div>
-        <h2>해외대체 펀드 라인업 <small>${D.funds.length}개 펀드 · ${D.acs.length}개 자산군</small></h2></div></div>
+      <header class="k-hd lu-head"><div><h2>해외대체 펀드 라인업</h2>
+        <p class="k-lead"><b>기준일 ${h(dot(D.asof))}</b>${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</p></div></header>
       <div id="luKpi"></div>
-      <div id="luChg"></div>
-      <div id="luNews"></div>
+      <div class="lu-top2"><div id="luChg"></div><div id="luNews"></div></div>
       <div class="lu-tools">
         <input id="luq" type="search" placeholder="펀드명·운용사·전략·지역·일정 검색" value="${h(q)}" aria-label="라인업 검색">
         <select id="luSt" aria-label="모집 상태"><option value="">상태 전체</option>${sts.map((s) => `<option${s === st ? " selected" : ""}>${h(s)}</option>`).join("")}</select>
@@ -175,7 +174,7 @@ const Lineup = (() => {
       <p class="basis">${D.notice.map(h).join("<br>")}<br>원본: ${h(D.source || "")} · ${h(D.generatedAt || "")} 정리 · 엑셀 셀 글자를 그대로 보여주는 읽기 전용 화면입니다.
         통화·지역·구조·클로징 일정은 칸 글자에서 읽은 거르기용 표시입니다(셀은 그대로).</p>`;
     Dash.blocks([{ t: "kpis", id: "k", items: [
-      { l: "전체 펀드", v: D.funds.length, f: "n0", u: "개", s: D.acs.map((a) => `${SHORT[a] || a} ${D.funds.filter((f) => f.ac === a).length}`).join(" · ") },
+      { l: "전체 펀드", v: D.funds.length, f: "n0", u: "개", s: `${D.acs.length}개 자산군` },
       { l: "모집 중", v: n("모집 중"), f: "n0", u: "개", s: "Closed-end 펀드레이징 진행" },
       { l: "상시 모집", v: n("상시 모집"), f: "n0", u: "개", s: "Evergreen·BDC 등" },
       ...(n("모집 예정") ? [{ l: "모집 예정", v: n("모집 예정"), f: "n0", u: "개", s: "모집 개시 전" }] : []),
@@ -245,14 +244,14 @@ const Lineup = (() => {
     if (!fs.length && !del.length) { el.innerHTML = `<p class="lu-chg0">이번 갱신(${h(dot(df.from))} → ${h(dot(df.to))})에서 바뀐 칸이 없습니다.</p>`; return; }
     const rank = (f) => (f.nw ? 0 : (f.chg || []).some((c) => c.k === "status") ? 1 : 2);   // 새 펀드·상태 변경 먼저, 그다음 바뀐 칸 많은 순
     fs.sort((a, b) => rank(a) - rank(b) || (b.chg || []).length - (a.chg || []).length || a.no - b.no);
-    const N = 5, show = chgAll ? fs : fs.slice(0, N);
+    const N = 4, show = chgAll ? fs : fs.slice(0, N);
     const row = (f) => {
       const what = f.nw ? `<span class="lu-cxt nw">새 펀드</span>` : (f.chg || []).map((c) => c.k === "status"
         ? `<span class="lu-ck on">상태 ${h(c.a || "-")} → ${h(f.status || "-")}</span>` : `<span class="lu-ck">${h(LBL[c.k] || c.k)}</span>`).join("");
       return `<li><button type="button" class="lu-cr" data-cgo="${f.no}"><span class="n">${f.no}</span><span class="o"><b>${h(f.fund)}</b><small>${h(f.gp)}</small></span><span class="k">${what}</span></button></li>`;
     };
     el.innerHTML = `<section class="blk pnl lu-chgs"><div class="bh"><h3>이번 갱신 변동 <small>${h(dot(df.from))} → ${h(dot(df.to))}</small></h3>
-      <small class="bu">바뀐 펀드 ${df.n}개 · 칸 ${df.cells}개${df.add ? ` · 새 펀드 ${df.add}개` : ""}${del.length ? ` · 빠진 펀드 ${del.length}개` : ""} · 누르면 그 펀드로(바뀐 칸에 '변경' — '이전 글자'로 전 내용)</small></div>
+      <small class="bu">바뀐 펀드 ${df.n}개 · 칸 ${df.cells}개${df.add ? ` · 새 펀드 ${df.add}개` : ""}${del.length ? ` · 빠진 펀드 ${del.length}개` : ""} </small></div>
       ${fs.length ? `<ul class="lu-ml">${show.map(row).join("")}</ul>` : ""}
       ${fs.length > N ? `<button type="button" class="btn sm lu-mmore" id="luCMore">${chgAll ? "접기" : `${fs.length - N}개 더 보기`}</button>` : ""}
       ${del.length ? `<p class="lu-del"><b>빠진 펀드</b>${del.map((d) => `<span>${h(d.fund)} <small>${h(d.gp)}</small></span>`).join("")}</p>` : ""}</section>`;
@@ -268,7 +267,7 @@ const Lineup = (() => {
   const cartKey = (f) => String(f.fund || "").replace(/\s+/g, " ").trim().toLowerCase();
   const inCart = (f) => cart.includes(cartKey(f));
   const cartFunds = () => (D ? cart.map((k) => D.funds.find((f) => cartKey(f) === k)).filter(Boolean) : []);
-  const addLabel = (on) => (on ? "담음 ✓" : "+ 담기");
+  const addLabel = (on) => (on ? "담음" : "담기");
   function toggleCart(f) {
     const k = cartKey(f); cart = inCart(f) ? cart.filter((x) => x !== k) : cart.concat(k);
     LS.set(CART_K, JSON.stringify(cart)); syncCart();
@@ -382,9 +381,9 @@ const Lineup = (() => {
       $("#luNOpen", el).onclick = () => { fnOpen = true; paintNews(); };
       return;
     }
-    const N = 4, show = fnAll ? it : it.slice(0, N);
-    el.innerHTML = `<section class="blk pnl lu-mts lu-news"><div class="bh"><h3>판매·라인업 펀드 기사 <small>${it.length}건</small></h3>
-      <small class="bu">마켓 앱 기사 중 당사 판매 펀드(약정내역)·라인업 펀드와 운용사·펀드명(호수·약칭)이 맞는 기사 · 누르면 기사 원문${FN.asof ? ` · ${h(dot(FN.asof))} 기준` : ""}</small></div>
+    const N = 3, show = fnAll ? it : it.slice(0, N);
+    el.innerHTML = `<section class="blk pnl lu-mts lu-news${fnAll ? " all" : ""}"><div class="bh"><h3>판매·라인업 펀드 기사 <small>${it.length}건</small></h3>
+      ${FN.asof ? `<small class="bu">${h(dot(FN.asof))} 기준</small>` : ""}</div>
       <ul class="lu-ml">${show.map((x) => newsLi(x)).join("")}</ul>
       ${it.length > N ? `<button type="button" class="btn sm lu-mmore" id="luNMore">${fnAll ? "접기" : `${it.length - N}건 더 보기`}</button>` : ""}</section>`;
     const mb = $("#luNMore", el); if (mb) mb.onclick = () => { fnAll = !fnAll; paintNews(); };
@@ -597,7 +596,7 @@ const Lineup = (() => {
       return `<li>${x.org ? `<button type="button" class="lu-fo" data-oid="${h(x.org.id)}">${inner}</button>` : `<div class="lu-fo">${inner}</div>`}</li>`;
     };
     const cand = P.filter((x) => !x.done).length;
-    return `<section class="blk pnl lu-fit lu-pre"><div class="bh"><h3>전작 약정 기관 <small>재약정 후보</small></h3><small class="bu">같은 운용사·같은 이름에서 번호만 작은 이전 호수에 약정한 기관 ${P.length}곳 · 이번 호수 아직 ${cand}곳 · 대시보드 약정내역·기관별 약정 기준${P.some((x) => x.org) ? " · 누르면 기관 상세" : ""}</small></div>
+    return `<section class="blk pnl lu-fit lu-pre"><div class="bh"><h3>전작 약정 기관 <small>재약정 후보</small></h3><small class="bu">같은 운용사·같은 이름에서 번호만 작은 이전 호수에 약정한 기관 ${P.length}곳 · 이번 호수 아직 ${cand}곳 · 대시보드 약정내역·기관별 약정 기준${P.some((x) => x.org) ? "" : ""}</small></div>
       <ul class="lu-ml">${top.map(row).join("")}</ul>
       ${rest.length ? `<ul class="lu-ml" hidden>${rest.map(row).join("")}</ul><button type="button" class="btn sm lu-pmore">더 이전 호수 ${rest.length}곳 더 보기</button>` : ""}</section>`;
   }
@@ -656,7 +655,7 @@ const Lineup = (() => {
       const ln = (LuLink.lineOf(t.m, p || null, p ? null : F.main) || "").replace(/^[-*•·\s]+/, "") || (t.x.q ? `(${t.x.q})` : "");
       return `<li><button type="button" class="lu-mi" data-mid="${h(t.m.id)}"><span class="d">${h(dot(t.m.date))}</span><span class="o"><b>${h(t.m.org)}</b>${frTag(t.x)}${t.m.category && t.m.category !== "LP" ? `<em class="lu-mk">${h(t.m.category)} 미팅</em>` : ""}</span>${ln ? `<span class="s">${h(ln.length > 160 ? ln.slice(0, 158) + "…" : ln)}</span>` : ""}</button></li>`;
     };
-    return `<section class="blk pnl lu-mts lu-tks"><div class="bh"><h3>제안·논의 이력</h3><small class="bu">미팅 기록에 이 펀드를 '논의한 펀드'로 적은 미팅 ${tk.length}건 · 기관 ${orgs}곳 · 반응은 원문에 적힌 것만 · '추정' = 원문에 펀드 이름이 없어 운용사·전략·호수로 고름 · 누르면 그 미팅</small></div>
+    return `<section class="blk pnl lu-mts lu-tks"><div class="bh"><h3>제안·논의 이력</h3><small class="bu">미팅 기록에 이 펀드를 '논의한 펀드'로 적은 미팅 ${tk.length}건 · 기관 ${orgs}곳 · 반응은 원문에 적힌 것만 · '추정' = 원문에 펀드 이름이 없어 운용사·전략·호수로 고름</small></div>
       <ul class="lu-ml">${tk.map(row).join("")}</ul></section>`;
   }
   const tkSum = (tk) => Object.keys(FR).map((r) => [r, tk.filter((t) => (t.x.r || "언급") === r).length]).filter((x) => x[1]).map(([r, n]) => `${r} ${n}`).join(" · ");
@@ -738,7 +737,7 @@ const Lineup = (() => {
     if (m.com.length) {
       const chips = m.chips.map((c) => c.org ? `<button type="button" class="lu-oc" data-oid="${h(c.org.id)}" title="기관 상세로">${h(c.l)}</button>` : `<span class="lu-oc">${h(c.l)}</span>`).join("");
       S.push({ id: "lc", l: "약정 기관", n: m.chips.length, html: m.chips.length ? `<div class="lu-orgs"><span class="lu-l">약정 기관 ${m.chips.length}곳</span>${chips}</div>` : "",
-        blocks: [tbl("lc", "약정 기관·수수료", `대시보드 약정내역(2022~현재·2010~2021) · 행을 누르면 연도별 수수료·입금 건${nonU.length ? ` · ${one || "약정 통화"} 수수료 = USD 수수료 × 총약정금액 ÷ USD 환산` : ""}`, [
+        blocks: [tbl("lc", "약정 기관·수수료", `대시보드 약정내역(2022~현재·2010~2021)${nonU.length ? ` · ${one || "약정 통화"} 수수료 = USD 수수료 × 총약정금액 ÷ USD 환산` : ""}`, [
           T_("lp", "기관"), T_("ym", "약정", "text", { nw: 1 }), T_("am", "총약정금액", "amt"), T_("us", "USD 환산", "usd", { cu: 1 }),
           T_("ft", "수수료 합계(USD, 2022~)", "usd2", { cu: 1 }), ...(nonU.length ? [T_("fc", `수수료 합계(${one || "약정 통화"}, 2022~)`, "amt2")] : []), T_("rt", "수수료율", "pct2"), T_("st", "수수료 상태", "tag"), T_("rc", "입금결의일", "text", { nw: 1 }),
           T_("nm", "기관(기관별 약정 표기)", "text", { d: 1 }), T_("ab", "펀드(약칭)", "text", { d: 1 }), T_("fn", "펀드명(전체)", "text", { d: 1 }), T_("fe2", "보수 조건", "text", { d: 1 }),
@@ -753,7 +752,7 @@ const Lineup = (() => {
     if (m.cons.length) S.push({ id: "lt", l: "계약", n: m.cons.length, blocks: [tbl("lt", "계약", "PA 계약 현황(2023~)", [
       T_("dt", "계약일", "date"), T_("cp", "계약 상대방"), T_("ty", "계약 종류"), T_("st", "체결현황·구분", "tag"), T_("fe", "Fee"), T_("fd", "관련 펀드 표기"),
       T_("mm", "메모", "text", { d: 1 }), T_("sh", "시트", "text", { d: 1 })], m.cons, { sort: { k: "dt", d: -1 }, card: { title: "cp", sub: ["dt", "ty"], meta: ["fe"], chips: ["st"] } })] });
-    if (m.led.length) S.push({ id: "ll", l: "입금", n: m.led.length, blocks: [tbl("ll", "수수료 입금", "외화 수수료 입금 내역 · 행을 누르면 인보이스·산정근거", [
+    if (m.led.length) S.push({ id: "ll", l: "입금", n: m.led.length, blocks: [tbl("ll", "수수료 입금", "외화 수수료 입금 내역", [
       T_("d", "입금결의일", "date"), T_("ty", "보수 유형", "tag"), T_("fx", "외화", "amt2"), T_("k", "원화(결의금액)", "won"), T_("lp", "관련 LP"), T_("fd", "펀드·내용"),
       T_("pr", "신고기간", "text", { d: 1 }), T_("inv", "인보이스", "text", { d: 1 }), T_("bs", "산정근거·LP", "text", { d: 1 }), T_("cam", "약정금액", "text", { d: 1 }),
       T_("crt", "수수료율", "text", { d: 1 }), T_("cfd", "약정 펀드(약칭)", "text", { d: 1 }), T_("cfe", "약정내역 수수료", "text", { d: 1 }), T_("nt", "비고", "text", { d: 1 }), T_("no", "NO", "int", { d: 1, nosum: 1 })],
@@ -785,13 +784,13 @@ const Lineup = (() => {
         return `<li><button type="button" class="lu-mi" data-mid="${h(x.m.id)}"><span class="d">${h(dot(x.m.date))}</span><span class="o"><b>${h(x.m.org)}</b><em class="lu-mk${k === "mt" ? " on" : ""}">${kind}</em></span>${ln ? `<span class="s">${h(ln.length > 160 ? ln.slice(0, 158) + "…" : ln)}</span>` : ""}</button></li>`;
       };
       const top = mg.slice(0, 6), rest = mg.slice(6);
-      S.push({ id: "lmt", l: "미팅", n: mt.length + mg.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 미팅</h3><small class="bu">펀드 이름·약칭이 나온 미팅 ${mt.length}건 · 운용사 미팅·언급 ${mg.length}건${tk.length ? " · 제안·논의 이력에 든 미팅은 뺌" : ""} · 누르면 그 미팅</small></div>
+      S.push({ id: "lmt", l: "미팅", n: mt.length + mg.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 미팅</h3><small class="bu">펀드 이름·약칭이 나온 미팅 ${mt.length}건 · 운용사 미팅·언급 ${mg.length}건${tk.length ? " · 제안·논의 이력에 든 미팅은 뺌" : ""}</small></div>
         <ul class="lu-ml">${mt.map((x) => one(x, "mt")).join("")}${top.map((x) => one(x, "mg")).join("")}</ul>
         ${rest.length ? `<ul class="lu-ml" hidden>${rest.map((x) => one(x, "mg")).join("")}</ul><button type="button" class="btn sm lu-mmore">운용사 미팅·언급 ${rest.length}건 더 보기</button>` : ""}</section>` });
     }
     const nw = newsOf(f.no);
     if (nw.length) { const K2 = newsKeys(f.no);
-      S.push({ id: "lnw", l: "기사", n: nw.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 기사</h3><small class="bu">마켓 앱 기사 중 이 펀드(라인업·약정내역 표기)와 운용사·펀드명이 맞는 ${nw.length}건 · 누르면 기사 원문</small></div>
+      S.push({ id: "lnw", l: "기사", n: nw.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 기사</h3><small class="bu">마켓 앱 기사 중 이 펀드(라인업·약정내역 표기)와 운용사·펀드명이 맞는 ${nw.length}건</small></div>
         <ul class="lu-ml">${nw.map((x) => newsLi(x, K2)).join("")}</ul></section>` }); }
     if (m.rs.length) S.push({ id: "lrs", blocks: [tbl("lrs", `${Y} 운용사 로드쇼·세미나`, "운용사 기준(이 펀드만이 아닐 수 있음)", [T_("pd", "기간"), T_("gp", "GP"), T_("kd", "행사", "tag")], m.rs, { compact: 1 })] });
     // 대시보드에서 원본 시트 열기(찾기 칸에 이 펀드 표기)
@@ -912,7 +911,7 @@ const Lineup = (() => {
     };
     const now = c.list.filter((x) => !isOld(x.hit[0][1])), old = c.list.filter((x) => isOld(x.hit[0][1]));
     const ksTxt = c.ks.filter((k) => k !== OE).map(shortK).join("·");
-    return `<section class="blk pnl lu-fit"><div class="bh"><h3>제안 후보 기관</h3><small class="bu">이 펀드 전략(${h(ksTxt)}${c.ks.includes(OE) ? " · 오픈엔드" : ""})에 진행·관심·약정 신호가 있는 기관 ${c.list.length}곳 · 최근 6개월 ${now.length}곳${c.skip ? ` · 이미 약정한 ${c.skip}곳 뺌` : ""} · 누르면 기관 상세</small></div>
+    return `<section class="blk pnl lu-fit"><div class="bh"><h3>제안 후보 기관</h3><small class="bu">이 펀드 전략(${h(ksTxt)}${c.ks.includes(OE) ? " · 오픈엔드" : ""})에 진행·관심·약정 신호가 있는 기관 ${c.list.length}곳 · 최근 6개월 ${now.length}곳${c.skip ? ` · 이미 약정한 ${c.skip}곳 뺌` : ""}</small></div>
       ${now.length ? `<ul class="lu-ml">${now.map(row).join("")}</ul>` : `<p class="dd-none">최근 6개월 안의 신호는 없습니다.</p>`}
       ${old.length ? `<ul class="lu-ml lu-old" hidden>${old.map(row).join("")}</ul><button type="button" class="btn sm lu-fmore">6개월 넘은 신호 ${old.length}곳 더 보기</button>` : ""}</section>`;
   }

@@ -515,7 +515,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('지난 방문 이후 새 미팅 NEW 표시', (await page.locator('#mList .badge.new').count()) === 2 && await page.locator('#mNewOnly').isVisible());
   ok('추가 버튼 숨김(읽기 전용)', !(await page.locator('#mNew').isVisible()));
   const theme = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor].join(' '));
-  ok('기본은 라이트 모드(휴대폰이 다크여도)', (await theme()) === 'light rgb(242, 241, 239)');
+  ok('기본은 라이트 모드(휴대폰이 다크여도)', (await theme()) === 'light rgb(255, 255, 255)');
   await page.click('#themeBtn');
   ok('다크 모드로 전환', (await theme()) === 'dark rgb(27, 25, 21)');
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-list.png`) });
@@ -526,12 +526,16 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-detail.png`) });
 
   const tabSel = vp.width < 760 ? '.bnav button' : '.tab';
+  const openTab = async (k) => {   // 휴대폰 아래 메뉴는 여섯 탭 + '전체' — 나머지 탭은 '전체'를 펼쳐서
+    const b = page.locator(`${tabSel}[data-tab="${k}"]`);
+    if (vp.width < 760 && !(await b.isVisible())) await page.click('#bnAll');
+    await b.click(); };
   ok('약어 사전 탭 없음', (await page.locator('[data-tab="glossary"]').count()) === 0);
   for (const t of ['orgs', 'demand', 'people']) {
-    await page.locator(`${tabSel}[data-tab="${t}"]`).click();
+    await openTab(t);
     ok(`${t} 탭`, await page.locator(`#p-${t}`).isVisible());
   }
-  await page.locator(`${tabSel}[data-tab="demand"]`).click();
+  await openTab("demand");
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-demand.png`) });
   { // 수요판(2026-12-21): 칸을 누르면 칸 옆 근거 창(휴대폰은 아래 시트) — 근거 미팅·기관 보기, Esc 로 닫힘. '최근 6개월만'이면 오래된 신호는 숨김
     if (vp.width < 760) await page.locator('#dMx').click();
@@ -561,7 +565,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   }
 
   // 태핑 플랜 탭(2027 자산군별 태핑 대상, DB 의 tap): 우선 태핑 표·현재 신호 → 찾기 → 자산군 전환 → 기관 상세(2027 태핑 플랜 줄) → 다시 탭으로
-  await page.locator(`${tabSel}[data-tab="tap"]`).click();
+  await openTab("tap");
   await page.locator('#tpMain .tp-head').waitFor();
   ok('태핑 플랜: 우선 태핑 1곳·현재 신호·근거 미팅', (await page.locator('#tpMain .tp-t tbody tr').count()) === 1 && (await page.textContent('#tpMain .tp-tier.t1')).includes('샘플공제회')
     && (await page.locator('#tpMain .tp-sig .sg').count()) === 1 && (await page.locator('#tpMain [data-gm]').count()) === 1);
@@ -794,7 +798,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await pickSheet('__sum');
 
   // 리서치 탭: 자산군 단추·지표 카드·차트·시사점·국내 LP 수요(수요판 연결), PDF 받기(A4 1쪽)
-  await page.locator(`${tabSel}[data-tab="research"]`).click();
+  await openTab("research");
   await page.locator('#rsMain .rs-seg button').first().waitFor();
   ok('리서치: 자산군 단추·지표 카드·표', (await page.locator('#rsMain .rs-seg button').count()) === 2 && (await page.locator('#rsKpi .kc').count()) === 2
     && (await page.textContent('#rsMain .rs-hl')).includes('가상 종합 헤드라인') && (await page.locator('#rsMain .rs-tbl tbody tr').count()) === 1);
@@ -1088,17 +1092,17 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     const c3 = await page.evaluate(() => [document.querySelector('#luDd .lu-add').textContent, document.querySelector('#luCart b').textContent].join('|'));
     await page.locator('#luDd .dd-h [data-x]').click();
     await page.locator('#luCClr').click();
-    ok("서랍에서도 담기 · '비우기'로 막대 사라짐", c3 === '담음 ✓|담은 펀드 3' && await page.locator('#luCart').isHidden() && (await page.locator('#luBody .lu-add[aria-pressed="true"]').count()) === 0, c3);
+    ok("서랍에서도 담기 · '비우기'로 막대 사라짐", c3 === '담음|담은 펀드 3' && await page.locator('#luCart').isHidden() && (await page.locator('#luBody .lu-add[aria-pressed="true"]').count()) === 0, c3);
     ok('라인업 거르기·담기 뒤 가로 넘침 없음', await noX());
   }
-  // 판매·라인업 펀드 기사(가상 5건): 탭 위 목록 4건 + 더 보기, 판매·라인업 표시, javascript: 주소는 링크로 만들지 않음
+  // 판매·라인업 펀드 기사(가상 5건): 탭 위 목록 3건 + 더 보기, 판매·라인업 표시, javascript: 주소는 링크로 만들지 않음
   if (vp.width < 760) {   // 휴대폰: 목록은 한 줄(건수·최근 기사)로 접혀 있다가 누르면 펼침
     await page.locator('#luNOpen').waitFor({ timeout: 5000 });
     ok('휴대폰 라인업: 펀드 기사는 한 줄로 접힘(누르면 펼침)', /판매·라인업 펀드 기사 5건/.test(await page.textContent('#luNOpen')));
     await page.locator('#luNOpen').click();
   }
   await page.locator('#luNews .lu-news').waitFor({ timeout: 5000 });
-  ok('펀드 기사: 목록 4건 + 1건 더 보기', (await page.locator('#luNews .lu-ml > li').count()) === 4 && /1건 더 보기/.test(await page.locator('#luNMore').textContent()));
+  ok('펀드 기사: 목록 3건 + 2건 더 보기', (await page.locator('#luNews .lu-ml > li').count()) === 3 && /2건 더 보기/.test(await page.locator('#luNMore').textContent()));
   ok('펀드 기사: 영문 기사는 한글 제목·원문 링크(새 창)', (await page.locator('#luNews a.lu-mi[href="https://example.com/news/t1"][target="_blank"]', { hasText: '샘플 캐피탈' }).count()) === 1);
   ok('펀드 기사: 판매·라인업 표시', (await page.locator('#luNews .lu-nf', { hasText: '판매 · Sample Capital' }).count()) === 1 && (await page.locator('#luNews button.lu-nf[data-lno="3"]').count()) === 1);
   await page.locator('#luNMore').click();
@@ -1249,7 +1253,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     ok('탭별 기준일: 대시보드 탭은 대시보드 업데이트·기준일, 오래되면 오래됨', t.includes('대시보드') && t.includes('2026-01-01 09:00') && t.includes('기준일 2026-01-01') && t.includes('오래됨 · 보통 평일 매일')); }
   ok('다크 모드 기억', (await theme()).startsWith('dark'));
   await page.click('#themeBtn');
-  ok('라이트 모드로 되돌리기', (await theme()) === 'light rgb(242, 241, 239)');
+  ok('라이트 모드로 되돌리기', (await theme()) === 'light rgb(255, 255, 255)');
 
   // 읽기 기능: 구분 칩·검색 강조·미리보기·이전/다음·뒤로가기·글자 크기·연락처 링크
   await page.locator(vp.width < 760 ? '.bnav button[data-tab="meetings"]' : '.tab[data-tab="meetings"]').click();
@@ -1273,7 +1277,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       M.forEach((m, i) => { m.source = s0[i]; }); P[0].source = p0; asofBar(); return { t, n, tp }; });
     ok('기준일 줄: 입력 경로별 최근(카톡·직접 입력·메일 서명), 새 미팅 입력이 3주 넘게 없으면 오래됨(하나만)', r.t.includes('입력 카톡 1/15 · 직접 1/10') && r.t.includes('새 미팅 입력') && r.n === 1 && r.tp.includes('메일 서명 반영 1/12')); }
   if (vp.width >= 760) {
-    await page.fill('#mq', ''); await page.locator('body').click({ position: { x: 5, y: 300 } });
+    await page.fill('#mq', ''); await page.evaluate(() => document.activeElement.blur());
     await page.keyboard.press('/');
     ok("PC '/' 키로 검색창", await page.evaluate(() => document.activeElement.id === 'mq'));
   }
@@ -1336,7 +1340,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.goBack();
     ok('뒤로가기: 미팅 → 들어온 기관 상세(미팅 목록 아님)', await until(() => location.hash === '#orgs/sample' && !document.querySelector('#p-orgs').hidden
       && /샘플공제회/.test(document.querySelector('#oMain h2')?.textContent || '') && (innerWidth >= 760 || document.querySelector('#p-orgs').classList.contains('detail'))));
-    await page.locator(`${tabSel}[data-tab="demand"]`).click();
+    await openTab("demand");
     ok('주소: 탭 = #탭', (await hash()) === '#demand');
     await page.goBack();
     ok('뒤로가기: 탭을 바꾼 뒤 = 앞 탭·항목(앱이 닫히지 않음)', await until(() => location.hash === '#orgs/sample' && !document.querySelector('#p-orgs').hidden && document.querySelector('#p-demand').hidden));
@@ -1361,9 +1365,9 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('글자 크기 크게', await page.evaluate(() => document.documentElement.dataset.fs) === 'l');
   await page.click('#fsBtn'); await page.click('#fsBtn');
   { // GP 캘린더(2026-12-22): 달력 막대·날짜 미정 칸·목록·거르기·달 고르기·통합 검색
-    const G = '#gcMain', nav = vp.width < 760 ? '.bnav button' : '.tab';
+    const G = '#gcMain', nav = vp.width < 760 ? '#bnMore button' : '.tab';   // 휴대폰은 '전체'에 든 탭의 끝
     ok('GP 캘린더: 메뉴 맨 아래(끝)', await page.evaluate((q) => { const b = [...document.querySelectorAll(q)]; return b[b.length - 1].dataset.tab === 'gpcal'; }, nav));
-    await page.locator(`${nav}[data-tab="gpcal"]`).click(); await page.locator(`${G} .gc-g`).waitFor();
+    await openTab("gpcal"); await page.locator(`${G} .gc-g`).waitFor();
     const S = () => page.evaluate(() => ({ h: location.hash, mt: document.querySelector('#gcMain .gc-mt h3').textContent, bars: [...document.querySelectorAll('#gcMain .gc-b')].map((b) => b.dataset.gc + '@' + b.style.gridColumn.replace(/ /g, '')), tbd: [...document.querySelectorAll('#gcMain .gc-tbd button')].map((b) => b.dataset.gc), li: [...document.querySelectorAll('#gcMain .gc-list li[data-id]')].map((x) => x.dataset.id), w: document.documentElement.scrollWidth <= innerWidth }));
     const a = await S();
     ok('GP 캘린더: 다음 행사의 달을 열고 정해진 날짜만 막대로, 날짜 미정은 점선 칸', a.h === '#gpcal' && a.mt === '2027년 3월' && a.bars.join() === '2027-a@4/5,2027-c@3/7' && a.tbd.join() === '2027-b' && a.li.join() === '2027-a,2027-b,2027-c,2027-d,2027-e' && a.w, JSON.stringify(a));
@@ -1391,7 +1395,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   }
   { // 지방이전(2026-12-23): 지도 칸 = 기관 수·마우스 말풍선·지역 고르기·검색·기관 화면 연결·통합 검색
     const R = '#rlMain', nav = vp.width < 760 ? '.bnav button' : '.tab', mob = vp.width < 760;
-    await page.locator(`${nav}[data-tab="reloc"]`).click(); await page.locator(`${R} .rl-map svg`).waitFor();
+    await openTab("reloc"); await page.locator(`${R} .rl-map svg`).waitFor();
     const S = () => page.evaluate(() => { const q = (s) => [...document.querySelectorAll('#rlMain ' + s)]; return { h: location.hash, cells: q('.rl-s').length, inv: q('.rl-s.inv').length, hit: q('.rl-s.hit').length, side: document.querySelector('#rlMain .rl-side').textContent.replace(/\s+/g, ' '), w: document.documentElement.scrollWidth <= innerWidth && !q('.rl-side *').some((e) => e.getBoundingClientRect().right > innerWidth + 1) }; });
     const a = await S();
     ok('지방이전: 지도 칸 = 이전 기관 + 서울 잔류, 노란 칸 = 주요 기관(서울 잔류 포함)', a.h === '#reloc' && a.cells === 53 && a.inv === 3 && a.side.includes('주요 기관 3') && a.side.includes('샘플공제') && a.side.includes('가상 잔류은행') && !a.side.includes('가상 감독원') && a.w, JSON.stringify(a));
@@ -1443,7 +1447,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   }
   ok('글자 크기 보통으로 돌아옴', await page.evaluate(() => document.documentElement.dataset.fs) === 'm');
   if (vp.width < 760) {   // 3단계(2026-12-21) 16번: 아래 메뉴 글자 = 글자 크기 설정을 따름 · 알림은 아래 메뉴 위
-    const bf = () => page.evaluate(() => getComputedStyle(document.querySelector('.bnav button')).fontSize);
+    const bf = () => page.evaluate(() => getComputedStyle(document.querySelector('#bnAll')).fontSize);
     const f0 = await bf(); await page.click('#fsBtn'); const f1 = await bf(); await page.click('#fsBtn'); const f2 = await bf(); await page.click('#fsBtn');
     ok(`아래 메뉴 글자 11.5px → 크게·아주 크게 따라 커짐(${f0}·${f1}·${f2})`, f0 === '11.5px' && parseFloat(f1) > 11.5 && parseFloat(f2) >= parseFloat(f1) && (await page.evaluate(() => document.documentElement.dataset.fs)) === 'm');
     await page.evaluate(() => toast('가상 알림'));
@@ -1548,11 +1552,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator('#oDash .dzr', { hasText: 'Test Fund III' }).locator('.dzb[data-fl]').click();
     const fl = await page.locator('#flDd:not([hidden]) #flDdT').textContent({ timeout: 3000 }).catch(() => '');
     await page.keyboard.press('Escape');
-    ok('약정 행 흐름 › → 계약 → 입금 서랍(그 펀드), 닫으면 기관 상세 그대로', fl === 'Test Fund III' && await page.locator('#flDd').isHidden() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
+    ok('약정 행 흐름 → 계약 → 입금 서랍(그 펀드), 닫으면 기관 상세 그대로', fl === 'Test Fund III' && await page.locator('#flDd').isHidden() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
     await page.locator('#oDash .dzb[data-lu="1"]').click();
     const lu = await page.locator('#luDd:not([hidden]) #luDdT').textContent({ timeout: 3000 }).catch(() => '');
     await page.locator('#luDd .dd-h [data-x]').click();
-    ok('약정 행 라인업 › → 펀드 연동 서랍, 닫으면 기관 상세 그대로', lu === 'Sample Fund I' && await page.locator('#luDd').isHidden() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
+    ok('약정 행 라인업 → 펀드 연동 서랍, 닫으면 기관 상세 그대로', lu === 'Sample Fund I' && await page.locator('#luDd').isHidden() && (await page.textContent('#oMain h2')).includes('샘플공제회'));
     const cp = await page.evaluate(async () => { let got = ''; const w = navigator.clipboard.writeText, sh = navigator.share; navigator.clipboard.writeText = async (t) => { got = t; }; navigator.share = undefined;
       document.querySelector('#oBrief').click(); await new Promise((res) => setTimeout(res, 150)); navigator.clipboard.writeText = w; navigator.share = sh; return got; });
     const cl = cp.split('\n');
@@ -1592,7 +1596,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     ok("기관 상세 '운용보고서': 약정한 피투자펀드의 보고서(경유·약정연월·금액·기준일·부실 건수) · 바로가기 약정 다음", r.rp.length === 1
       && r.rp[0] === 'fake-feeder-1q26:약정 · 샘플자산운용 경유 · 2025-06 USD 4M · 1Q26 · 기준일 2026-03-31:Non-accrual 1높음 1중간 2' && r.h.startsWith('약정한 펀드 1개 · 보고서 1개')
       && r.jump.indexOf('rp') === r.jump.indexOf('dz') + 1, JSON.stringify(r));
-    ok("약정 행 '운용보고서 ›'(그 피투자펀드 행에만, 다른 행 단추는 그대로)", r.btn.join('|') === 'Sample Capital · Test Fund III=fl|Demo Partners · Demo Fund II=fl+lu2|Demo Partners · Fake Credit Fund=rp:fake-feeder-1q26:운용보고서 ›|Sample Capital · Sample Fund I=fl+lu1', r.btn.join('|'));
+    ok("약정 행 '운용보고서'(그 피투자펀드 행에만, 다른 행 단추는 그대로)", r.btn.join('|') === 'Sample Capital · Test Fund III=fl|Demo Partners · Demo Fund II=fl+lu2|Demo Partners · Fake Credit Fund=rp:fake-feeder-1q26:운용보고서|Sample Capital · Sample Fund I=fl+lu1', r.btn.join('|'));
     await page.locator('#oRp .rprow').first().click();
     await page.locator('#rpj-lk:not([aria-busy])').waitFor({ timeout: 8000 }).catch(() => {});
     const f = await page.evaluate(() => ({ h2: document.querySelector('#rpMain h2').textContent, hash: location.hash, cnt: document.querySelector('#rpj-lk h3').textContent,
@@ -1928,7 +1932,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   // 처음 보기(2026-12-21): PC = 한눈에, 휴대폰 = 정리 화면(한눈에는 단추로 — 고른 보기는 이 기기에 기억)
   await page.locator('#dzMain .dz-seg button[aria-pressed="true"]').waitFor();
   const firstView = await page.getAttribute('#dzMain .dz-seg button[aria-pressed="true"]', 'data-m');
-  { // 정리 화면 숫자 → 근거 서랍(사용자 요청 2026-12-21 '2단계' 11번): 지표 카드·차트 막대(마우스 = 바로, 손가락 = 말풍선 '근거 ›')·순위 막대
+  { // 정리 화면 숫자 → 근거 서랍(사용자 요청 2026-12-21 '2단계' 11번): 지표 카드·차트 막대(마우스 = 바로, 손가락 = 말풍선 '근거')·순위 막대
     if (vp.width >= 760) await page.locator('#dzMain .dz-seg button[data-m="v"]').click();
     await page.locator('#dzBody .kc.dz-dk').first().waitFor();
     const ddv = async () => { await page.locator('#dd .dd').waitFor({ timeout: 4000 }).catch(() => {});
@@ -1949,7 +1953,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       const t = w.querySelector('.tip'); return { act: t.classList.contains('act') && !t.hidden, go: [...t.querySelectorAll('.tip-go')].map((x) => x.dataset.j).join(), dd: !document.querySelector('#dd') || document.querySelector('#dd').hidden }; });
     await page.locator('#dzBody .tip.act .tip-go[data-j="1"]').click();
     const c2 = await ddv();
-    ok(`차트 막대(손가락) → 말풍선 '근거 ›' → 근거 서랍(${vp.name})`, tp.act && tp.go === '0,1' && tp.dd && !!c2 && c2.t === '발생 · 1월', JSON.stringify({ tp, c2 }));
+    ok(`차트 막대(손가락) → 말풍선 '근거' → 근거 서랍(${vp.name})`, tp.act && tp.go === '0,1' && tp.dd && !!c2 && c2.t === '발생 · 1월', JSON.stringify({ tp, c2 }));
     await page.locator('#dzBody .hb-r.hb-dr:not(.hb-f) .hb-v').first().click();
     const h1 = await ddv();
     ok(`순위 막대 줄 → 그 운용사 근거(운용사별 표 값과 견줌)(${vp.name})`, !!h1 && h1.t === 'Demo Partners' && h1.s.includes('엑셀 값과 일치') && (await page.locator('#dzBody .hb.rank').count()) >= 2
@@ -1958,6 +1962,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   }
   if (vp.width < 760) await page.locator('#dzMain .dz-seg button[data-m="a"]').click();
   await page.locator('#a3 .a3c').first().waitFor();
+  ok(`한눈에: 띠의 기준일 글자가 판 배율을 따름(${vp.name})`, await page.evaluate(() => [...document.querySelectorAll('#a3 .a3c.meta')].every((e) => getComputedStyle(e).fontSize === getComputedStyle(e.querySelector('span')).fontSize)));
   ok(`요약 처음 보기: ${vp.width < 760 ? '휴대폰 = 정리 화면 → 고른 한눈에 기억' : 'PC = 한눈에'}(${vp.name})`, vp.width < 760
     ? firstView === 'v' && (await page.evaluate(() => JSON.parse(localStorage.getItem('kbnote-dzmode') || '{}').__sum)) === 'a' : firstView === 'a');
   ok(`한눈에 칸 누를 수 있음(${vp.name})`, (await page.locator('#a3 .dd-c').count()) >= 8);

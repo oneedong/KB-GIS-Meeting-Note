@@ -76,6 +76,9 @@ jobs:
             node -e "const j=require('./data.enc.json');if(!j.ct||!j.iv||!j.salt||j.meetings||j.people)process.exit(1)" \
               || { echo "::error::data.enc.json 이 암호문 형식이 아닙니다"; exit 1; }
           fi
+      - name: Same design as KB GIS Market (shared files)
+        # 디자인은 두 앱이 항상 같게(사용자 요청 2026-12-24) — kb.css 등 공용 파일이 Market main 과 글자까지 같은지. 순서는 docs/UI.md(Market 먼저 push)
+        run: node scripts/same-design.mjs https://github.com/oneedong/KB-GIS-App
       - uses: actions/setup-node@v5
         with:
           node-version: '22'

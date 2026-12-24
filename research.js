@@ -97,8 +97,8 @@ const Research = (() => {
     }
     const oldApp = !window.KBApp && /; wv\)/.test(navigator.userAgent);   // 안드로이드 앱(WebView)인데 PDF 저장 기능이 없는 옛 버전
     el.innerHTML = `
-      <div class="rs-head"><div class="t"><div class="eyebrow">리서치 · ${h(D.generatedAt || "")} 정리</div><h2>${h(D.title || "리서치")} <small>${h(D.period || "")}</small></h2></div>
-        ${r.pdf ? `<button type="button" class="btn primary rs-pdf" id="rsPdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>PDF 받기 <small>A4 1쪽</small></button>` : ""}</div>
+      <header class="k-hd rs-head"><div><h2>${h(D.title || "리서치")}</h2><p class="k-lead"><b>${h(D.period || "")}</b> · ${h(D.generatedAt || "")} 정리</p></div>
+        ${r.pdf ? `<button type="button" class="btn rs-pdf" id="rsPdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>PDF 받기 <small>A4 1쪽</small></button>` : ""}</header>
       <div class="utabs rs-seg" role="group" aria-label="자산군">${tabs}</div>
       ${oldApp && r.pdf ? `<p class="rs-warn">이 앱 버전은 PDF 저장을 지원하지 않습니다. <a href="./install.html">설치 페이지</a>에서 새 버전을 받아 그대로 설치해 주세요(기존 앱 위에 설치됩니다).</p>` : ""}
       <div class="rs-ttl"><h3>${h(r.name)}${r.en ? ` <small>${h(r.en)}</small>` : ""}</h3><p class="rs-hl">${h(r.headline || "")}</p></div>
@@ -131,7 +131,7 @@ const Research = (() => {
       const chip = (x) => `<button type="button" class="rs-luf" data-lu="${x.f.no}" title="${h(x.f.fund)} — 펀드 연동 정보(약정 기관·수수료·관련 미팅)"><b>${h(x.f.fund)}</b><small>${h([x.f.gp, x.hit.join(" · ")].filter(Boolean).join(" · "))}</small>${Lineup.pill(x.f)}</button>`;
       const show = luAll ? fs : fs.slice(0, LU_N);
       el.hidden = false;
-      el.innerHTML = `<div class="rs-dmh"><b>라인업 펀드</b><span>이 자산군 전략과 맞는 모집 중·상시 모집·모집 예정 ${fs.length}개 · 누르면 펀드 연동 정보</span></div>
+      el.innerHTML = `<div class="rs-dmh"><b>라인업 펀드</b><span>이 자산군 전략과 맞는 모집 중·상시 모집·모집 예정 ${fs.length}개</span></div>
         <div class="rs-lus">${show.map(chip).join("")}</div>${fs.length > LU_N ? `<button type="button" class="btn sm rs-lum" id="rsLuMore">${luAll ? "접기" : `${fs.length - LU_N}개 더 보기`}</button>` : ""}`;
       $$("[data-lu]", el).forEach((b) => b.onclick = () => Lineup.openLink(+b.dataset.lu));
       const mb = $("#rsLuMore", el); if (mb) mb.onclick = () => { luAll = !luAll; luFill(r); };

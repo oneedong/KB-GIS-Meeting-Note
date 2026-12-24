@@ -27,6 +27,7 @@
   // 그리기 전에 정해야 깜빡이지 않는다.
   (function () { var t = 'light', f = 'm'; try { t = localStorage.getItem('kbnote-theme') || 'light'; f = localStorage.getItem('kbnote-fs') || 'm'; } catch (e) {} document.documentElement.dataset.theme = t; document.documentElement.dataset.fs = f; })();
 </script>
+<link rel="stylesheet" href="./kb.css">
 <link rel="stylesheet" href="./app.css">
 <link rel="stylesheet" href="./dash.css">
 <link rel="stylesheet" href="./research.css">
@@ -47,7 +48,6 @@
     <div class="logo" data-reload role="button" tabindex="0" title="새로고침" aria-label="새로고침 — KB증권 GIS"><svg class="kbl" viewBox="0 0 2040 490" aria-hidden="true"><use href="#kblogo"/></svg><h1 class="gis">GIS</h1></div>
     <div class="hsearch" id="hsearch" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input id="gsq" type="search" placeholder="전체 검색 — 미팅·기관·인물·대시보드·리서치·운용보고서·라인업" aria-label="통합 검색 (미팅·기관·인물·대시보드·리서치·운용보고서·라인업)" autocomplete="off" enterkeyhint="search"><kbd class="hs-k" aria-hidden="true">Ctrl K</kbd><button class="hs-x" id="gsClose" type="button">닫기</button></div>
     <div class="hr">
-      <div class="meta-r"><div class="stats" id="stats">불러오는 중…</div><div class="asof" id="asof"></div></div>
       <button class="iconbtn prtbtn" id="printBtn" type="button" aria-label="이 화면 인쇄·PDF" title="이 화면 인쇄·PDF (A4)"><svg viewBox="0 0 24 24"><path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8.5" rx="1.5"/><path d="M7 13.5h10V21H7z"/></svg></button>
       <button class="iconbtn fsbtn" id="fsBtn" type="button" aria-label="글자 크기" title="글자 크기"><span aria-hidden="true">가</span></button>
       <button class="iconbtn" id="themeBtn" type="button" aria-label="다크 모드로" title="다크 모드로"><svg class="moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.6 7.6 0 0 1 9.4 4.5a7.6 7.6 0 1 0 10.1 10.1z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5"/></svg></button>
@@ -60,7 +60,7 @@
     <button class="tab" role="tab" data-tab="dash" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-b="대시보드">대시보드</span></button>
     <button class="tab" role="tab" data-tab="orgs" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01"/></svg><span data-b="기관">기관</span></button>
     <button class="tab" role="tab" data-tab="people" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-b="인물·조직도">인물·조직도</span></button>
-    <button class="tab" role="tab" data-tab="demand" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span data-b="전략 수요판">전략 수요판</span></button>
+    <button class="tab" role="tab" data-tab="demand" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 4.5h16v15H4zM4 9.5h16M9.5 4.5v15M4 14.5h16"/></svg><span data-b="전략 수요판">전략 수요판</span></button>
     <button class="tab" role="tab" data-tab="tap" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span data-b="태핑 플랜">태핑 플랜</span></button>
     <button class="tab" role="tab" data-tab="research" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4"/></svg><span data-b="리서치">리서치</span></button>
     <button class="tab" role="tab" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 3.5h6v3H9zM7.5 5H5v16h14V5h-2.5"/><path d="m9 13.5 2 2 4-4.5"/></svg><span data-b="운용보고서">운용보고서</span></button>
@@ -71,8 +71,8 @@
 </div></header>
 
 <div class="page">
-  <!-- 탭별 데이터 기준일 한 줄(app.js asofBar) -->
-  <div class="asofln" id="asofLn" role="status" hidden></div>
+  <!-- 쪽 머리: 탭 이름 + 건수·기준일 한 줄(app.js setTab·stats·asofBar). 제 머리를 그리는 탭(대시보드·지방이전 등)에서는 자료가 오래됐을 때 그 줄만 보인다 -->
+  <header class="k-hd pghd db" id="pgHd"><div><h2 id="pgT">미팅노트</h2><div class="k-lead"><span class="stats" id="stats">불러오는 중…</span><div class="asofln" id="asofLn" role="status" hidden></div></div></div></header>
   <!-- 미팅노트 -->
   <section id="p-meetings" class="split">
     <aside class="side">
@@ -85,11 +85,11 @@
         <select id="mFlag" class="opt"><option value="">표시 전체</option><option value="원문 잘림">원문 잘림(보완 필요)</option><option value="내부용">내부용</option><option value="확인">이름·날짜 확인 필요</option></select>
       </div>
       <div class="quick" id="mQuick" role="group" aria-label="빠른 선택">
-        <button class="qbtn new" id="mNewOnly" type="button" hidden>새 소식 <span></span></button><button class="qbtn star" id="mStarOnly" type="button" aria-pressed="false" title="★ 표시한 미팅·기관 모아 보기 (이 기기에만 저장)">★ 관심 <span></span></button><button class="qbtn act" id="mActOnly" type="button" aria-pressed="false" title="다음 액션이 적힌 미팅만">다음 액션 <span></span></button><span class="qsep" aria-hidden="true"></span>
+        <button class="qbtn new" id="mNewOnly" type="button" hidden>새 소식 <span></span></button><button class="qbtn star" id="mStarOnly" type="button" aria-pressed="false" title="★ 표시한 미팅·기관 모아 보기 (이 기기에만 저장)">관심 <span></span></button><button class="qbtn act" id="mActOnly" type="button" aria-pressed="false" title="다음 액션이 적힌 미팅만">다음 액션 <span></span></button><span class="qsep" aria-hidden="true"></span>
         <span class="seg qseg" role="group" aria-label="구분"><button class="qbtn" type="button" data-cat="">전체</button><button class="qbtn" type="button" data-cat="LP">LP</button><button class="qbtn" type="button" data-cat="GP">GP</button><button class="qbtn" type="button" data-cat="시장정보">시장정보</button><button class="qbtn" type="button" data-cat="내부">내부</button></span>
         <button class="qbtn ftog" id="mFt" type="button">필터</button>
       </div>
-      <div class="count"><span id="mCnt">불러오는 중…</span><span class="seg sm actby" id="mActBy" role="group" aria-label="다음 액션 묶기" hidden><button type="button" data-by="date">날짜순</button><button type="button" data-by="org">기관별</button></span><button class="qbtn" id="mActAll" type="button" aria-pressed="false" title="같은 기관과 그 뒤에 미팅한 다음 액션도 보기" hidden>후속 있음 <span></span></button><select id="mJump" class="jump" aria-label="월 이동" hidden></select><button class="btn sm primary" id="mNew" type="button">+ 미팅 추가</button></div>
+      <div class="count"><span id="mCnt">불러오는 중…</span><span class="seg sm actby" id="mActBy" role="group" aria-label="다음 액션 묶기" hidden><button type="button" data-by="date">날짜순</button><button type="button" data-by="org">기관별</button></span><button class="qbtn" id="mActAll" type="button" aria-pressed="false" title="같은 기관과 그 뒤에 미팅한 다음 액션도 보기" hidden>후속 있음 <span></span></button><select id="mJump" class="jump" aria-label="월 이동" hidden></select><button class="btn sm" id="mNew" type="button">+ 미팅 추가</button></div>
       <div class="list" id="mList"><div class="empty">미팅노트를 불러오는 중입니다.</div></div>
     </aside>
     <main class="main" id="mMain"><div class="empty">왼쪽에서 미팅을 선택하세요.</div></main>
@@ -104,7 +104,7 @@
         <select id="oGroup" aria-label="그룹" hidden><option value="">그룹 전체</option></select>
         <select id="oSort" aria-label="정렬"><option value="">최근 미팅순</option><option value="quiet">오래 안 만난 순</option><option value="name">이름순</option><option value="usd">약정 많은 순</option></select>
       </div>
-      <div class="count"><span id="oCnt"></span><button class="qbtn" id="oQuiet" type="button" aria-pressed="false" title="진행·관심 신호나 대시보드 약정이 있는데 180일 넘게 미팅이 없는 LP">6개월 무미팅 <span></span></button><button class="qbtn star" id="oStarOnly" type="button" aria-pressed="false" title="★ 표시한 기관만 (이 기기에만 저장)">★ 관심 <span></span></button><button class="btn sm" id="oNew" type="button">+ 기관 추가</button></div>
+      <div class="count"><span id="oCnt"></span><button class="qbtn" id="oQuiet" type="button" aria-pressed="false" title="진행·관심 신호나 대시보드 약정이 있는데 180일 넘게 미팅이 없는 LP">6개월 무미팅 <span></span></button><button class="qbtn star" id="oStarOnly" type="button" aria-pressed="false" title="★ 표시한 기관만 (이 기기에만 저장)">관심 <span></span></button><button class="btn sm" id="oNew" type="button">+ 기관 추가</button></div>
       <div class="list" id="oList"></div>
     </aside>
     <main class="main" id="oMain"><div class="empty">왼쪽에서 기관을 선택하세요.</div></main>
@@ -118,9 +118,9 @@
       <input id="dq" type="search" placeholder="기관 검색">
       <button class="qbtn" id="dRecent" type="button" aria-pressed="false" title="6개월(180일) 안의 신호만 보기 — 오래된 신호는 숨김">최근 6개월만</button>
     </div>
-    <div class="legend" id="legend" style="margin-bottom:10px"></div>
+    <div class="legend" id="legend" style="margin-bottom:12px"></div>
     <div id="dBody"></div>
-    <p class="basis" style="margin-top:10px">시그널은 미팅노트 최신 발언을 기준으로 정리한 추정치입니다. 기관 탭에서 수정하면 바로 반영됩니다. 칸을 누르면 근거·날짜·근거 미팅이 보입니다. 전략 머리 숫자 = 진행·관심·약정 기관 수(· 뒤 = 그중 최근 6개월).</p>
+    <p class="basis" style="margin-top:12px">신호는 미팅노트의 최신 발언을 기준으로 정리한 추정치입니다. 전략 이름 아래 숫자는 진행·관심·약정 기관 수이고, 가운뎃점 뒤는 그중 최근 6개월입니다.</p>
   </section>
 
   <!-- 태핑 플랜(2027 자산군별 태핑 대상, 데이터는 DB 의 tap) -->
@@ -198,18 +198,25 @@
 </div>
 <button class="fab" id="fab" type="button" aria-label="미팅 추가" hidden>+</button>
 <button class="topbtn" id="topBtn" type="button" aria-label="맨 위로" title="맨 위로" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+<!-- 휴대폰 아래 메뉴: 일곱 칸(KB GIS Market 과 같음) — 나머지 탭은 '전체' 를 누르면 위로 펼쳐진다 -->
+<div class="bn-bg" id="bnBg" hidden></div>
 <nav class="bnav" aria-label="보기">
-  <button type="button" data-tab="meetings" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>미팅</button>
-  <button type="button" data-tab="dash" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>대시보드</button>
-  <button type="button" data-tab="orgs" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01"/></svg>기관</button>
-  <button type="button" data-tab="people" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>인물</button>
-  <button type="button" data-tab="demand" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>수요판</button>
-  <button type="button" data-tab="tap" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>태핑</button>
-  <button type="button" data-tab="research" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4"/></svg>리서치</button>
-  <button type="button" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 3.5h6v3H9zM7.5 5H5v16h14V5h-2.5"/><path d="m9 13.5 2 2 4-4.5"/></svg>보고서</button>
-  <button type="button" data-tab="lineup" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>라인업</button>
-  <button type="button" data-tab="reloc" aria-selected="false" aria-label="지방이전" title="지방이전"><svg viewBox="0 0 24 24"><path d="M12 21s-6.7-6-6.7-11.1a6.7 6.7 0 0 1 13.4 0C18.7 15 12 21 12 21z"/><circle cx="12" cy="9.9" r="2.4"/></svg>이전</button>
-  <button type="button" data-tab="gpcal" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15v14.5h-15zM4.5 10h15M8.5 3v4M15.5 3v4"/><path d="M8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17h.01M12 17h.01"/></svg>캘린더</button>
+  <div class="bn-m" id="bnMore" hidden>
+    <button type="button" data-tab="demand" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 4.5h16v15H4zM4 9.5h16M9.5 4.5v15M4 14.5h16"/></svg>전략 수요판</button>
+    <button type="button" data-tab="tap" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>태핑 플랜</button>
+    <button type="button" data-tab="research" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4"/></svg>리서치</button>
+    <button type="button" data-tab="reloc" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 21s-6.7-6-6.7-11.1a6.7 6.7 0 0 1 13.4 0C18.7 15 12 21 12 21z"/><circle cx="12" cy="9.9" r="2.4"/></svg>지방이전</button>
+    <button type="button" data-tab="gpcal" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15v14.5h-15zM4.5 10h15M8.5 3v4M15.5 3v4"/><path d="M8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17h.01M12 17h.01"/></svg>GP 캘린더</button>
+  </div>
+  <div class="bn-r">
+    <button type="button" data-tab="meetings" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>미팅</button>
+    <button type="button" data-tab="dash" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>대시보드</button>
+    <button type="button" data-tab="orgs" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01"/></svg>기관</button>
+    <button type="button" data-tab="people" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>인물</button>
+    <button type="button" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 3.5h6v3H9zM7.5 5H5v16h14V5h-2.5"/><path d="m9 13.5 2 2 4-4.5"/></svg>보고서</button>
+    <button type="button" data-tab="lineup" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>라인업</button>
+    <button type="button" id="bnAll" aria-selected="false" aria-expanded="false" aria-controls="bnMore"><svg viewBox="0 0 24 24"><path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/></svg>전체</button>
+  </div>
 </nav>
 <div class="toast" id="toast" hidden></div>
 <div class="fresh" id="fresh" role="status" hidden><span class="fr-t"></span><button type="button" class="fr-go">반영</button><button type="button" class="fr-x" aria-label="알림 닫기" title="닫기">×</button></div>

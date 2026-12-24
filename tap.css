@@ -1,119 +1,114 @@
-/* 태핑 플랜 탭(2026-11-27) — 표 중심. PC 는 한 줄 표, 휴대폰은 같은 표를 카드처럼 */
-.tp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:10px}
-.tp-head h2{margin:2px 0 0;font:700 21px/1.3 var(--f-display)}
-.tp-bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;margin-bottom:12px}
+/* 태핑 플랜 탭(2026-11-27) — 요약 + 때별 일정, 그 아래 구분별 표. 휴대폰은 같은 표를 줄마다 풀어 보인다. 색·탭·표 모양은 kb.css */
+.tp-bar{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
 .tp-bar>.utabs{flex:1 1 auto}
-.tp-tools{display:flex;gap:8px;flex-wrap:wrap}
-.tp-tools select,.tp-tools input{font:inherit;font-size:13.5px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:6px 10px;min-height:34px}
+.tp-tools{display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center}
 .tp-tools select{width:auto}
-.tp-tools input{width:260px}
-.tp-top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-bottom:16px;align-items:start}
-.tp-box{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px}
-.tp-box h3,.tp-tier h3{margin:0 0 8px;font:700 14.5px/1.35 var(--f-body)}
-.tp-box h3 small,.tp-tier h3 small{font-weight:500;font-size:12px;color:var(--muted);margin-left:6px}
-.tp-sum{margin:0;padding-left:18px;font-size:13.5px;line-height:1.6}
-.tp-sum li{margin:2px 0}
-.tp-sched{width:100%;border-collapse:collapse;font-size:13px}
-.tp-sched td{padding:5px 6px;border-top:1px solid var(--line);vertical-align:top}
-.tp-sched tr:first-child td{border-top:0}
-.tp-sched td.w{white-space:nowrap;font-weight:700;color:var(--muted);width:1%}
-.tp-sched td.o{font-weight:600;width:32%}
-.tp-tier{margin:0 0 18px}
-.tp-tg{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.tp-tools input{width:250px}
+.tp-seg .tp-cv{margin-left:14px}
+.tp-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:26px 40px;margin-bottom:34px;align-items:start}
+.tp-box h3,.tp-tier h3{margin:0;padding-bottom:7px;border-bottom:1.5px solid var(--rule);font:700 16px/1.45 var(--f-display)}
+.tp-box h3 small,.tp-tier h3 small{font:500 12.5px/1.5 var(--f-body);color:var(--muted);margin-left:8px}
+.tp-sum{margin:0;padding:0;list-style:none;counter-reset:s;font-size:14px;line-height:1.7}
+.tp-sum li{counter-increment:s;display:grid;grid-template-columns:22px minmax(0,1fr);padding:9px 0;border-bottom:1px solid var(--line)}
+.tp-sum li::before{content:counter(s);font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+/* 일정: 때(12월·2027 1Q·수시)마다 묶어 두 단으로 */
+.tp-sched{columns:2 230px;column-gap:28px}
+.tp-sg1 li{break-inside:avoid}
+.tp-sg1 h4{break-after:avoid;margin:0;padding:9px 0 7px;font:700 13.5px/1.5 var(--f-display);border-bottom:1px solid var(--rule)}
+.tp-sg1 ul{list-style:none;margin:0;padding:0}
+.tp-sg1 li{padding:7px 0 8px;border-bottom:1px solid var(--line);font-size:13px;line-height:1.6;color:var(--muted)}
+.tp-sg1 li b{display:block;font-weight:700;font-size:13.5px;color:var(--fg)}
+.tp-tier{margin:0 0 30px}
+.tp-tg{all:unset;cursor:pointer;display:flex;width:100%;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
 .tp-tg:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:2px}
 .tp-tg b{font-weight:700;color:var(--fg)}
-.tp-tg::after{content:"접기";font:500 11.5px var(--f-body);color:var(--muted);margin-left:4px}
+.tp-tg::after{content:"접기";font:500 12.5px var(--f-body);color:var(--muted);margin-left:auto}
 .tp-tier.closed .tp-tg::after{content:"펼치기"}
-.tp-n{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:2px;border:1px solid var(--line);font:700 12px var(--f-body);color:var(--fg)}
-.tp-tier.t1 .tp-n{background:var(--kb-yellow);border-color:var(--kb-yellow);color:#2A2621}
-.tp-tw{border:1px solid var(--line);border-radius:2px;overflow:hidden;background:var(--panel)}
-.tp-t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;line-height:1.5}
-.tp-t th{background:var(--head);text-align:left;font-weight:600;font-size:12px;color:var(--muted);padding:8px 8px 7px;border-bottom:1px solid var(--rule)}
-.tp-t td{padding:8px;border-top:1px solid var(--line);vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
-.tp-t tbody tr:first-child td{border-top:0}
+.tp-n{display:inline-block;min-width:13px;font:800 16px/1.4 var(--f-display);color:var(--muted)}
+.tp-tier.t1 .tp-n{color:var(--fg);box-shadow:inset 0 -.45em 0 var(--kb-yellow)}
+.tp-t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;line-height:1.6}
+.tp-t th{text-align:left;font-weight:600;font-size:12.5px;color:var(--muted);padding:9px 14px 8px 0;border-bottom:1px solid var(--line)}
+.tp-t td{padding:10px 14px 11px 0;border-bottom:1px solid var(--line);vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
+.tp-t :is(th,td):last-child{padding-right:0}
+.tp-t tbody tr:hover td{background:var(--hover)}
 .tp-t th:nth-child(1){width:12%} .tp-t th:nth-child(2){width:10%} .tp-t th:nth-child(3){width:23%} .tp-t th:nth-child(4){width:18%}
 .tp-t th:nth-child(5){width:7%} .tp-t th:nth-child(6){width:12%} .tp-t th:nth-child(7){width:12%} .tp-t th:nth-child(8){width:6%}
-.tp-o .link{font-weight:700;text-align:left}
-.tp-o small{display:block;color:var(--muted);font-size:11.5px}
-.tp-hear{display:inline-block;margin-left:5px;font:600 10.5px/15px var(--f-body);padding:0 4px;border-radius:2px;border:1px solid var(--line);color:var(--muted);vertical-align:1px}
+.tp-o .link{font-weight:700;text-align:left;text-decoration:none}
+.tp-o .link:hover{text-decoration:underline}
+.tp-o small{display:block;color:var(--muted);font-size:12.5px}
+.tp-hear{margin-left:6px;font:500 12px var(--f-body);color:var(--muted)}
 .tp-st{font-weight:600}
 .tp-cond,.tp-when{color:var(--muted)}
-.tp-sg{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px;margin:0 4px 3px 0;max-width:100%}
-.tp-sg .sg{font-size:11.5px}
-.tp-sg small{color:var(--muted);font-size:11px}
-.tp-src{display:inline-block;margin:0 6px 2px 0;font-size:12.5px}
-.tp-none{color:var(--muted);font-size:13px;padding:10px 12px;border:1px dashed var(--line);border-radius:2px}
-.tp-ex{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
-.tp-exi{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:8px 10px;font-size:13px}
-.tp-exi .link{font-weight:700}
-.tp-exi small{color:var(--muted);margin-left:5px;font-size:11.5px}
-.tp-exi>div{margin-top:4px}
-@media (min-width:1600px){.tp-t{font-size:13.5px}}
+.tp-sg{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 5px;margin:0 0 2px;max-width:100%}
+.tp-sg small{flex:none;white-space:nowrap;color:var(--muted);font-size:12px}
+.tp-src{display:inline-block;margin:0 8px 2px 0;font-size:13px}
+.tp-none{color:var(--muted);font-size:13.5px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tp-ex{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 28px}
+.tp-exi{border-bottom:1px solid var(--line);padding:9px 0 10px;font-size:13.5px}
+.tp-exi .link{font-weight:700;text-decoration:none}
+.tp-exi .link:hover{text-decoration:underline}
+.tp-exi small{color:var(--muted);margin-left:6px;font-size:12.5px}
+.tp-exi>div{margin-top:3px}
 @media (max-width:1100px){.tp-top{grid-template-columns:1fr}}
-/* 휴대폰: 표 줄 → 카드(칸 이름을 앞에) */
+/* 기관별 콜 리스트(사용자 요청 2026-12-21 '2단계' 10번) — 자산군을 넘어 기관마다 한 줄 */
+.tp-cnt{margin:0 0 12px;font-size:13.5px;color:var(--muted)}
+.tp-cnt b{color:var(--fg)}
+.tp-cnt .old,.tp-lm small.old{color:var(--warn);font-weight:600}
+.tp-call{border-top:1.5px solid var(--rule)}
+.tp-call th:nth-child(1){width:13%} .tp-call th:nth-child(2){width:15%} .tp-call th:nth-child(3){width:16%} .tp-call th:nth-child(4){width:21%}
+.tp-call th:nth-child(5){width:11%} .tp-call th:nth-child(6){width:19%} .tp-call th:nth-child(7){width:52px}
+.tp-cp{white-space:nowrap}
+/* 자산군·구분: 네모 색 = 구분(1 우선 노랑, 4 제외 빈 네모) */
+.tp-ch{appearance:none;display:flex;align-items:baseline;gap:5px;border:0;background:none;color:var(--fg);font:600 13px/1.65 var(--f-body);padding:0;cursor:pointer}
+.tp-ch::before{content:"";flex:none;align-self:center;width:8px;height:8px;background:var(--dot)}
+.tp-ch.t1::before{background:var(--kb-yellow)}
+.tp-ch.t4{color:var(--muted);font-weight:500}.tp-ch.t4::before{background:none;box-shadow:inset 0 0 0 1px var(--rule)}
+.tp-ch b{font-weight:700}
+.tp-ch small{font-weight:500;font-size:12px;color:var(--muted)}
+.tp-ch:hover{text-decoration:underline;text-decoration-color:var(--kb-yellow);text-decoration-thickness:2px;text-underline-offset:4px}
+.tp-ch:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
+.tp-call .tp-st>div,.tp-call .tp-act>div{position:relative;margin:0 0 3px;padding-left:44px}
+.tp-call .tp-st small,.tp-call .tp-act small{position:absolute;left:0;top:.1em;font-size:12px;font-weight:500;color:var(--muted)}
+.tp-call .tp-act{color:var(--fg)}
+.tp-lm .link{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tp-lm small{display:block;color:var(--muted);font-size:12.5px}
+.tp-p{margin:0 0 4px;line-height:1.5}
+.tp-p b{font-weight:600}
+.tp-p small{color:var(--muted);font-size:12px;margin-left:5px}
+.tp-p a{display:inline-block;margin-left:6px;font-size:12.5px;font-variant-numeric:tabular-nums;color:inherit;text-decoration:underline;text-decoration-color:var(--kb-gold);text-underline-offset:3px}
+.tp-cpc{text-align:right}
+.tp-t tr.tp-hit td{background:var(--sel);transition:background .6s}
+/* 휴대폰: 표 줄을 풀어 칸 이름을 앞에 */
 @media (max-width:760px){
-  .tp-head h2{font-size:19px}
   .tp-bar{flex-direction:column;align-items:stretch;flex-wrap:nowrap}   /* 여러 줄 flex 면 줄 폭이 내용 폭(686px)이 되어 페이지가 옆으로 넘침 */
-  .tp-seg{margin:0 -16px;padding:0 8px;max-width:none;min-width:0}   /* 줄 안에서 가로로 밀어 보기(페이지가 옆으로 넘치지 않게) */
+  .tp-seg{margin:0 -16px;padding:0 16px;max-width:none;min-width:0}   /* 줄 안에서 가로로 밀어 보기(페이지가 옆으로 넘치지 않게) */
   .tp-bar>*{min-width:0}
   .tp-tools select{flex:none;min-height:40px}
   .tp-tools input{flex:1;width:auto;min-width:0;min-height:40px}
-  .tp-tw{border:0;background:none;border-radius:0}
   .tp-t,.tp-t tbody,.tp-t tr,.tp-t td{display:block;width:auto}
   .tp-t thead{display:none}
-  .tp-t tr{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:10px 12px;margin-bottom:8px}
-  .tp-t td{border:0;padding:2px 0;font-size:13.5px}
+  .tp-t tr{padding:13px 0 12px;border-bottom:1px solid var(--line)}
+  .tp-t td{border:0;padding:1px 0;font-size:14px}
   .tp-t td:empty{display:none}
-  .tp-t td:not(.tp-o):not(.tp-said)::before{content:attr(data-l);display:inline-block;min-width:62px;margin-right:6px;font-size:11.5px;font-weight:700;color:var(--muted)}
-  .tp-t td.tp-o{font-size:15px;margin-bottom:4px}
+  .tp-t td:not(.tp-o):not(.tp-said)::before{content:attr(data-l);display:inline-block;min-width:66px;margin-right:6px;font-size:12.5px;font-weight:500;color:var(--muted)}
+  .tp-t td.tp-o{font-size:15.5px;margin-bottom:3px}
   .tp-t td.tp-o small{display:inline;margin-left:6px}
   .tp-t td.tp-said{margin-bottom:4px}
   .tp-t td.tp-sig:not(:has(.tp-sg)){display:none}
+  .tp-t td.tp-sig .tp-sg{display:inline-flex;margin-right:10px}
   .tp-t td.tp-srcs:not(:has(button)){display:none}
-}
-/* 기관별 콜 리스트(사용자 요청 2026-12-21 '2단계' 10번) — 자산군을 넘어 기관마다 한 줄 */
-.tp-seg .tp-cv{border-left:2px solid var(--rule)}
-.tp-cnt{margin:-4px 0 10px;font-size:13px;color:var(--muted)}
-.tp-cnt b{color:var(--fg)}
-.tp-cnt .old,.tp-lm small.old{color:var(--warn);font-weight:600}
-.tp-call th:nth-child(1){width:13%} .tp-call th:nth-child(2){width:15%} .tp-call th:nth-child(3){width:16%} .tp-call th:nth-child(4){width:21%}
-.tp-call th:nth-child(5){width:11%} .tp-call th:nth-child(6){width:19%} .tp-call th:nth-child(7){width:68px}
-.tp-cp{white-space:nowrap}
-.tp-cls{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}
-.tp-ch{appearance:none;display:inline-flex;align-items:baseline;gap:3px;border:1px solid var(--line);border-radius:2px;background:var(--panel);color:var(--fg);font:600 12px/1.3 var(--f-body);padding:3px 6px;cursor:pointer}
-.tp-ch b{font-weight:800}
-.tp-ch small{font-weight:500;font-size:11px;color:var(--muted)}
-.tp-ch.t1{background:var(--kb-yellow);border-color:var(--kb-yellow);color:#2A2621}.tp-ch.t1 small{color:#5A4E2E}
-.tp-ch.t4{opacity:.6}
-.tp-ch:hover{border-color:var(--fg)}
-.tp-ch:focus-visible{outline:2px solid var(--kb-yellow);outline-offset:1px}
-.tp-call .tp-st>div,.tp-call .tp-act>div{margin:0 0 3px}
-.tp-call .tp-st small,.tp-call .tp-act small{display:inline-block;min-width:34px;margin-right:4px;font-size:11px;font-weight:700;color:var(--muted)}
-.tp-call .tp-act{color:var(--fg)}
-.tp-lm .link{font-variant-numeric:tabular-nums;white-space:nowrap}
-.tp-lm small{display:block;color:var(--muted);font-size:11.5px}
-.tp-p{margin:0 0 4px;line-height:1.4}
-.tp-p b{font-weight:600}
-.tp-p small{color:var(--muted);font-size:11.5px;margin-left:5px}
-.tp-p a{display:inline-block;margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--s-go);text-decoration:none}
-.tp-p a:hover{text-decoration:underline}
-.tp-cpc{text-align:right}
-.tp-t tr.tp-hit td{background:var(--kb-yellow-bg,rgba(255,188,0,.16));transition:background .6s}
-@media (max-width:760px){
+  .tp-tg small{margin-left:0!important;flex-basis:100%;order:5}
   .tp-call tr{position:relative}
   .tp-call td.tp-o{padding-right:64px}
-  .tp-call td.tp-cpc{position:absolute;top:8px;right:10px;padding:0}
+  .tp-call td.tp-cpc{position:absolute;top:6px;right:0;padding:0}
   .tp-call td.tp-cpc::before{display:none}
-  .tp-call td.tp-cls{display:flex;padding:2px 0 4px}
-  .tp-call td.tp-cls::before{align-self:center}
-  .tp-call .tp-st>div,.tp-call .tp-act>div{display:inline}
-  .tp-call .tp-st>div+div::before,.tp-call .tp-act>div+div::before{content:" · "}
+  .tp-call td.tp-cls{display:flex;flex-wrap:wrap;gap:0 14px;padding:2px 0}
+  .tp-call td.tp-cls::before{display:none!important}
+  .tp-call .tp-ch{min-height:36px;align-items:center}
   .tp-call td.tp-lm small{display:inline;margin-left:6px}
   .tp-call td.tp-pp:not(:has(.tp-p)){display:none}
-  .tp-p{display:block;margin:2px 0 2px 68px}
+  .tp-p{display:block;margin:2px 0 2px 72px}
   .tp-call td.tp-pp::before{float:left}
-  .tp-cnt{margin-top:0}
-  .tp-tools .btn{min-height:40px}
   .tp-tools.call select{flex:1 1 0;min-width:0}
   .tp-tools.call input{order:9;flex:1 1 100%}
 }
