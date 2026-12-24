@@ -127,7 +127,8 @@ $("#bnAll").onclick=()=>bnOpen($("#bnMore").hidden);$("#bnBg").onclick=()=>bnOpe
 addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#bnMore").hidden)bnOpen(false)});
 function setTab(t,push=true,keep=false){if(t!==tab)tabY[tab]=scrollY;tab=t;document.querySelectorAll(".tab,.bnav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t?"true":"false"));
   ["meetings","orgs","demand","tap","people","dash","research","reports","lineup","reloc","gpcal"].forEach(k=>$("#p-"+k).hidden=k!==t);document.body.classList.toggle("dashmode",t==="dash");document.body.classList.toggle("rpmode",t==="reports");
-  const T=PGT[t];$("#pgHd").classList.toggle("db",!!T);if(T)$("#pgT").textContent=T;bnOpen(false);$("#bnAll").setAttribute("aria-selected",String(!!$(`#bnMore [data-tab="${t}"]`)));
+  const T=PGT[t],HD=$("#pgHd"),SD=document.querySelector(`#p-${t}.split>.side`);HD.classList.toggle("db",!!T);if(T)$("#pgT").textContent=T;(SD||document.querySelector(".page")).prepend(HD);   /* 목록이 있는 탭은 쪽 제목도 목록 면 안에 */
+  bnOpen(false);$("#bnAll").setAttribute("aria-selected",String(!!$(`#bnMore [data-tab="${t}"]`)));
   if(!(keep&&painted[t]===uiVer))renderTab();asofBar();window.scrollTo({top:tabY[t]||0});fabSync();if(push)syncUrl(true)}   /* 다른 탭에 다녀와도 보던 자리 그대로 */
 document.querySelectorAll(".tab,.bnav [data-tab]").forEach(b=>b.onclick=()=>{bnOpen(false);if(b.dataset.tab===tab){const sec=$("#p-"+tab);   /* 현재 탭을 다시 누르면: 상세 닫기 → 맨 위로 */
   if(isMob()&&sec&&sec.classList.contains("detail"))closeDetail();else{scrollTo({top:0,behavior:smooth()});const L=sec&&sec.querySelector(".list");if(L)L.scrollTo({top:0,behavior:smooth()})}return}setTab(b.dataset.tab,true,true)});

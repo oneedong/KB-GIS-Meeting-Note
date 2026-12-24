@@ -6,8 +6,9 @@
  *    방금(RECENT 안) 확인한 사본은 기다리지 않는다(알림 뒤 새로 열 때). 네트워크 확인은 HTTP 캐시 + ETag(안 바뀌었으면 304 라 금방).
  *    ?fresh = 네트워크 우선(비밀번호 변경·앱으로 돌아왔을 때 확인) — 달라졌으면 요청한 창에도 알림.
  */
-const CACHE = 'kbnote-v109';
-const DCACHE = 'kbnote-data';
+const CACHE = 'kbnote-v110';
+const DCACHE = 'kbnote-data', FCACHE = 'kb-font-1';   // 글꼴은 KB GIS Market 과 같은 파일 — 바뀔 때만 이름을 올린다(두 앱 함께)
+const FONTS = [400, 600, 700].map((w) => new URL(`./fonts/plex-kr-${w}.woff2`, self.location).href);
 const WAIT = 1200, RECENT = 60e3;
 
 // 설치 때 미리 받아 두는 앱 파일
@@ -68,9 +69,9 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== DCACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    caches.keys()   // 두 앱이 주소(oneedong.github.io)를 함께 써서 캐시 목록도 하나다 — 이 앱의 이름(kbnote-)만 치운다
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('kbnote-') && k !== CACHE && k !== DCACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()).then(() => { seedFonts(); })
   );
 });
 
@@ -81,8 +82,25 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) { event.respondWith(other(req)); return; }
   if (isData(url.pathname)) { const p = data(event, url); event.respondWith(p.then((x) => x.res)); event.waitUntil(p.then((x) => x.after)); return; }
   if (SHELLP.has(url.pathname)) { event.respondWith(shell(req)); return; }
+  if (/\/fonts\/[^/]+\.woff2$/.test(url.pathname)) { event.respondWith(font(req)); return; }
   event.respondWith(netFirst(req));
 });
+
+// 글꼴 세 벌을 뒤에서 미리 저장(다음에 열 때 바로 쓰게). 설치·활성화가 기다리지 않는다 — 못 받으면 font() 가 쓸 때 받는다
+async function seedFonts() {
+  try {
+    const c = await caches.open(FCACHE);
+    await Promise.all(FONTS.map(async (u) => { if (!(await c.match(u))) { const r = await fetch(u); if (r.ok) await c.put(u, r); } }));
+  } catch (e) { /* 다음에 */ }
+}
+// 글꼴: 저장본이 있으면 바로, 없으면 받아서 저장(설치를 막지 않게 SHELL 에는 넣지 않는다 — 받는 동안은 기기 글꼴로 보인다)
+async function font(req) {
+  const c = await caches.open(FCACHE), hit = await c.match(req);
+  if (hit) return hit;
+  const r = await fetch(req);
+  if (r.ok) c.put(req, r.clone()).catch(() => {});
+  return r;
+}
 
 // 앱 파일: 이 버전 캐시에서 바로(없으면 네트워크)
 async function shell(req) {

@@ -517,6 +517,13 @@ ok('CSP 해시 맞음', (() => { try { execFileSync(process.execPath, [join(ROOT
 }
 
 const browser = await chromium.launch();
+// 대시보드 시트 고르기: 왼쪽 메뉴에서는 접힌 묶음을 먼저 편다
+async function dzPick(page, vp, name) {
+  if (vp.width < 760) return page.selectOption('#dzNav .dz-pick select', name);
+  const it = page.locator(`#dzNav .dz-item[data-s="${name}"]`);
+  if (!(await it.isVisible())) await page.locator(`#dzNav [aria-controls="${await it.evaluate((e) => e.parentElement.id)}"]`).click();
+  return it.click();
+}
 for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', width: 1280, height: 860 }]) {
   console.log(`— ${vp.name} ${vp.width}×${vp.height}`);
   // 휴대폰 설정이 다크여도 앱은 라이트로 시작해야 한다
@@ -662,9 +669,20 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     ok(`빈 곳 없는 배치(줄 폭 전체·같은 줄 높이 같음) ${JSON.stringify(lay)}`, lay.narrow === 0 && lay.uneven === 0);
   }
   ok('검증은 어긋날 때만 표시(3/3 일치 → 배지 없음)', (await page.locator('#dzMain .ck').count()) === 0);
-  // 시트 고르기: PC·태블릿은 왼쪽 목록, 휴대폰은 묶음별 선택 상자
-  const pickSheet = (name) => vp.width < 760 ? page.selectOption('#dzNav .dz-pick select', name) : page.locator(`.dz-item[data-s="${name}"]`).click();
+  // 시트 고르기: PC 는 왼쪽 메뉴 '대시보드' 아래(묶음은 접혀 있음), 태블릿은 위 가로 줄, 휴대폰은 묶음별 선택 상자
+  const pickSheet = (name) => dzPick(page, vp, name);
   if (vp.width < 760) ok('휴대폰 시트 선택 상자(묶음별)', (await page.locator('#dzNav .dz-pick optgroup').count()) >= 1 && !(await page.locator('.dz-item').first().isVisible()));
+  // 대시보드 하위 목록은 왼쪽 메뉴 '대시보드' 바로 아래(사용자 요청 2026-12-24) — 묶음을 접고 펴고, 다른 탭에서는 숨는다. 좁아지면 화면 위 가로 줄로
+  if (vp.width >= 1200) {
+    const nv = await page.evaluate(() => { const n = document.querySelector('#dzNav'), t = document.querySelector('.tab[data-tab="dash"]'), g = [...n.querySelectorAll('.dz-grp')];
+      const r = { under: n.previousElementSibling === t && n.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 1, w: n.getBoundingClientRect().right <= document.querySelector('.tabs').getBoundingClientRect().right + 1, folded: g.every((x) => x.getAttribute('aria-expanded') === 'false' && document.getElementById(x.getAttribute('aria-controls')).hidden) };
+      g[0].click(); r.open = !document.getElementById(g[0].getAttribute('aria-controls')).hidden; g[0].click(); r.shut = document.getElementById(g[0].getAttribute('aria-controls')).hidden;
+      setTab('orgs', false); r.gone = !n.getClientRects().length; setTab('dash', false, true); return r; });
+    ok('대시보드 하위 목록이 왼쪽 메뉴 안에(묶음 접기·펴기, 다른 탭에서 숨김)', Object.values(nv).every(Boolean), JSON.stringify(nv));
+    await page.setViewportSize({ width: 1000, height: vp.height });
+    ok('좁은 화면: 하위 목록이 화면 위 가로 줄로', await page.evaluate(() => document.querySelector('#dzNav').parentElement.matches('.dz') && document.querySelector('.dz-item').getClientRects().length > 0));
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+  }
   ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 6);   // 앱에서 만든 쪽(계약 → 입금 흐름)은 빼고 엑셀 시트만
   // 월말 대시보드: 기준 달 드롭다운('2026-09' 꼴, 맨 위 = 최신) → 노랑 줄·그 달 기준일 → 최신으로 (최신과 같은 달은 뺀다)
   const opt = page.locator('#dzAsof option'), pressed = async (i) => (await page.inputValue('#dzAsof')) === (i ? '' : '2025-12');
@@ -1863,7 +1881,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
   await page.locator(vp.width < 760 ? '.bnav button[data-tab="dash"]' : '.tab[data-tab="dash"]').click();
   await page.locator('#dzMain .kc').first().waitFor();
-  const pick = (name) => vp.width < 760 ? page.selectOption('#dzNav .dz-pick select', name) : page.locator(`.dz-item[data-s="${name}"]`).click();
+  const pick = (name) => dzPick(page, vp, name);
   const groups = await page.evaluate(() => [...document.querySelectorAll('#dzNav optgroup')].map((g) => g.label));
   ok(`수수료 입금 내역 묶음(${vp.name})`, groups.includes('수수료 입금 내역') && (await page.locator('#dzNav option[value="외화 수수료 입금 내역 (2025~)"]').count()) === 1);
   // 기관별 약정·약정내역 행에 입금결의일(약정 연결 키로 찾음): 최근 입금결의일(여럿이면 ' 외 n건'), 기간 안에 약정했는데 입금이 없으면 '없음', 펼치면 입금 건
@@ -2003,6 +2021,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok(`한눈에: 띠의 기준일 글자가 판 배율을 따름(${vp.name})`, await page.evaluate(() => [...document.querySelectorAll('#a3 .a3c.meta')].every((e) => getComputedStyle(e).fontSize === getComputedStyle(e.querySelector('span')).fontSize)));
   ok(`요약 처음 보기: ${vp.width < 760 ? '휴대폰 = 정리 화면 → 고른 한눈에 기억' : 'PC = 한눈에'}(${vp.name})`, vp.width < 760
     ? firstView === 'v' && (await page.evaluate(() => JSON.parse(localStorage.getItem('kbnote-dzmode') || '{}').__sum)) === 'a' : firstView === 'a');
+  ok(`한눈에: 쪽 머리에 이미 있는 띠(로고·제목·기준일·환율)는 전체 화면에서만(${vp.name})`, (await page.locator('#a3 .a3c.meta').count()) === 0);
   ok(`한눈에 칸 누를 수 있음(${vp.name})`, (await page.locator('#a3 .dd-c').count()) >= 8);
   await page.locator('#a3 [data-r="1"][data-c="0"]').click();
   await page.locator('#dd .dd').waitFor();
@@ -2109,6 +2128,7 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
   await page.waitForFunction(async () => !!(await (await caches.open('kbnote-data')).match(new URL('data.enc.json', location).href)), null, { timeout: 20000 });
+  ok('글꼴 세 벌을 뒤에서 미리 저장', await page.waitForFunction(async () => (await (await caches.open('kb-font-1')).keys()).length === 3, null, { timeout: 20000 }).then(() => true, () => false));
   // 저장한 사본을 '오래전에 확인한 것'으로(방금 확인한 사본이면 서비스워커가 네트워크를 기다리지 않음) · 앞 요청의 늦은 네트워크 확인이 끝날 때까지 기다림
   const age = () => page.evaluate(async () => { const c = await caches.open('kbnote-data'), k = new URL('data.enc.json', location).href, r = await c.match(k);
     if (r) await c.put(k, new Response(await r.arrayBuffer(), { headers: { 'content-type': 'application/json', 'x-kb-at': '0' } })); });

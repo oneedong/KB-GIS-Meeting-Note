@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const FILES = ['kb.css', 'relo.js', 'relo.css', 'gpk.js', 'gpk.css', 'scripts/same-design.mjs'];
+const FILES = ['kb.css', 'relo.js', 'relo.css', 'gpk.js', 'gpk.css', 'fonts/plex-kr-400.woff2', 'fonts/plex-kr-600.woff2', 'fonts/plex-kr-700.woff2', 'fonts/LICENSE', 'scripts/same-design.mjs'];
 const other = process.argv[2];
 if (!other) { console.error('쓰는 법: node scripts/same-design.mjs <다른 앱의 폴더 또는 저장소 주소>'); process.exit(2); }
 const git = (...a) => execFileSync('git', a, { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64e6 });

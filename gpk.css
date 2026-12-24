@@ -1,49 +1,47 @@
 /* GP 한국 오피스 위계도(gpk.js) — KB GIS·KB GIS Market 공용, 두 저장소에 같은 파일. 폭에 따른 배치는 이 칸의 폭(@container)으로 정한다. 색은 kb.css 의 변수를 따른다(다크 포함) */
 .gk{--g-ink:var(--fg);--g-mute:var(--muted);--g-line:var(--line);--g-ln:var(--faint);--g-rule:var(--rule);--g-bg:var(--bg);--g-y:var(--kb-yellow);--g-gap:32px;--g-w:176px;
-  --g-up:var(--s-go);--g-mv:var(--s-hold);--g-et:var(--s-done);
   container:gk/inline-size;color:var(--g-ink);font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;min-width:0}
 .gk button{font-family:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .gk :focus-visible{outline:2px solid var(--g-y);outline-offset:2px}
 /* 갈래·검색 */
 .gk-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 32px;flex-wrap:wrap;margin-bottom:14px}
 .gk-seg{display:flex;gap:22px;border-bottom:1px solid var(--g-line);flex:none}
-.gk-seg button{border:0;background:none;padding:8px 0 9px;font-size:14.5px;font-weight:500;color:var(--g-mute);position:relative}
+.gk-seg button{border:0;background:none;padding:8px 0 9px;font-size:15px;font-weight:400;color:var(--g-mute);position:relative}
 .gk-seg button[aria-pressed="true"]{font-weight:700;color:var(--g-ink)}
 .gk-seg button[aria-pressed="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--g-y)}
-.gk-seg small{font-size:12px;font-weight:500;color:var(--g-mute)}
-.gk-find{display:flex;align-items:center;flex:0 1 360px;min-width:220px;border-bottom:1.5px solid var(--g-ink)}
+.gk-seg small{font-size:13px;font-weight:400;color:var(--g-mute)}
+.gk-find{display:flex;align-items:center;flex:0 1 360px;min-width:220px;border-bottom:1px solid var(--g-ink)}
 .gk-find svg{width:19px;height:19px;flex:none;fill:none;stroke:var(--g-mute);stroke-width:1.8;stroke-linecap:round}
-.gk .gk-find input{flex:1;min-width:0;width:auto;border:0;border-radius:0;background:none;color:var(--g-ink);font-family:inherit;font-size:15px;font-weight:500;padding:8px;outline:none;-webkit-appearance:none;appearance:none}
+.gk .gk-find input{flex:1;min-width:0;width:auto;border:0;border-radius:0;background:none;color:var(--g-ink);font-family:inherit;font-size:15px;font-weight:400;padding:8px;outline:none;-webkit-appearance:none;appearance:none}
 .gk-find input::-webkit-search-cancel-button{display:none}
 .gk-find:focus-within{border-bottom-color:var(--g-y);box-shadow:0 1px 0 var(--g-y)}
 .gk-x{border:0;background:none;font-size:22px;line-height:1;width:34px;height:34px;color:var(--g-mute)!important}
 /* 위계도: 운용사 | 한국 총괄 | 부문 대표·파트너 | 전무·상무·이사 */
 .gk-hd,.gk-r{display:grid;grid-template-columns:var(--g-w) repeat(3,minmax(0,1fr));column-gap:var(--g-gap)}
-.gk-hd{position:sticky;top:var(--gk-top,0px);z-index:2;padding:9px 0 8px;border-top:1.5px solid var(--g-rule);border-bottom:1px solid var(--g-rule);background:var(--g-bg);color:var(--g-mute);font-size:12.5px;font-weight:600}
+.gk-hd{position:sticky;top:var(--gk-top,0px);z-index:2;padding:9px 0 8px;border-bottom:1px solid var(--g-rule);background:var(--g-bg);color:var(--g-mute);font-size:13px;font-weight:600}
 .gk-r{padding:16px 0 10px;border-bottom:1px solid var(--g-line);align-items:start}
 .gk-f{display:block;width:100%;text-align:left;border:0;background:none;padding:0;font-size:14px}
 .gk-f b{display:block;font-weight:700;font-size:16px;line-height:22px}
-.gk-f span{display:block;font-size:12.5px;line-height:1.45;color:var(--g-mute)}
+.gk-f span{display:block;font-size:13px;line-height:1.45;color:var(--g-mute)}
 .gk-f.go:hover b{text-decoration:underline;text-decoration-color:var(--g-y);text-decoration-thickness:2px;text-underline-offset:4px}
 .gk-t{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0}
 .gk-t h4{display:none}
 .gk-p{position:relative;padding:0 0 6px}
 .gk-n{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px;padding-left:16px;line-height:22px}
-.gk-n i{position:absolute;z-index:1;left:0;top:7px;width:8px;height:8px;background:var(--g-ln)}
-.gk-p.lead .gk-n i{background:var(--g-y)}
-.gk-n b{font-size:14.5px;font-weight:700}
+.gk-n i{display:none}
+.gk-p.lead .gk-n i{display:block;position:absolute;z-index:1;left:0;top:4px;width:4px;height:15px;background:var(--g-y)}   /* 책임자 = 노랑 세로 막대 */
+.gk-n b{font-size:15px;font-weight:700}
 .gk-n>span:not(.gk-c){font-size:13px;color:var(--g-mute)}
-.gk-u{font-size:13px;font-weight:500;padding-left:16px}
-.gk-o{font-size:12.5px;color:var(--g-mute);padding-left:16px}
-.gk-s{font-size:12.5px;color:var(--g-mute);text-decoration:underline;text-decoration-color:var(--g-ln);text-underline-offset:3px;white-space:nowrap}
-.gk-s:hover{color:var(--g-ink);text-decoration-color:var(--g-y)}
+.gk-u{font-size:13px;font-weight:400;padding-left:16px}
+.gk-o{font-size:13px;color:var(--g-mute);padding-left:16px}
+.gk-s{font-size:13px;color:var(--g-mute);white-space:nowrap}
+.gk-s:hover{color:var(--g-ink);text-decoration:underline;text-decoration-color:var(--g-y);text-decoration-thickness:2px;text-underline-offset:4px}
 .gk-p>.gk-s{display:table;margin:1px 0 0 16px}
 .gk-p.vac{color:var(--g-mute);font-size:13px;line-height:22px;padding-left:16px}
 .gk-p.vac>.gk-s{margin-left:0}
-.gk-c{--c:var(--g-et);display:inline-flex;align-items:baseline;gap:5px;font-size:12.5px;font-weight:600;color:var(--c);white-space:nowrap}
-.gk-c::before{content:"";position:relative;top:0;width:7px;height:7px;background:var(--c)}
-.gk-c.up{--c:var(--g-up)}.gk-c.mv{--c:var(--g-mv)}
-/* 이음선(1px): 앞 칸 → 이 칸의 네모(가로), 같은 칸의 여러 사람(세로) — 상자 없이 네모가 마디 */
+.gk-c{display:inline-block;padding:0 6px;border-radius:2px;background:var(--v4);color:var(--v4t);font-size:12px;font-weight:600;line-height:1.6;white-space:nowrap}
+.gk-c.up{background:var(--v2);color:var(--g-ink)}.gk-c.mv{background:var(--v3);color:var(--g-ink)}
+/* 이음선(1px): 앞 칸 → 이 칸의 이름(가로), 같은 칸의 여러 사람(세로) */
 .gk-t:not(.none)::before{content:"";position:absolute;top:11px;left:calc(var(--g-gap)*-1);width:var(--g-gap);height:1px;background:var(--g-ln)}
 .gk-t.pass::before{width:calc(100% + var(--g-gap))}
 .gk-t .gk-p+.gk-p::before{content:"";position:absolute;top:11px;left:calc(var(--g-gap)/-2);width:calc(var(--g-gap)/2);height:1px;background:var(--g-ln)}
@@ -57,20 +55,20 @@
 .gk-left .gk-c,.gk-ol .gk-c{margin:0 5px 0 6px}
 /* 책임자를 확인하지 못한 곳 */
 .gk-open{margin-top:30px}
-.gk-open h3{margin:0;padding-bottom:7px;border-bottom:1.5px solid var(--g-rule);font-size:16px;font-weight:700}
+.gk-open h3{margin:0;padding-bottom:4px;letter-spacing:-.01em;font-size:18px;font-weight:700}
 .gk-open ul{list-style:none;margin:0;padding:0}
-.gk-open li{display:grid;grid-template-columns:var(--g-w) minmax(0,1fr);gap:2px var(--g-gap);padding:10px 0;border-bottom:1px solid var(--g-line);font-size:13.5px}
+.gk-open li{display:grid;grid-template-columns:var(--g-w) minmax(0,1fr);gap:2px var(--g-gap);padding:10px 0;border-bottom:1px solid var(--g-line);font-size:14px}
 .gk-open li>b{font-weight:700}
 .gk-ol{font-size:13px;color:var(--g-mute);margin-top:2px}
 /* 인사 변동 */
-.gk-mv{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--g-rule)}
+.gk-mv{list-style:none;margin:0;padding:0}
 .gk-mv li{display:grid;grid-template-columns:88px 84px 150px minmax(0,1fr);gap:2px 16px;padding:10px 0;border-bottom:1px solid var(--g-line);align-items:baseline}
 .gk-mv time{font-size:13px;color:var(--g-mute);font-variant-numeric:tabular-nums}
-.gk-mv .gk-c{font-size:13px}
+.gk-mv .gk-c{justify-self:start}
 .gk-mf{font-weight:700}
 .gk-mt b{font-weight:700;margin-right:4px}
-.gk-no{margin:0;padding:22px 0;color:var(--g-mute);border-top:1.5px solid var(--g-rule)}
-.gk-ft{margin-top:22px;font-size:12.5px;line-height:1.7;color:var(--g-mute)}
+.gk-no{margin:0;padding:22px 0;color:var(--g-mute)}
+.gk-ft{margin-top:22px;font-size:13px;line-height:1.7;color:var(--g-mute)}
 .gk-ft p{margin:0}
 /* 프로필 안(운용사 하나) */
 .gk.one .gk-r{border:0;padding:4px 0}
@@ -89,12 +87,12 @@
   .gk-f b{font-size:16px;line-height:24px}
   .gk-t{gap:10px;margin-left:4px;padding:8px 0 0 18px;border-left:1px solid var(--g-ln)}
   .gk-t.none,.gk-t.pass{display:none}
-  .gk-t h4{display:block;margin:0 0 -4px;font-size:12.5px;font-weight:600;color:var(--g-mute)}
+  .gk-t h4{display:block;margin:0 0 -4px;font-size:13px;font-weight:600;color:var(--g-mute)}
   .gk-t:not(.none)::before{display:none}
   .gk-t .gk-p::before,.gk-t .gk-p+.gk-p::before{content:"";position:absolute;top:11px;left:-18px;width:18px;height:1px;background:var(--g-ln)}
   .gk-t .gk-p:not(:last-child)::after{display:none}
   .gk-left{margin:0 0 0 4px;padding:10px 0 0 18px;border-left:1px solid var(--g-ln);display:block}
-  .gk-left>span{display:block;font-size:12.5px}
+  .gk-left>span{display:block;font-size:13px}
   .gk-s{padding:4px 0;margin-top:-1px}
   .gk-open li{grid-template-columns:minmax(0,1fr)}
   .gk-mv,.gk-no{border-top:0}

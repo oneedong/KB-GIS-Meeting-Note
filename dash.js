@@ -169,30 +169,43 @@ const Dash = (() => {
   }
 
   // ── 시트 목록 ───────────────────────────────────────────
+  // 넓은 PC(1200px~, 왼쪽 메뉴가 있을 때)는 왼쪽 메뉴의 '대시보드' 바로 아래에 이어 붙이고(사용자 요청 2026-12-24), 좁으면 내용 위로 되돌린다
+  const WIDE = matchMedia("(min-width:1200px)");
+  const opened = new Set();   // 왼쪽 메뉴에서 펼쳐 둔 묶음(지금 보는 시트의 묶음은 늘 펼침)
+  const gname = (g) => String(g || "").replace(/^[①-⑳]\s*/, "");   // 묶음 이름 앞 동그라미 번호는 화면에서 뺀다
+  function placeNav() {
+    const nav = $("#dzNav"), tab = $('.tab[data-tab="dash"]'), dz = $("#p-dash .dz");
+    if (!nav || !tab || !dz) return;
+    const inside = WIDE.matches; nav.classList.toggle("in", inside);
+    if (inside) { if (nav.previousElementSibling !== tab) tab.after(nav); } else if (nav.parentElement !== dz) dz.prepend(nav);
+  }
+  WIDE.addEventListener("change", () => { placeNav(); if (D) paintNav(); });
   function paintNav() {
-    const nav = $("#dzNav");
+    const nav = $("#dzNav"); placeNav();
     let out = `<button type="button" class="dz-item sum" data-s="${SUM}" aria-current="${sel === SUM}">요약</button>`;
-    // 휴대폰: 시트가 많아 가로 칩 대신 묶음별 목록(선택 상자)
+    // 휴대폰: 시트가 많아 가로 줄 대신 묶음별 목록(선택 상자)
     let pick = `<option value="${SUM}"${sel === SUM ? " selected" : ""}>요약</option>`;
-    let g = null;
-    const list = D.sheets.filter((s) => !(s.name === DEMO && hasView(s)));   // 요약이 곧 대시보드 시트
-    list.forEach((s, i) => {
-      if (s.group !== g) {
-        if (g !== null) pick += `</optgroup>`;
-        g = s.group;
-        let n = 0; while (list[i + n] && list[i + n].group === g) n++;   // 묶음 머리 오른쪽 시트 수
-        out += `<div class="dz-grp" role="heading" aria-level="3"><span>${h(g)}</span><i aria-hidden="true">${n}</i></div>`;
-        pick += `<optgroup label="${h(g)}">`;
-      }
-      out += `<button type="button" class="dz-item" data-s="${h(s.name)}" title="${h(s.name)}" aria-current="${sel === s.name}">${h(s.short)}</button>`;
-      pick += `<option value="${h(s.name)}"${sel === s.name ? " selected" : ""}>${h(s.short)}</option>`;
+    const gs = [];
+    D.sheets.filter((s) => !(s.name === DEMO && hasView(s))).forEach((s) => {   // 요약이 곧 대시보드 시트
+      if (!gs.length || gs[gs.length - 1].g !== s.group) gs.push({ g: s.group, L: [] });
+      gs[gs.length - 1].L.push(s);
     });
-    if (g !== null) pick += `</optgroup>`;
+    const inside = nav.classList.contains("in");
+    gs.forEach((x, i) => {
+      const has = x.L.some((s) => s.name === sel), op = !inside || has || opened.has(x.g);
+      out += (inside ? `<button type="button" class="dz-grp" data-g="${h(x.g)}" aria-expanded="${op}" aria-controls="dzg${i}">${h(gname(x.g))}</button>` : `<span class="dz-grp">${h(gname(x.g))}</span>`)
+        + `<div class="dz-sub" id="dzg${i}" role="group" aria-label="${h(gname(x.g))}"${op ? "" : " hidden"}>${x.L.map((s) => `<button type="button" class="dz-item" data-s="${h(s.name)}" title="${h(s.name)}" aria-current="${sel === s.name}">${h(s.short)}</button>`).join("")}</div>`;
+      pick += `<optgroup label="${h(gname(x.g))}">${x.L.map((s) => `<option value="${h(s.name)}"${sel === s.name ? " selected" : ""}>${h(s.short)}</option>`).join("")}</optgroup>`;
+    });
     nav.innerHTML = out + `<label class="dz-pick"><span>시트</span><select aria-label="대시보드 시트 고르기">${pick}</select></label>`;
-    nav.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => go(b.dataset.s));
+    $$("[data-s]", nav).forEach((b) => b.onclick = () => go(b.dataset.s));
+    $$("[data-g]", nav).forEach((b) => b.onclick = () => {
+      const s = document.getElementById(b.getAttribute("aria-controls")), op = s.hidden;
+      s.hidden = !op; b.setAttribute("aria-expanded", String(op)); opened[op ? "add" : "delete"](b.dataset.g);
+    });
     $(".dz-pick select", nav).onchange = (e) => go(e.target.value);
     const on = nav.querySelector('[aria-current="true"]');
-    if (on && matchMedia("(max-width:1100px)").matches) on.scrollIntoView({ block: "nearest", inline: "center" });
+    if (on && !mob()) on.scrollIntoView({ block: "nearest", inline: "center" });
   }
   function go(name, q) {
     sel = name; LS.set("kbnote-dzsel", name);
@@ -476,7 +489,7 @@ const Dash = (() => {
     gridView = null; a3View = null;
     const title = isSum ? "대시보드 요약" : s.short;
     // 요약 머리(사용자 요청 2026-12-16): 환율은 기준일을 붙여 오른쪽 끝 — 위 줄 왼쪽 = 업데이트 시각, 오른쪽 = 기준일 · USDKRW · EURKRW(기준일 매매기준율)
-    const lead = isSum ? `${h(D.generatedAt)} 업데이트` : `${h(s.group)} · ${s.asofl ? h(s.asofl) : `기준일 ${h(D.asof)}`}`;
+    const lead = isSum ? `${h(D.generatedAt)} 업데이트` : `${h(gname(s.group))} · ${s.asofl ? h(s.asofl) : `기준일 ${h(D.asof)}`}`;
     const meta = isSum ? `<div class="dz-meta" title="기준일 매매기준율"><span class="fxd">기준일 <b>${h(D.asof)}</b></span><span>USDKRW <b>${num(fx.usd, 2)}</b></span><span>EURKRW <b>${num(fx.eur, 2)}</b></span>
         ${ck.ok !== ck.n ? `<button type="button" class="ck ng" data-s="검증" title="${h((ck.fails || []).join(" / "))}">검증 ${ck.ok}/${ck.n} 확인 필요</button>` : ""}</div>` : "";   // 엑셀 정합성 검증은 어긋날 때만 보인다
     const segs = [canA3 && ["a", "한눈에"], canView && ["v", "정리 화면"], canGrid && ["g", "엑셀 원본"]].filter(Boolean);
@@ -537,7 +550,7 @@ const Dash = (() => {
   //   한 줄 전체 블록(지표 카드·설명·연도 묶음·도구줄 있는 표·넓은 표)은 혼자. 혼자 남은 작은 블록은 바로 뒤의 넓은 표를 건너
   //   다음 작은 블록을 당겨 오고(표 순서는 그대로), 그래도 혼자인 차트는 오른쪽에 값 표를 붙인다. 같은 줄 패널은 높이가 같고
   //   짧은 쪽은 fillRows 가 차트를 키우거나 줄 간격을 벌려 채운다. 엑셀에서 짝지은 줄(row)은 함께 둔다. 휴대폰은 예전처럼 한 줄에 하나.
-  const PACK_MIN = 900, GAP = 32;   // GAP = dash.css .prow 의 칸 사이
+  const PACK_MIN = 900, GAP = 44;   // GAP = dash.css .prow 의 칸 사이
   const cw = (s) => { let w = 0; for (const ch of String(s)) w += ch.charCodeAt(0) > 0x2e80 ? 12.5 : 7.3; return w; };
   const allRows = (b) => (b.secs || [{ rows: b.rows || [] }]).flatMap((s) => s.rows);
   const hasTools = (b) => !b.compact && (allRows(b).length > 12 || b.pick || (b.filters || []).length);
@@ -590,6 +603,7 @@ const Dash = (() => {
       }
       if (row.length === 1) {   // 혼자 남은 블록: 차트는 오른쪽에 값 표, 나머지는 줄 전체
         const c = row[0];
+        if (c.b.t === "table" && !mob() && c.w * 1.9 < BW) { out.push(`<div style="max-width:${Math.max(620, Math.round(c.w * 1.7))}px">${blockHtml(c.b, c.k, mounts)}</div>`); return; }   // 칸이 몇 안 되는 표는 화면 끝까지 늘리지 않는다
         out.push(c.b.t === "col" && c.b.cats.length <= 24 ? blockHtml(c.b, c.k, mounts, "v") : blockHtml(c.b, c.k, mounts));
         return;
       }
@@ -871,7 +885,7 @@ const Dash = (() => {
     if (b.series.length === 1) return ["var(--kb-yellow)"];
     if (b.series.every((s) => ASSET[s.n])) return b.series.map((s) => `var(--c${ASSET[s.n]})`);
     if (b.series.length === 2) return ["var(--kb-yellow)", "var(--ch2)"];
-    return b.series.map((_, i) => `var(--c${(i % 8) + 1})`);
+    return b.series.map((_, i) => `var(--c${[4, 1, 2, 3, 5, 6, 7, 8][i % 8]})`);   // 첫 계열(가장 큰 것)이 노랑
   }
   function ticks(lo, hi, n = 4) {
     const span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -1868,8 +1882,9 @@ const Dash = (() => {
 
   function paintA3(s, host) {
     const A = s.a3, X0 = [0], Y0 = [0];
-    A.cols.forEach((w) => X0.push(X0[X0.length - 1] + w)); A.rh.forEach((v) => Y0.push(Y0[Y0.length - 1] + v));
-    const W = X0[X0.length - 1], H = Y0[Y0.length - 1];
+    const edge = (c) => !A.cells.some((x) => x[1] <= c && x[1] + x[4] > c && (x[2] || x[4] > 1));   // 엑셀의 맨 왼쪽·오른쪽 빈 열은 빼서 쪽 머리줄과 왼쪽 끝을 맞춘다
+    A.cols.forEach((w, c) => X0.push(X0[X0.length - 1] + ((c === 0 || c === A.cols.length - 1) && edge(c) ? 0 : w))); A.rh.forEach((v) => Y0.push(Y0[Y0.length - 1] + v));
+    const W = X0[X0.length - 1]; let H = Y0[Y0.length - 1], cut = 0;
     const byId = {}; walk(s.view || [], (b) => { if (b.id && b.t === "col") byId[b.id] = b; });
     const nc = A.cols.length, full = new Set();
     A.cells.forEach(([r, c, t, , cs, rs]) => { if (t) for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) full.add((r + a) + ":" + (c + b)); });
@@ -1880,6 +1895,14 @@ const Dash = (() => {
       if (!BAND) BAND = { r0: r, c0: c, r1: r + rs - 1, c1: c + cs - 1 };
       else { BAND.r0 = Math.min(BAND.r0, r); BAND.c0 = Math.min(BAND.c0, c); BAND.r1 = Math.max(BAND.r1, r + rs - 1); BAND.c1 = Math.max(BAND.c1, c + cs - 1); } });
     if (BAND && BAND.r0 > 1) BAND = null;
+    // 맨 위 띠(로고·제목·기준일·환율)는 쪽 머리줄과 같은 말이라 전체 화면에서만 보인다(2026-12-24, 사용자: '중복되는것들은 다 없애줘')
+    const Yall = Y0.slice(), Hall = H, isFull = () => document.fullscreenElement === wrap;
+    const geo = () => {
+      cut = 0; if (BAND && !isFull()) { cut = BAND.r1 + 1; while (cut < A.rh.length && !A.cells.some((x) => x[2] && x[0] === cut)) cut++; }
+      Yall.forEach((v, i) => { Y0[i] = Math.max(0, v - Yall[cut]); }); H = Hall - Yall[cut];
+    };
+    const rowOn = new Set();   // 글자가 하나라도 있는 구역 줄 — 다 빈 줄에는 선을 긋지 않는다
+    A.cells.forEach(([r, c, t]) => { const q = t && String(t).trim() && ZQ.at(r, c); if (q) rowOn.add(q.r + ":" + q.c + ":" + r); });
     // 깔끔하게(사용자 요청 2026-12-16: '연회색 모서리·사각형이 밤티'): 세로 테두리 대신 구역(묶음 제목 아래 칸들) 사이를 띄우고,
     // 지표 카드 구역은 테두리 없이. 지표 값 칸(kv)은 기준 달을 바꾸면 숫자가 굴러가고, 오른쪽에 전월 말 대비.
     const GB = ZQ.Z.filter((z) => z.c > 0).map((z) => ({ c: z.c, r0: z.r, r1: z.r1 }));
@@ -1915,8 +1938,10 @@ const Dash = (() => {
         return `left:${l.toFixed(1)}px;top:${Y[r0].toFixed(1)}px;width:${Math.max(0, w).toFixed(1)}px;height:${(Y[r1] - Y[r0]).toFixed(1)}px`; };
       let out = "";
       // 맨 위 제목 띠(엑셀 노랑 채우기) = 흰 바탕 + KB증권 로고 + 진한 밑줄(사용자 요청 2026-12-14: '대시보드 디자인 너무 투박해')
-      if (BAND) out += `<div class="a3hd" style="${box(BAND.r0, BAND.c0, BAND.r1 + 1, BAND.c1 + 1)}"></div>`;
+      if (BAND && !cut) out += `<div class="a3hd" style="${box(BAND.r0, BAND.c0, BAND.r1 + 1, BAND.c1 + 1)}"></div>`;
       A.cells.forEach(([r, c, t, k, cs, rs, sz, va, wr]) => {
+        if (r < cut) return;
+        const zq = t ? null : ZQ.at(r, c), mt = zq && rs === 1 && !rowOn.has(zq.r + ":" + zq.c + ":" + r);
         const st = D.styles[k] || [], al = st[4], nm = t && NUMRE.test(t.trim());
         const band = isBand(k), neg = nm && /^-\s*[\d.]/.test(t.trim());
         const ja = al === "center" ? "center" : (al === "right" || (nm && al !== "left")) ? "flex-end" : "flex-start";
@@ -1930,11 +1955,11 @@ const Dash = (() => {
         }
         const sp = spill > 2 ? ` style="max-width:${(X[c + cs] - X[c] + spill - 6).toFixed(1)}px"` : "";
         const logo = band && t && /^KB\s*증권$/.test(t.trim());
-        const cls = `a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && !D.partial && ZQ.at(r, c) ? " dd-c" : ""}${band ? " band" + (ja === "flex-end" ? " meta" : "") : ""}${neg ? " neg" : ""}${logo ? " logo" : ""}${inCard(r, c) ? " cz" : ""}${KV.has(r + ":" + c) ? " kv" : ""}`;
+        const cls = `a3c s${k}${wr ? " w" : ""}${spill > 2 ? " sp" : ""}${isNoBg(k) ? " nb" : ""}${a3Title(k) && t ? " ttl" : ""}${t && !D.partial && ZQ.at(r, c) ? " dd-c" : ""}${band ? " band" + (ja === "flex-end" ? " meta" : "") : ""}${neg ? " neg" : ""}${mt ? " mt" : ""}${logo ? " logo" : ""}${inCard(r, c) ? " cz" : ""}${KV.has(r + ":" + c) ? " kv" : ""}`;
         // 띠 오른쪽 '기준일 … | 환율 …' 은 두 줄로(기준일 / 환율)
         const meta = band && ja === "flex-end" && t && t.includes("|");
         const inner = !t ? "" : logo ? `<svg class="a3logo" viewBox="0 0 2040 490" role="img" aria-label="KB증권"><use href="#kblogo"/></svg>`
-          : meta ? `<span>${h(t.slice(0, t.indexOf("|")).trim())}<br>${h(t.slice(t.indexOf("|") + 1).trim())}</span>` : `<span${sp}>${h(t).replace(/\n/g, "<br>")}</span>`;
+          : meta ? `<span>${h(t.slice(0, t.indexOf("|")).trim())}<br>${h(t.slice(t.indexOf("|") + 1).trim())}</span>` : `<span${sp}>${(a3Title(k) ? h(t).replace(/^(.*?\S) {2,}(\S.*)$/, "$1<small>$2</small>") : h(t)).replace(/\n/g, "<br>")}</span>`;   // 묶음 제목 뒤 단위(빈칸 셋 뒤)는 옅은 작은 글자
         out += `<div class="${cls}" data-r="${r}" data-c="${c}" style="${meta ? cbox(BAND.r0, c, BAND.r1 + 1, c + cs) : cbox(r, c, r + rs, c + cs)};justify-content:${ja};align-items:${meta ? "center" : ai};font-size:${fs}px${al === "center" ? ";text-align:center" : ""}"${t ? ` title="${h(t)}"` : ""}>${inner}</div>`;
       });
       // 지표 값 오른쪽 = 전월 말 대비(전월 보관본이 있을 때)
@@ -1994,7 +2019,7 @@ const Dash = (() => {
       if (keep) LS.set(zKey, z); else if (keep === false) LS.set(zKey, null);
     };
     let fitW = 0;
-    const refit = () => { fitW = wrap.clientWidth; [sx, sy] = fitS(); draw(); };
+    const refit = () => { geo(); fitW = wrap.clientWidth; [sx, sy] = fitS(); draw(); };
     $("#zIn").onclick = () => setZ(z + 0.1, true); $("#zOut").onclick = () => setZ(z - 0.1, true); $("#zFit").onclick = () => { setZ(1, false); refit(); };
     const fb = $("#zFull");
     if (fb) {
@@ -2071,6 +2096,7 @@ const Dash = (() => {
     if (/^#[0-9A-F]{6}$/.test(B)) r.push(`background:${A3BG[B] || `color-mix(in srgb, ${B} 40%, var(--panel))`}`);
     if (band) r.push("color:var(--fg)");
     else if (head) r.push("color:var(--muted)");
+    else if (B === "#CFDDF7") r.push("color:var(--v1t)");   // 진한 노랑 바탕 = 다크에서도 어두운 글자
     else if (B === "#EDEDED") r.push("color:var(--muted)");
     else if (/^#[0-9A-F]{6}$/.test(F)) r.push(`color:${A3FG.test(F) ? "var(--fg)" : A3MU.test(F) ? "var(--muted)" : F === "#B8860B" ? "var(--rank)" : F === "#C00000" ? "var(--neg)" : `color-mix(in srgb, ${F} 80%, var(--fg))`}`);
     if (b) r.push(head ? "font-weight:600" : "font-weight:700"); if (i) r.push("font-style:italic");
