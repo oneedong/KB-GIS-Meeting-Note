@@ -71,8 +71,8 @@
 </div></header>
 
 <div class="page">
-  <!-- 쪽 머리: 탭 이름 + 건수·기준일 한 줄(app.js setTab·stats·asofBar). 제 머리를 그리는 탭(대시보드·지방이전 등)에서는 자료가 오래됐을 때 그 줄만 보인다 -->
-  <header class="k-hd pghd db" id="pgHd"><div><h2 id="pgT">미팅노트</h2><div class="k-lead"><span class="stats" id="stats">불러오는 중…</span><div class="asofln" id="asofLn" role="status" hidden></div></div></div></header>
+  <!-- 쪽 머리: 탭 이름 + 기준일 한 줄(app.js setTab·asofBar) — 건수는 목록 위에. 제 머리를 그리는 탭(대시보드·지방이전 등)에서는 자료가 오래됐을 때 그 줄만 보인다 -->
+  <header class="k-hd pghd db" id="pgHd"><div><h2 id="pgT">미팅노트</h2><div class="k-lead"><div class="asofln" id="asofLn" role="status" hidden></div></div></div></header>
   <!-- 미팅노트 -->
   <section id="p-meetings" class="split">
     <aside class="side">
@@ -82,7 +82,7 @@
         <select id="mType" class="opt"><option value="">업권 전체</option></select>
         <select id="mAsset" class="opt"><option value="">전략 전체</option></select>
         <select id="mAuthor" class="opt"><option value="">작성자 전체</option></select>
-        <select id="mFlag" class="opt"><option value="">표시 전체</option><option value="원문 잘림">원문 잘림(보완 필요)</option><option value="내부용">내부용</option><option value="확인">이름·날짜 확인 필요</option></select>
+        <select id="mFlag" class="opt"><option value="">표시 전체</option><option value="원문 잘림">원문 잘림(보완 필요)</option><option value="내부용">내부용</option></select>
       </div>
       <div class="quick" id="mQuick" role="group" aria-label="빠른 선택">
         <button class="qbtn new" id="mNewOnly" type="button" hidden>새 소식 <span></span></button><button class="qbtn star" id="mStarOnly" type="button" aria-pressed="false" title="★ 표시한 미팅·기관 모아 보기 (이 기기에만 저장)">관심 <span></span></button><button class="qbtn act" id="mActOnly" type="button" aria-pressed="false" title="다음 액션이 적힌 미팅만">다음 액션 <span></span></button><span class="qsep" aria-hidden="true"></span>

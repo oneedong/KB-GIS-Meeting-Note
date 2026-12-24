@@ -139,8 +139,14 @@ for (const p of patch.orgs || []) {
 
 // ── 미팅 ──
 const known = orgByName();
+// 표시(flags)는 '원문 잘림'·'내부용' 둘뿐 — 이름·날짜 확인, 추정 같은 메모는 앱에 적지 않고 사용자에게 대화로 알린다(사용자 요청 2026-12-24)
+const FLAG_OK = /^(원문 잘림|내부용)/, MEMO = /이름 확인|날짜 확인|부서 확인|확인 필요|STT|추정\)|\(추정|동일인/;
+const keepFlags = (label, L) => (L || []).filter((x) => FLAG_OK.test(x) || (warns.push(`${label}: 확인 메모 "${x}" 는 앱에 넣지 않음 — 사용자에게 대화로 알리기`), false));
+const memoIn = (label, r, ks) => ks.forEach((k) => { if (typeof r[k] === 'string' && MEMO.test(r[k])) warns.push(`${label}: ${k} "${r[k].slice(0, 60)}" — 확인·추정 메모는 앱에 적지 않음(빼고 대화로 알리기)`); });
 for (const p of patch.meetings || []) {
   if (!p.id) { errors.push(`미팅 id 없음: ${p.date} ${p.org}`); continue; }
+  if ('flags' in p) p.flags = keepFlags(`미팅 ${p.id}`, p.flags);
+  memoIn(`미팅 ${p.id}`, p, ['dept', 'attendees', 'nextAction']);
   let m = db.meetings.find((x) => x.id === p.id);
   if (!m) {
     const miss = M_FIELDS.filter((k) => !(k in p));
@@ -187,6 +193,7 @@ const cleanNote = (p) => {
 };
 for (const p of patch.people || []) {
   if (!p.name || !p.org) { errors.push(`인물 name·org 필요: ${JSON.stringify(p).slice(0, 80)}`); continue; }
+  memoIn(`인물 ${p.org} ${p.name}`, p, ['dept', 'team', 'title', 'note']);
   const org = known.get(p.org)?.name || p.org;
   const id = p.id || 'p-' + createHash('sha1').update(`${org}|${p.name}`).digest('hex').slice(0, 10);
   let q = db.people.find((x) => x.id === id) || db.people.find((x) => x.org === org && x.name === p.name);

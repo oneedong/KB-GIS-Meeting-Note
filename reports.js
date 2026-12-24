@@ -287,7 +287,7 @@ const Reports = (() => {
     const sel = $("#rpFsel", top);
     if (sel) sel.onchange = () => (sel.value ? goFund(sel.value) : goAll());
     $$("[data-v]", top).forEach((b) => b.onclick = () => { view = b.dataset.v; LS.set("kbnote-rpview", view); paint(); window.scrollTo({ top: 0 }); });
-    // ← 전체: 휴대폰 기록(openDetail)이 있으면 app.js 가 닫고(뒤로가기 → popstate), 없으면 여기서 바로 전체로
+    // 전체 단추: 휴대폰 기록(openDetail)이 있으면 app.js 가 닫고(뒤로가기 → popstate), 없으면 여기서 바로 전체로
     $$("[data-back]", top).forEach((b) => b.addEventListener("click", () => { if (!sec.classList.contains("detail")) goAll(); }));
     if (scope) paintOne(body, fundBy(scope));
     else ({ sum: paintSum, trend: paintTrend, issue: paintIssue, cmp: paintCmp, disc: paintDisc, ask: paintAsk })[view](body, g);
@@ -303,17 +303,17 @@ const Reports = (() => {
     return `<button type="button" class="rp-ni rp-ni--all" data-scope="" aria-current="${!scope}"><b>전체 개요</b><span>펀드 ${all.length} · 이슈자산 ${g.length}</span></button>
       <div class="rp-nav-l">펀드 <small>${all.length}</small></div>
       ${all.map((f) => { const is = issuesOf(f), c = counts(is), w = c.high ? "high" : c.mid ? "mid" : "";
-        return `<button type="button" class="rp-ni" data-scope="${h(f.id)}" aria-current="${scope === f.id}" title="${h(f.fundName || f.short)}">
-          <b>${h(f.short)}</b><span${isOld(f, lt) ? ' class="old"' : ""}>${h(f.period)} · ${h(ymd(f.asOf))}</span>
+        return `<button type="button" class="rp-ni" data-scope="${h(f.id)}" aria-current="${scope === f.id}" title="${h([f.fundName || f.short, f.period].join("\n"))}">
+          <b>${h(f.short)}</b><span${isOld(f, lt) ? ' class="old"' : ""}>${h(String(f.period || "").replace(/\s*\(.*\)\s*$/, ""))} · ${h(ymd(f.asOf))}</span>
           <em class="rp-ni-c${w ? " " + w : ""}" title="이슈자산 ${is.length}건${c.high ? " · 높음 " + c.high : ""}${c.mid ? " · 중간 " + c.mid : ""}">${is.length}</em></button>`; }).join("")}`;
   }
-  // 맨 위: 전체 개요면 제목·요약 줄·펀드 상자·밑줄 탭, 펀드 한 장이면 ← 전체·펀드 상자만(PC 는 왼쪽 목록이 대신)
+  // 맨 위: 전체 개요면 제목·요약 줄·펀드 상자·밑줄 탭, 펀드 한 장이면 전체 단추·펀드 상자만(PC 는 왼쪽 목록이 대신)
   function topHtml(g) {
     const all = funds();
-    const sel = `<label class="rp-fsel"><span>펀드</span><select id="rpFsel"><option value="">전체 개요 · 펀드 ${all.length}개</option>${all.map((f) => `<option value="${h(f.id)}"${scope === f.id ? " selected" : ""}>${h(f.short)} · ${h(f.period)}</option>`).join("")}</select></label>`;
+    const sel = `<label class="rp-fsel"><span>펀드</span><select id="rpFsel"><option value="">전체 개요 (${all.length}개)</option>${all.map((f) => `<option value="${h(f.id)}"${scope === f.id ? " selected" : ""}>${h(f.short)} · ${h(f.period)}</option>`).join("")}</select></label>`;
     if (scope) return `<div class="rp-bar"><button type="button" class="btn sm rp-back" data-back>전체 개요로</button>${sel}</div>`;
     return `<header class="k-hd rp-head"><div class="rp-head-t"><h2>${h(D.title || "운용보고서")}</h2>
-        <p class="k-lead rp-head-m">펀드 <b>${all.length}개</b> · 이슈자산 <b>${g.length}건</b> · 기준일 ${h(range(dates()))}${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</p></div>${sel}</header>
+        <p class="k-lead rp-head-m">기준일 <b>${h(range(dates()))}</b>${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</p></div>${sel}</header>
       <nav class="rp-tabs" aria-label="운용보고서 보기">${VIEWS.map(([k, l]) => { const n = k === "issue" ? g.length : k === "ask" ? askOpen() : null;
         return `<button type="button" data-v="${k}" aria-pressed="${view === k}"${k === "ask" ? ` title="아직 답을 받지 않은 요청 ${n}건 — 운용사별 질문·공시 누락 모음"` : ""}>${l}${n != null ? `<span>${n}</span>` : ""}</button>`; }).join("")}</nav>`;
   }
@@ -337,7 +337,7 @@ const Reports = (() => {
       if (t) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top + window.scrollY - stick() - 12) }));
     }
   }
-  // 펀드 쪽 = 주소 #reports/펀드id(app.js syncUrl). 뒤로가기(← 전체·안드로이드 뒤로) = app.js route → go('') → 들어온 보기·스크롤 자리로
+  // 펀드 쪽 = 주소 #reports/펀드id(app.js syncUrl). 뒤로가기(전체 단추·안드로이드 뒤로) = app.js route → go('') → 들어온 보기·스크롤 자리로
   let backView = "", backY = 0;
   function go(id) {   // 바뀌었으면 true(app.js route — 안 바뀌었으면 그린 그대로)
     id = id || "";

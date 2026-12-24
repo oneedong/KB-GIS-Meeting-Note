@@ -1,9 +1,7 @@
-/* GP 한국 오피스 위계도(gpk.js) — KB GIS·KB GIS Market 공용, 두 저장소에 같은 파일. 폭에 따른 배치는 이 칸의 폭(@container)으로 정한다. 색은 KB GIS 의 변수를 따르고(다크 포함) 없으면(Market) 아래 기본값 */
-.gk{--g-ink:var(--fg,#2E2B26);--g-mute:var(--muted,#6E665B);--g-line:var(--line,#DEDCD8);--g-ln:#C9C5BD;--g-rule:var(--rule,#8A8D8F);--g-bg:var(--bg,#FFFFFF);--g-y:#FFBC00;--g-gap:32px;--g-w:176px;
-  --g-up:var(--s-go,#2F7A4F);--g-mv:var(--s-hold,#B4532A);--g-et:var(--s-done,#2B5D8A);
+/* GP 한국 오피스 위계도(gpk.js) — KB GIS·KB GIS Market 공용, 두 저장소에 같은 파일. 폭에 따른 배치는 이 칸의 폭(@container)으로 정한다. 색은 kb.css 의 변수를 따른다(다크 포함) */
+.gk{--g-ink:var(--fg);--g-mute:var(--muted);--g-line:var(--line);--g-ln:var(--faint);--g-rule:var(--rule);--g-bg:var(--bg);--g-y:var(--kb-yellow);--g-gap:32px;--g-w:176px;
+  --g-up:var(--s-go);--g-mv:var(--s-hold);--g-et:var(--s-done);
   container:gk/inline-size;color:var(--g-ink);font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;min-width:0}
-:root[data-theme="dark"] .gk{--g-ln:#57504A}
-@media (prefers-color-scheme:dark){:root[data-theme]:not([data-theme="light"]) .gk{--g-ln:#57504A}}
 .gk button{font-family:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .gk :focus-visible{outline:2px solid var(--g-y);outline-offset:2px}
 /* 갈래·검색 */

@@ -202,8 +202,8 @@ const Flow = (() => {
     const step = (n, l, on, sub) => `<li class="${on ? "on" : ""}"><b>${n}</b><span>${h(l)}</span><small>${h(sub)}</small></li>`;
     const amt = s.us ? `USD ${NUM(s.us / 1e6, 2).replace(/\.00$/, "")}M` : "";
     el.innerHTML = `<div class="dd-back" data-x="1"></div><aside class="dd fl-dd" role="dialog" aria-modal="true" aria-labelledby="flDdT">
-      <header class="dd-h"><div><div class="eyebrow">계약 → 약정 → 청구 → 입금${it.noct ? " · 계약 기록 없음" : ""}</div><h3 id="flDdT">${h(it.fd || it.cp)}</h3>
-        <div class="lu-dgp">${h([it.cp, it.dt, it.ty].filter(Boolean).join(" · "))}</div></div><button type="button" class="btn sm" data-x="1">닫기</button></header>
+      <header class="dd-h"><div><h3 id="flDdT">${h(it.fd || it.cp)}</h3>
+        <div class="lu-dgp">${h([it.cp, it.dt, it.ty, it.noct ? "계약 기록 없음" : ""].filter(Boolean).join(" · "))}</div></div><button type="button" class="btn sm" data-x="1">닫기</button></header>
       <ol class="fl-steps">
         ${step("①", "PA 계약", !it.noct && it.st !== "협의중", it.noct ? "계약 표에 없음" : it.st === "협의중" ? "협의중" : it.dt || "체결")}
         ${step("②", "LP 약정", s.nl, s.nl ? `${s.nl}곳${amt ? " · " + amt : ""}` : "약정 없음")}

@@ -1,7 +1,7 @@
 /* GP 캘린더 탭(gpcal.js) — 달 고르기 줄 → 달력 + 목록. GP 행사 = KB 회색 채운 막대, 업계 행사 = 옅은 막대, 예상(날짜 미정) = 점선 */
 #gcMain{min-width:0;--gp:var(--kb-gray)}
-:root[data-theme="dark"] #gcMain{--gp:#B9AE9B}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #gcMain{--gp:#B9AE9B}}
+:root[data-theme="dark"] #gcMain{--gp:var(--gp-dk)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #gcMain{--gp:var(--gp-dk)}}
 .gc-bar .seg{box-shadow:none}
 .gc-bar{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center}
 /* 달 고르기: 전체 + 12달, 건수. 고른 달 = 굵은 글자 + 노랑 밑줄 */
@@ -20,7 +20,7 @@
 .gc-mt h3{margin:0;font:700 17px/1.4 var(--f-display);min-width:112px;text-align:center}
 .gc-nv{appearance:none;width:34px;height:34px;display:grid;place-items:center;border:0;background:none;color:var(--muted);cursor:pointer}
 .gc-nv:first-child{margin-left:-9px}
-.gc-nv:hover{color:var(--fg)}.gc-nv[disabled]{opacity:.3;cursor:default}
+.gc-nv:hover{color:var(--fg)}.gc-nv[disabled]{color:var(--faint);cursor:not-allowed}
 .gc-nv svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 /* 날짜 미정(예상): 달력 위 한 줄 */
 .gc-tbd{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin-bottom:12px;font-size:13px;color:var(--muted)}
@@ -40,7 +40,7 @@
 .gc-n i{font-style:normal;display:inline-block;min-width:20px}
 .gc-n.sun,.gc-wd .sun{color:var(--s-hold)}
 .gc-n.out{color:var(--faint)}
-.gc-n.td i{background:var(--kb-yellow);color:#2E2B26;font-weight:700;text-align:center;margin-left:-3px;padding:0 2px}
+.gc-n.td i{background:var(--kb-yellow);color:var(--on-yellow);font-weight:700;text-align:center;margin-left:-3px;padding:0 2px}
 .gc-b{appearance:none;z-index:1;margin:0 4px 0 3px;min-width:0;border:1px solid transparent;font:600 12px/1.35 var(--f-body);padding:3px 6px;text-align:left;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .gc-b span{overflow:hidden;text-overflow:ellipsis}
 .gc-b .gc-bh{display:none}

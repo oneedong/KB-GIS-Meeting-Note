@@ -1,8 +1,6 @@
-/* 지방이전 지도(relo.js) — KB GIS·KB GIS Market 공용, 두 저장소에 같은 파일. 폭에 따른 배치는 창이 아니라 이 칸의 폭(@container)으로 정한다. 색은 KB GIS 의 변수를 따르고(다크 포함) 없으면(Market) 아래 기본값 */
-.rl,.rl-tip{--r-ink:var(--fg,#2E2B26);--r-mute:var(--muted,#6E665B);--r-line:var(--line,#DEDCD8);--r-rule:var(--rule,#8A8D8F);--r-land:var(--head,#ECEAE6);--r-cell:var(--cell,#F5F4F2);--r-sel:var(--sel,#FFF4D1);--r-paper:var(--panel,#FFFFFF);
-  --r-y:#FFBC00;--r-yp:var(--yellow-press,#E0A600);--r-gold:var(--kb-gold,#85714D);--r-dot:#A39C90;color:var(--r-ink)}
-:root[data-theme="dark"] .rl,:root[data-theme="dark"] .rl-tip{--r-land:#3A352D;--r-cell:#2A2722;--r-dot:#8B8375}
-@media (prefers-color-scheme:dark){:root[data-theme]:not([data-theme="light"]) .rl,:root[data-theme]:not([data-theme="light"]) .rl-tip{--r-land:#3A352D;--r-cell:#2A2722;--r-dot:#8B8375}}
+/* 지방이전 지도(relo.js) — KB GIS·KB GIS Market 공용, 두 저장소에 같은 파일. 폭에 따른 배치는 창이 아니라 이 칸의 폭(@container)으로 정한다. 색은 kb.css 의 변수를 따른다(다크 포함) */
+.rl,.rl-tip{--r-ink:var(--fg);--r-mute:var(--muted);--r-line:var(--line);--r-rule:var(--rule);--r-land:var(--land);--r-cell:var(--land-cell);--r-sel:var(--sel);--r-paper:var(--panel);
+  --r-y:var(--kb-yellow);--r-yp:var(--yellow-press);--r-gold:var(--kb-gold);--r-dot:var(--dot);color:var(--r-ink)}
 .rl{container:rl/inline-size;font-size:14px;line-height:1.6;word-break:keep-all;min-width:0}
 .rl button{font-family:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rl :focus-visible{outline:2px solid var(--r-y);outline-offset:2px}

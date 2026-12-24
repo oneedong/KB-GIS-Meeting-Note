@@ -16,7 +16,7 @@
 .rs-ct{display:flex;gap:2px 8px;align-items:baseline;flex-wrap:wrap;padding-bottom:7px;border-bottom:1.5px solid var(--rule)}.rs-ct b{font:700 14.5px var(--f-display)}.rs-ct small{font-size:12.5px;color:var(--muted)}
 .rs-c svg{display:block;width:100%;max-width:290px;height:auto;margin:2px auto 0}
 .rs-c svg line{stroke:var(--line);stroke-width:.8}
-.rs-c svg rect{fill:var(--ch2,#8F8676)}.rs-c svg rect.on{fill:var(--kb-yellow)}
+.rs-c svg rect{fill:var(--ch2)}.rs-c svg rect.on{fill:var(--kb-yellow)}
 .rs-c svg text{text-anchor:middle;font-family:var(--f-body)}
 .rs-c svg text.v{font-size:9.5px;font-weight:700;fill:var(--fg)}.rs-c svg text.l{font-size:8.2px;fill:var(--muted)}
 .rs-secs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:26px 40px}   /* 넓은 PC 는 3~4칸 */

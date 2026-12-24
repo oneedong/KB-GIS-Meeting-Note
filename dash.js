@@ -476,7 +476,7 @@ const Dash = (() => {
     gridView = null; a3View = null;
     const title = isSum ? "대시보드 요약" : s.short;
     // 요약 머리(사용자 요청 2026-12-16): 환율은 기준일을 붙여 오른쪽 끝 — 위 줄 왼쪽 = 업데이트 시각, 오른쪽 = 기준일 · USDKRW · EURKRW(기준일 매매기준율)
-    const eyebrow = isSum ? `${h(D.generatedAt)} 업데이트` : `${h(s.group)} · ${s.asofl ? h(s.asofl) : `기준일 ${h(D.asof)}`}`;
+    const lead = isSum ? `${h(D.generatedAt)} 업데이트` : `${h(s.group)} · ${s.asofl ? h(s.asofl) : `기준일 ${h(D.asof)}`}`;
     const meta = isSum ? `<div class="dz-meta" title="기준일 매매기준율"><span class="fxd">기준일 <b>${h(D.asof)}</b></span><span>USDKRW <b>${num(fx.usd, 2)}</b></span><span>EURKRW <b>${num(fx.eur, 2)}</b></span>
         ${ck.ok !== ck.n ? `<button type="button" class="ck ng" data-s="검증" title="${h((ck.fails || []).join(" / "))}">검증 ${ck.ok}/${ck.n} 확인 필요</button>` : ""}</div>` : "";   // 엑셀 정합성 검증은 어긋날 때만 보인다
     const segs = [canA3 && ["a", "한눈에"], canView && ["v", "정리 화면"], canGrid && ["g", "엑셀 원본"]].filter(Boolean);
@@ -489,7 +489,7 @@ const Dash = (() => {
       : hErr ? `<div class="dz-past err" role="alert"><span>${h(hErr)}</span></div>` : "";
     $("#dzMain").innerHTML = `${past}
       <header class="dz-head"><div class="dz-top"><div class="dz-t"><h2>${h(title)}</h2>${asof}</div>${meta}</div>
-        <p class="eyebrow">${eyebrow}${!isSum && s.short !== s.name ? ` · ${h(s.name)}` : ""}</p>
+        <p class="dz-lead">${lead}${!isSum && s.short !== s.name ? ` · ${h(s.name)}` : ""}</p>
         ${seg ? `<div class="dz-bar">${seg}<div class="dz-tools" id="dzTools"></div></div>` : ""}</header>
       ${gs}<div id="dzBody" class="dz-body"></div>`;
     const asel = $("#dzAsof"); if (asel) asel.onchange = () => setAsof(asel.value);
@@ -798,7 +798,8 @@ const Dash = (() => {
   const TONE = { ok: "ok", warn: "warn", info: "info", bad: "bad", muted: "muted" };
   // ── 대시보드 기관 이름 → 기관 상세(사용자 요청 2026-12-21 '2단계' 9번) ─────────────
   // 표의 기관 열(약정내역·월별 발생·기관별 약정·국내 LP별·KPI·RFP 등)과 LP 순위 막대 이름이 앱 기관(이름·약칭·부서 꼬리 뗀 표기 — app.js lpKeys·orgKeys)과 맞으면
-  // 누르면 기관 상세(app.js goOrg). 표에는 180일 넘게 미팅이 없을 때만 'n일 무미팅', 순위 막대에는 끝에 최근 미팅 칸. 서랍(.dd) 안 표에서는 글자만.
+  // 누르면 기관 상세(app.js goOrg). 마지막 미팅 뒤 날수는 이름에 붙이지 않고 따로 '무미팅' 열(표 = 기관 열 바로 뒤, 묶음 머리 = 오른쪽 끝, 카드 = 이름표 칸 — 사용자 요청 2026-12-24),
+  // 180일 넘으면 주황. 순위 막대에는 끝에 최근 미팅 칸. 서랍(.dd) 안 표에서는 글자만.
   let OIX = null, OIXa = null, OIXn = -1, LMC = null, LMa = null, LMn = -1;
   const QUIET_D = 180;
   const orgCol = (c) => c.f === "text" && (/^(lp|lp1)$/.test(c.k) || /^(기관|기관명|기관\(표기\)|실시 LP 기관)$/.test(String(c.l || "").trim()));
@@ -819,12 +820,23 @@ const Dash = (() => {
   const lmTip = (o, lm) => `${o.name} — 누르면 기관 상세 · ${lm ? `최근 미팅 ${lm} (${sinceD(lm)}일 전)` : "기록된 미팅 없음"}`;
   function orgCell(v, o) {
     o = o || orgByLabel(v); if (!o) return h(v);
-    const lm = lastMeetOf(o), d = sinceD(lm);
-    return `<button type="button" class="dz-org" data-oid="${h(o.id)}" title="${h(lmTip(o, lm))}">${h(v)}</button>${d > QUIET_D ? `<small class="dz-lm old">${lm ? `${d}일 무미팅` : "미팅 없음"}</small>` : ""}`;
+    return `<button type="button" class="dz-org" data-oid="${h(o.id)}" title="${h(lmTip(o, lastMeetOf(o)))}">${h(v)}</button>`;
   }
+  // '무미팅' 열: 마지막 미팅 뒤 날수(기록이 없으면 '미팅 없음')
+  const lmCell = (o) => { if (!o) return ""; const lm = lastMeetOf(o), d = sinceD(lm);
+    return `<span class="dz-lm${d > QUIET_D ? " old" : ""}" title="${h(lm ? `최근 미팅 ${lm}` : "기록된 미팅 없음")}">${lm ? `${d}일` : "미팅 없음"}</span>`; };
+  // 한 칸에 여러 기관('가 · 나 외 2')이면 어느 기관의 날수인지 알 수 없어 비워 둔다
+  const lmOrg = (v) => typeof v === "string" && !/ · | 외 \d/.test(v) ? orgByLabel(v) : null;
+  function lmCols(cols, rows) {
+    const i = cols.findIndex(orgCol), k = i < 0 ? "" : cols[i].k;
+    if (i < 0 || !rows.some((r) => r && lmOrg(r[k]))) return cols;
+    return [...cols.slice(0, i + 1), { k: "_lm", l: "무미팅", f: "lm", src: k }, ...cols.slice(i + 1)];
+  }
+  const lmDays = (v) => { const o = lmOrg(v); return o ? Math.min(sinceD(lastMeetOf(o)), 1e6) : ""; };   // 정렬용
   // 기관으로 묶은 표의 묶음 머리('1. NPS' 처럼 번호 + 기관) — 기관 열이 있거나 제목에 기관·LP 가 있는 표만
-  const secHead = (b, t) => { if (!t || !(/기관|LP/.test(b.title || "") || (b.cols || []).some(orgCol))) return h(t);
-    const o = orgByLabel(String(t).replace(/^\s*\d+[.)]\s*/, "")); return o ? orgCell(String(t), o) : h(t); };
+  const secOrg = (b, t) => t && (/기관|LP/.test(b.title || "") || (b.cols || []).some(orgCol)) ? orgByLabel(String(t).replace(/^\s*\d+[.)]\s*/, "")) : null;
+  const secHead = (b, t) => { const o = secOrg(b, t); return o ? orgCell(String(t), o) : h(t); };
+  const secLm = (b, t) => { const o = secOrg(b, t); return o ? `<span class="sec-n sec-lm">${lastMeetOf(o) ? "무미팅 " : ""}${lmCell(o)}</span>` : ""; };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".dz-org[data-oid]"); if (!b || b.closest(".dd")) return;
     e.preventDefault(); e.stopPropagation(); if (typeof goOrg === "function") goOrg(b.dataset.oid);
@@ -832,6 +844,7 @@ const Dash = (() => {
 
   function cell(c, r, unit) {
     const v = r[c.k];
+    if (c.f === "lm") return lmCell(lmOrg(r[c.src]));
     if (v == null || v === "") return "";
     if (orgCol(c) && typeof v === "string") return orgCell(v);
     if (c.f === "tag") return `<span class="tg${c.tone && c.tone[v] ? " t-" + TONE[c.tone[v]] : ""}">${h(v)}</span>`;
@@ -1056,8 +1069,9 @@ const Dash = (() => {
     return secs.map((s) => {
       const sh = String(s.h || "").toLowerCase();   // 묶음 머리(기관별 약정의 '1. NPS' 등)도 찾기에 넣는다
       let rows = s.rows.filter((r) => (!only || only.has(r)) && fk.every((k) => String(r.c[k] ?? "(없음)") === st.f[k]) && ws.every((w) => sh.includes(w) || hay(r).includes(w)));
+      const oc = sk === "_lm" && b.cols.find(orgCol), val = oc ? (r) => lmDays(r.c[oc.k]) : (r) => r.c[sk];
       if (sk) rows = rows.slice().sort((a, b2) => {
-        const x = a.c[sk], y = b2.c[sk], ex = x == null || x === "", ey = y == null || y === "";
+        const x = val(a), y = val(b2), ex = x == null || x === "", ey = y == null || y === "";
         if (ex || ey) return ex === ey ? 0 : (ex ? 1 : -1);   // 빈 값은 방향과 상관없이 맨 뒤
         return cmp(x, y) * sd;
       });
@@ -1268,9 +1282,9 @@ const Dash = (() => {
     return hit ? hit.k : null;
   }
   function tableHtml(b, st, secs) {
-    const cols = cyCols(visCols(b, st), secs.flatMap((s) => s.rows.map((r) => r.c))), dc = detCols(b, st), nc = cols.length;
+    const R = secs.flatMap((s) => s.rows.map((r) => r.c)), cols = lmCols(cyCols(visCols(b, st), R), R), dc = detCols(b, st), nc = cols.length;
     const sk = st.sort && st.sort.k, cyk = curYearCol(cols);
-    const ccls = (c) => (isNum(c) ? "n" : "") + (c.k === cyk ? " cy" : "");
+    const ccls = (c) => (isNum(c) || c.f === "lm" ? "n" : "") + (c.k === cyk ? " cy" : "");
     const th = cols.map((c, i) => `<th class="${ccls(c)}${c.f === "months" ? " mo" : ""}" data-k="${h(c.k)}"${c.f !== "months" && c.f !== "long" ? ` data-sort="1" aria-sort="${sk === c.k ? (st.sort.d > 0 ? "ascending" : "descending") : "none"}"` : ""}>${c.f === "months" ? monthHead(b) : h(c.l)}${sk === c.k ? `<i class="so">${st.sort.d > 0 ? "▲" : "▼"}</i>` : ""}</th>`).join("");
     const row = (r) => {
       const ex = expandable(b, st, r), open = st.open.has(r._i), cx = chgRow(r);   // cx = 지난 월말 대비 새로({n})·바뀜({p, ks})
@@ -1287,7 +1301,7 @@ const Dash = (() => {
       if (s.fold) { body += `<tr class="sec fold-r"><th colspan="${nc}">${foldBtn(s)}</th></tr>`; return; }
       if (!s.rows.length && (fl || fo || !s.h || b.secsum)) return;
       const ym = secYm(s.h);
-      if (s.h) body += `<tr class="sec${s.late ? " late" : ""}"${ym ? ` data-sh="${ym}"` : ""}><th colspan="${nc}"><b>${secHead(b, s.h)}</b>${s.late ? `<em class="tg t-warn late-b">${h(s.lateL)}</em>` : ""}${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</th></tr>`;
+      if (s.h) body += `<tr class="sec${s.late ? " late" : ""}"${ym ? ` data-sh="${ym}"` : ""}><th colspan="${nc}"><b>${secHead(b, s.h)}</b>${s.late ? `<em class="tg t-warn late-b">${h(s.lateL)}</em>` : ""}${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}${secLm(b, s.h)}</th></tr>`;
       body += s.rows.map(row).join("");
       if (b.secsum && s.rows.length > 1) body += footRow(sums(b, st, [s], cols, `${s.h} 합계`), "sf ss");   // 펀드별 합계(보이는 행)
       else if (!fl && !fo && !sk) (s.foot || []).forEach((f) => { body += footRow(f, "sf"); });
@@ -1345,7 +1359,9 @@ const Dash = (() => {
       const sub = subs.filter((k) => r.c[k] != null && r.c[k] !== "").map((k) => { const c = byK[k], v = r.c[k];
         return c && orgCol(c) && typeof v === "string" ? orgCell(v) : c && c.f !== "text" && c.f !== "tag" ? fv(k, r) : h(v); }).join(" · ");
       const amt = ak && r.c[ak] != null ? fv(ak, r) : "";
-      const meta = metas.filter((k) => r.c[k] != null && r.c[k] !== "").map((k) => `<span><small>${h(byK[k] ? byK[k].l : k)}</small> ${fv(k, r)}</span>`).join("");
+      const oc = subs.concat(tk).map((k) => byK[k]).find((c) => c && orgCol(c)), old = oc && lmDays(r.c[oc.k]) > QUIET_D;
+      const meta = metas.filter((k) => r.c[k] != null && r.c[k] !== "").map((k) => `<span><small>${h(byK[k] ? byK[k].l : k)}</small> ${fv(k, r)}</span>`).join("")
+        + (old ? `<span>${lastMeetOf(orgByLabel(r.c[oc.k])) ? "<small>무미팅</small> " : ""}${lmCell(orgByLabel(r.c[oc.k]))}</span>` : "");
       const ch = chips.map((k) => r.c[k] != null && r.c[k] !== "" ? cell(byK[k] && byK[k].f === "tag" ? byK[k] : { k, f: "tag" }, r.c) : "").join("");
       const bar = bk && typeof r.c[bk] === "number" ? `<div class="cd-bar"><span class="pbar"><i style="width:${Math.max(0, Math.min(100, r.c[bk] * 100)).toFixed(1)}%"></i></span><span>${h(byK[bk].l)} ${fmt(r.c[bk], "pct")}</span></div>` : "";
       const sg = stats.length ? `<dl class="cd-st">${stats.filter((k) => r.c[k] != null).map((k) => `<div><dt>${h(byK[k].l.replace(/\((억원|원|USD)\)/, "").trim())}</dt><dd>${fv(k, r)}</dd></div>`).join("")}</dl>` : "";
@@ -1367,7 +1383,7 @@ const Dash = (() => {
       if (s.fold) { out += `<div class="sec-h fold-r">${foldBtn(s)}</div>`; return; }
       if (!s.rows.length && (fl || fo || !s.h || b.secsum)) return;
       const ym = secYm(s.h);
-      if (s.h) out += `<div class="sec-h${s.late ? " late" : ""}"${ym ? ` data-sh="${ym}"` : ""}><b>${secHead(b, s.h)}</b>${s.late ? `<em class="tg t-warn late-b">${h(s.lateL)}</em>` : ""}${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}</div>`;
+      if (s.h) out += `<div class="sec-h${s.late ? " late" : ""}"${ym ? ` data-sh="${ym}"` : ""}><b>${secHead(b, s.h)}</b>${s.late ? `<em class="tg t-warn late-b">${h(s.lateL)}</em>` : ""}${s.s ? `<span>${h(s.s)}</span>` : ""}${b.secsum ? `<span class="sec-n">${s.rows.length}건</span>` : ""}${secLm(b, s.h)}</div>`;
       out += s.rows.map(card).join("");
       if (b.secsum && s.rows.length > 1) out += footCard(sums(b, st, [s], sc, `${s.h} 합계`), "sf ss");   // 펀드별 합계(보이는 행)
       else if (!fl && !fo && !sk) (s.foot || []).forEach((f) => { out += footCard(f, "sf"); });
@@ -1393,7 +1409,7 @@ const Dash = (() => {
     });
     $$("[data-unfold]", body).forEach((x) => x.onclick = (e) => { e.stopPropagation(); st.from = false; draw(); });   // 접은 지난 달 펼치기
     $$("th[data-sort]", body).forEach((th) => th.onclick = () => {
-      const k = th.dataset.k, c = b.cols.find((x) => x.k === k), first = isNum(c) || c.f === "date" ? -1 : 1;
+      const k = th.dataset.k, c = b.cols.find((x) => x.k === k) || {}, first = isNum(c) || c.f === "date" || k === "_lm" ? -1 : 1;
       if (!st.sort || st.sort.k !== k) st.sort = { k, d: first };
       else if (st.sort.d === first) st.sort = { k, d: -first };
       else st.sort = null;
@@ -1762,8 +1778,9 @@ const Dash = (() => {
     const vals = cats.map((x) => x.v).concat(S.cum ? cumv : []), mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = mx - mn || 1;
     const y = (v) => pt + (H - pt - pb) * (mx - v) / span, bw = (W - pl - 8) / cats.length;
     const tick = [mx, (mx + mn) / 2, mn].map((v) => `<line class="gl" x1="${pl}" x2="${W - 4}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${pl - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${h(num(v, Math.abs(span) < 10 ? 1 : 0))}</text>`).join("");
-    const step = Math.ceil(cats.length / 12), oneY = new Set(cats.map((x) => String(x.k).slice(0, 4))).size === 1;
+    const oneY = new Set(cats.map((x) => String(x.k).slice(0, 4))).size === 1;
     const xl = (k) => { const m = /^(\d{4})-(\d{2})$/.exec(k); return m ? (oneY ? `${+m[2]}월` : `${m[1].slice(2)}.${m[2]}`) : k.replace(/^\d{4}-/, "").replace(/ 주$/, ""); };
+    const lw = Math.max(...cats.map((x) => [...xl(x.k)].reduce((a, c) => a + (c > "\u1100" ? 11 : 6.4), 0))) + 10, step = Math.max(Math.ceil(cats.length / 12), S.g === "cat" ? 1 : Math.ceil(lw / bw));   // 좁은 화면에서 날짜 글자가 겹치지 않게
     const bars = cats.map((x, i) => { const w = Math.max(1, Math.min(bw * 0.76, 64)), x0 = pl + i * bw + (bw - w) / 2, y0 = y(Math.max(0, x.v)), hh = Math.abs(y(x.v) - y(0));
       const lab = i % step === 0 ? `<text class="xl" x="${(x0 + w / 2).toFixed(1)}" y="${H - pb + 14}" text-anchor="middle">${h(xl(x.k))}</text>${x.n ? `<text class="xn" x="${(x0 + w / 2).toFixed(1)}" y="${H - pb + 27}" text-anchor="middle">${x.n}회</text>` : ""}` : "";
       return `<g class="dd-b${S.pick === x.k || (S.g === "cat" && sp.hl && sp.hl === x.k) ? " on" : ""}${x.v < 0 ? " neg" : ""}" data-k="${h(x.k)}"><rect x="${pl + i * bw}" y="${pt}" width="${bw}" height="${H - pt - pb}" class="hit"/><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0.5, hh).toFixed(1)}" rx="2"/><title>${h(x.k)} · ${h(num(x.v, S.g === "cat" && sp.catU ? 1 : sp.dg))} ${h(S.g === "cat" && sp.catU || sp.unit)}${x.n ? ` · 로드쇼 ${x.n}회` : ""}${S.cum ? ` · 누적 ${h(num(cumv[i], sp.dg))}` : ""}</title>${lab}</g>`; }).join("");
@@ -1808,7 +1825,7 @@ const Dash = (() => {
     const G = [["d", "일자별", hasDay], ["w", "주별", hasDay], ["m", "월별", hasD], ["q", "분기별", hasD], ["cat", sp.catT || "원본 표", !!sp.cats]].filter((x) => x[2]);
     if (!G.some((x) => x[0] === S.g)) S.g = G.length ? G[0][0] : "cat";
     el.innerHTML = `<div class="dd-back" data-x="1"></div><aside class="dd" role="dialog" aria-modal="true" aria-labelledby="ddT">
-      <header class="dd-h"><div><div class="eyebrow">${h(S.z)} · 근거</div><h3 id="ddT">${h([S.row, S.col].filter(Boolean).join(" · ") || "전체")}</h3></div><button type="button" class="btn sm" data-x="1">닫기</button></header>
+      <header class="dd-h"><div><h3 id="ddT">${h([S.row, S.col].filter(Boolean).join(" · ") || "전체")}</h3><div class="lu-dgp">${h(S.z)} 근거</div></div><button type="button" class="btn sm" data-x="1">닫기</button></header>
       <div class="dd-sum">${vt ? `<div><small>엑셀 칸${pv ? ` · ${h(S.pick)}` : ""}</small><b>${h(vt)}</b></div>` : ""}<div><small>근거 합계${pv ? ` · ${h(S.pick)}` : ""}</small><b>${sum == null || isNaN(sum) ? "-" : `${h(num(sum, sp.dg))} ${h(sp.unit)}`}</b>${/조원/.test(vt) && D.fx ? `<small> ≈ ${h(num(sum * D.fx.usd / 1e6, 2))}조원</small>` : ""}</div>
         ${ok == null || !unitEq && !/조원/.test(vt) ? "" : `<span class="dd-ok ${ok ? "y" : sp.soft ? "s" : "n"}">${ok ? "엑셀 값과 일치" : `${sp.soft ? "기준 차이" : "차이"} ${h(num(sum - xv, Math.max(1, pdig(vt))))}`}</span>`}</div>
       <p class="dd-how"><b>근거</b> ${h(sp.src)} · ${h(sp.how)}</p>

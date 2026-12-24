@@ -349,6 +349,17 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
     JSON.stringify({ b, c, d, e, h }));
 }
 
+// 확인 메모는 DB 에 넣지 않는다(사용자 요청 2026-12-24: '이름 확인: … (STT …) 이런거 적지마')
+{
+  const f = join(ROOT, 'tests', '_flag-db.json'), p = join(ROOT, 'tests', '_flag-patch.json');
+  writeFileSync(f, readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8'));
+  writeFileSync(p, JSON.stringify({ meetings: [{ id: '20260201-flag', date: '2026-02-01', org: '샘플공제회', orgType: '공제회', category: 'LP', dept: '투자팀', attendees: '', kbAttendees: '', assets: [], tags: [], nextAction: '', source: '가상', body: '■ 요약\n- 가상', raw: '가상', flags: ["이름 확인: 가상(STT '가샹')", '날짜 확인: 가상', '원문 잘림', '내부용'] }] }));
+  let out = ''; try { out = execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), f, p], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { out = 'ERR ' + String(e.stdout || '') + String(e.stderr || ''); }
+  const m = JSON.parse(readFileSync(f, 'utf8')).meetings.find((x) => x.id === '20260201-flag');
+  ok("upsert: '이름 확인·날짜 확인' 표시는 빼고 '원문 잘림·내부용'만 남김", !!m && m.flags.join() === '원문 잘림,내부용', out);
+  for (const x of [f, p]) { try { unlinkSync(x); } catch {} }
+}
+
 // 명함 → 인물(scripts/cards.mjs → mailsig --card, 그 밖에 ⑤ — docs/MAILSIG.md '명함 → 인물'): 명함 앱 CSV(EUC-KR)·vCard·옮겨 적은 명함, 칸 나누기, 앱 정보가 더 최근이면 빈 칸만
 {
   const tmp = (n, o) => { const f = join(ROOT, 'tests', `_${n}.json`); writeFileSync(f, JSON.stringify(o)); return f; };
@@ -509,7 +520,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.click('#unlock');
   await page.locator('#gate').waitFor({ state: 'hidden' });
   ok('맞는 비밀번호로 열림', (await page.locator('#mList .item').count()) === 2);
-  ok('건수 표시', (await page.textContent('#stats')).includes('미팅 2'));
+  ok('건수 표시', (await page.textContent('#mCnt')) === '2건' && (await page.locator('#stats').count()) === 0);
   ok('앱 마크: 화면이 준비되면 옅어지며 사라지고, 사라지는 동안에도 누를 수 있음', await page.evaluate(() => { const m = document.querySelector('#mark'); return m.classList.contains('out') && getComputedStyle(m).pointerEvents === 'none'; })
     && await page.waitForFunction(() => { const m = document.querySelector('#mark'); return getComputedStyle(m).visibility === 'hidden' && getComputedStyle(m.querySelector('img')).opacity === '0'; }, null, { timeout: 5000 }).then(() => true, () => false));
   ok('지난 방문 이후 새 미팅 NEW 표시', (await page.locator('#mList .badge.new').count()) === 2 && await page.locator('#mNewOnly').isVisible());
@@ -637,7 +648,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   ok('차트 막대 움직임 키(data-k·data-f)', (await page.locator('#dzBody svg.ch[data-ck] path[data-k][data-f]').count()) > 0);
   await page.selectOption('#dzAsof', '2025-12');
   await page.locator('#dzMain .dz-past').waitFor();
-  ok('지난 월말 보기: 노랑 줄·그 달 기준일', (await page.textContent('#dzMain .eyebrow')).includes('2025-12-31') && (await page.textContent('#dzMain .dz-past')).includes('2025년 12월말')
+  ok('지난 월말 보기: 노랑 줄·그 달 기준일', (await page.textContent('#dzMain .dz-lead')).includes('2025-12-31') && (await page.textContent('#dzMain .dz-past')).includes('2025년 12월말')
     && (await page.locator('#dzMain .kc').count()) === 2 && await pressed(0));
   // 요약만 있는 달(A3 PDF 에서 옮김): 안내 문구·엑셀 원본 보기 없음·시트 하나·근거 서랍 없음
   await page.selectOption('#dzAsof', '2025-11');
@@ -646,7 +657,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     && (await page.locator('#dzMain .kc').count()) >= 1 && (await page.locator('#dzBody .dd-c').count()) === 0 && (vp.width < 760 || (await page.locator('.dz-item').count()) === 1));
   await page.locator('#dzLive').click();
   await page.locator('#dzMain .kc-d').first().waitFor({ timeout: 5000 }).catch(() => {});
-  ok('최신으로 돌아오기', (await page.locator('#dzMain .dz-past').count()) === 0 && (await page.textContent('#dzMain .eyebrow')).includes('2026-01-01') && await pressed(1));
+  ok('최신으로 돌아오기', (await page.locator('#dzMain .dz-past').count()) === 0 && (await page.textContent('#dzMain .dz-lead')).includes('2026-01-01') && await pressed(1));
   ok('지표 카드에 전월 말 대비', (await page.locator('#dzMain .kc-d').count()) >= 1 && (await page.textContent('#dzMain .kc-d')).includes('2025년 12월 말 대비'));
   { // 그 밖에 ④(2026-12-21): 작년 같은 날까지 Cash(지표 카드·월별 수익 작년 선) · 지난 월말 이후 바뀐 것(요약 칩 → 목록 → 표에서 보기 = 새로·바뀜만) · 청구 일정 이번 달부터
     const ly = await page.evaluate(() => [...document.querySelectorAll('#dzBody .kc-ly')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
@@ -840,7 +851,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator(`${tabSel}[data-tab="reports"]`).click();
   await page.locator('#rpBody .rp-stat').first().waitFor();
   ok('운용보고서: 요약 지표 줄·펀드 현황 표', (await page.locator('#rpBody .rp-stat').count()) === 6 && (await page.locator('#rpBody .rp-ovr').count()) === 2
-    && (await page.textContent('#rpTop .rp-head')).includes('펀드 2개') && (await page.locator('#rpTop .rp-tabs [data-v]').count()) === 6);
+    && (await page.textContent('#rpTop .rp-head')).includes('기준일') && (await page.locator('#rpTop .rp-tabs [data-v]').count()) === 6);
   ok('운용보고서: 요약의 분기 변동(방향별 펀드)', (await page.locator('#rpBody .rp-tb-d > div').count()) === 2 && (await page.textContent('#rpBody .rp-tb')).includes('가상 펀드 2개'));
   ok('운용보고서: 주의 사항(Non-accrual·높음·여러 펀드 공통 차주)·기준일 차이 안내', (await page.locator('#rpBody .rp-att-r').count()) === 3
     && (await page.textContent('#rpBody .rp-att')).includes('Shared Borrower') && (await page.locator('#rpBody .rp-asof').count()) === 1);
@@ -902,7 +913,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator('#rpMain h2').waitFor({ state: 'visible' });
     ok('운용보고서(휴대폰): 펀드 선택 상자 → 그 펀드 한 장', (await page.textContent('#rpMain h2')) === '가상 멀티 2호');
     await page.locator('#rpTop [data-back]').click();
-    ok('운용보고서(휴대폰): 펀드 한 장 → ← 전체', await page.waitForFunction(() => !document.querySelector('#p-reports').classList.contains('detail') && !!document.querySelector('#rpBody .rp-ovr'), null, { timeout: 3000 }).then(() => true, () => false));
+    ok('운용보고서(휴대폰): 펀드 한 장 → 전체', await page.waitForFunction(() => !document.querySelector('#p-reports').classList.contains('detail') && !!document.querySelector('#rpBody .rp-ovr'), null, { timeout: 3000 }).then(() => true, () => false));
   } else {
     await page.locator('#rpNav .rp-ni[data-scope=""]').click();
     ok('운용보고서(PC): 왼쪽 목록 전체 개요 → 요약', (await page.locator('#rpBody .rp-ovr').count()) === 2 && (await page.locator('#rpTop .rp-tabs').count()) === 1 && (await rpPicked('')));
@@ -1245,12 +1256,12 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
 
   // 기억하기 → 새로고침해도 바로 열림. 새로고침 = 머리줄(PC 넓으면 왼쪽 메뉴)의 'KB증권 | GIS' 로고(사용자 요청 2026-12-14)
   await Promise.all([page.waitForEvent('load'), page.locator('[data-reload]:visible').first().click()]);
-  await page.locator('#stats', { hasText: '미팅 2' }).waitFor({ state: 'attached' });   // 휴대폰에선 건수 줄이 숨겨져 있음
+  await page.locator('#mCnt', { hasText: '2건' }).waitFor({ state: 'attached' });
   ok('기억된 키로 자동 열림', !(await page.locator('#gate').isVisible()));
   ok('로고 누르면 새로고침 → 보던 탭(대시보드) 그대로', await page.locator('#p-dash').isVisible() && await page.locator(`${tabSel}[data-tab="dash"][aria-selected="true"]`).count() === 1);
   await page.locator('#asofLn:not([hidden])', { hasText: '대시보드' }).waitFor({ timeout: 5000 }).catch(() => {});
   { const t = await page.textContent('#asofLn');
-    ok('탭별 기준일: 대시보드 탭은 대시보드 업데이트·기준일, 오래되면 오래됨', t.includes('대시보드') && t.includes('2026-01-01 09:00') && t.includes('기준일 2026-01-01') && t.includes('오래됨 · 보통 평일 매일')); }
+    ok('탭별 기준일: 대시보드 탭은 대시보드 업데이트·기준일, 오래되면 오래됨', t.includes('대시보드') && t.includes('2026-01-01 09:00') && t.includes('기준일 2026-01-01') && t.includes('오래됨(보통 평일 매일)')); }
   ok('다크 모드 기억', (await theme()).startsWith('dark'));
   await page.click('#themeBtn');
   ok('라이트 모드로 되돌리기', (await theme()) === 'light rgb(255, 255, 255)');
@@ -1350,11 +1361,11 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await until(() => location.hash === '#orgs/sample');
     if (mob) {
       await page.locator('#oMain [data-back]').first().click();
-      ok('← 목록: 목록에서 연 상세는 기록을 되돌림(#orgs)', await until(() => location.hash === '#orgs' && !document.querySelector('#p-orgs').classList.contains('detail')));
+      ok('목록 단추: 목록에서 연 상세는 기록을 되돌림(#orgs)', await until(() => location.hash === '#orgs' && !document.querySelector('#p-orgs').classList.contains('detail')));
       await page.locator('#oList .item[data-id="sample"]').click();
       await page.locator('#oMain .o-tl .tl[data-mid="20260115-sample-lp"]').click();
       await page.locator('#mMain [data-back]').click();
-      ok('← 목록: 다른 탭에서 바로 연 상세는 그 자리를 목록으로(뒤로 = 기관)', await until(() => location.hash === '#meetings' && !document.querySelector('#p-meetings').classList.contains('detail')));
+      ok('목록 단추: 다른 탭에서 바로 연 상세는 그 자리를 목록으로(뒤로 = 기관)', await until(() => location.hash === '#meetings' && !document.querySelector('#p-meetings').classList.contains('detail')));
       await page.goBack();
       ok('… 그 뒤 뒤로가기 = 기관 상세', await until(() => location.hash === '#orgs/sample' && !document.querySelector('#p-orgs').hidden));
     }
@@ -1629,17 +1640,18 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       $('#oType').value = '개인'; renderOList(); const b = [...document.querySelectorAll('#oList .item')].map((x) => x.dataset.id);
       $('#oType').value = ''; $('#oq').value = '가상 개인'; renderOList(); const c = [...document.querySelectorAll('#oList .item')].some((x) => x.dataset.id === 'p-solo');
       $('#oq').value = ''; O.pop(); renderOList(); return { a, cnt, b, c, n: O.length }; });
-    ok('기관 목록: 업권 개인은 기본 목록·건수에서 빠지고, 개인 고르기·검색으로는 보임', !r.a && r.cnt.endsWith(`전체 ${r.n}곳`) && r.b.length === 1 && r.b[0] === 'p-solo' && r.c);
+    ok('기관 목록: 업권 개인은 기본 목록·건수에서 빠지고, 개인 고르기·검색으로는 보임', !r.a && r.cnt === `${r.n}곳` && r.b.length === 1 && r.b[0] === 'p-solo' && r.c);
   }
   { // 6개월 무미팅·정렬(2026-12-21 '2단계' 8번): 샘플공제회 = PD/DL 진행 신호 + 마지막 미팅 2026-01-15(180일 넘음) → 무미팅
     const r = await page.evaluate(() => { const q = quietOf(O.find((o) => o.name === '샘플공제회'));
       $('#oQuiet').click(); const a = [...document.querySelectorAll('#oList .item')].map((b) => b.dataset.id + ':' + ((b.querySelector('.qt') || {}).textContent || ''));
+      const hd = [...document.querySelectorAll('#oList .oi-h > *')].map((x) => x.textContent).join('|'), row = document.querySelector('#oList .item').textContent;
       const chip = $('#oQuiet span').textContent, pressed = $('#oQuiet').getAttribute('aria-pressed'); $('#oQuiet').click();
       O.push({ id: 'q-tmp', name: '가나다 가상공제회', type: '공제회', aliases: [], signals: {} });
       $('#oSort').value = 'name'; $('#oSort').dispatchEvent(new Event('input')); const n = [...document.querySelectorAll('#oList .item')].map((x) => O.find((o) => o.id === x.dataset.id).name);
       O.pop(); $('#oSort').value = ''; $('#oSort').dispatchEvent(new Event('input')); let saved = ''; try { saved = localStorage.getItem('kbnote-osort'); } catch (e) {}
-      return { q: !!q && q.sig, a, chip, pressed, n, saved }; });
-    ok('기관 목록 6개월 무미팅: 신호 있는 LP 의 마지막 미팅이 180일 넘으면 칩 숫자·거르기·n일 표시', r.q && r.chip === '1' && r.pressed === 'true' && r.a.length === 1 && /^sample:\d+일 무미팅$/.test(r.a[0]), JSON.stringify(r));
+      return { q: !!q && q.sig, a, hd, row, chip, pressed, n, saved }; });
+    ok('기관 목록 6개월 무미팅: 신호 있는 LP 의 마지막 미팅이 180일 넘으면 칩 숫자·거르기, 날수는 따로 선 무미팅 열에', r.q && r.chip === '1' && r.pressed === 'true' && r.a.length === 1 && /^sample:\d+일$/.test(r.a[0]) && r.hd === '기관|최근 미팅|무미팅' && !/무미팅/.test(r.row), JSON.stringify(r));
     ok('기관 목록 정렬: 이름순(기기에 기억, 되돌리면 최근 미팅순)', r.n.length >= 2 && r.n.every((t, i, a) => !i || a[i - 1].localeCompare(t, 'ko') <= 0) && r.saved === '', JSON.stringify(r.n));
   }
   { // 전략 신호: 6개월 넘은 신호는 흐리게, 신호 날짜 뒤 미팅에 나온 전략 = '신호 확인'
@@ -1657,12 +1669,13 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzBody .tb-n >> nth=1', { hasText: '6건' }).waitFor({ timeout: 3000 });
   const fs2 = (await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').allInnerTexts()).filter((t) => /Sample Fund I 합계/.test(t));
   ok('약정내역 펀드별 묶음 + 펀드 합계 줄(약정 통화별·수수료)', fs2.length === 1 && fs2[0].includes('USD 7,000,000.00') && fs2[0].includes('4,500.00')
-    && (await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').count()) === 2 && (await page.locator('#dzBody tr.sec .sec-n, #dzBody .sec-h .sec-n').count()) === 4);
-  { // 대시보드 기관 이름 → 기관 상세 + 180일 넘게 미팅이 없으면 'n일 무미팅'(사용자 요청 2026-12-21 '2단계' 9번)
+    && (await page.locator('#dzBody tr.sf.ss, #dzBody .cd-ft.ss').count()) === 2 && (await page.locator('#dzBody tr.sec .sec-n:not(.sec-lm), #dzBody .sec-h .sec-n:not(.sec-lm)').count()) === 4);
+  { // 대시보드 기관 이름 → 기관 상세 + 무미팅 날수는 따로 선 열(180일 넘으면 주황, 사용자 요청 2026-12-24)
     const r = await page.evaluate(() => { const bs = [...document.querySelectorAll('#dzBody .dz-org')];
-      return { n: bs.length, ids: [...new Set(bs.map((b) => b.dataset.oid))].join(), lm: [...document.querySelectorAll('#dzBody .dz-lm.old')].map((x) => x.textContent), tip: (bs[0] || {}).title || '',
+      return { n: bs.length, ids: [...new Set(bs.map((b) => b.dataset.oid))].join(), lm: [...document.querySelectorAll('#dzBody .dz-lm.old')].map((x) => x.textContent), tip: (bs[0] || {}).title || '', inl: bs.some((b) => /무미팅|미팅 없음/.test(b.parentElement.textContent)),
+        th: [...document.querySelectorAll('#dzBody th')].filter((x) => /무미팅/.test(x.textContent)).length, tb: document.querySelectorAll('#dzBody table').length,
         no: [...document.querySelectorAll('#dzBody .tx, #dzBody .cd-2')].some((x) => /가상기관B/.test(x.textContent) && x.querySelector('.dz-org') && /가상기관B/.test(x.querySelector('.dz-org').textContent)) }; });
-    ok('대시보드 기관 이름 → 앱 기관(약칭 샘공) 연결 + 180일 넘으면 n일 무미팅(앱에 없는 기관은 글자만)', r.n >= 2 && r.ids === 'sample' && r.lm.length >= 1 && r.lm.every((t) => /^\d+일 무미팅$/.test(t))
+    ok('대시보드 기관 이름 → 앱 기관(약칭 샘공) 연결 + 무미팅은 별도 열(앱에 없는 기관은 글자만)', r.n >= 2 && r.ids === 'sample' && r.lm.length >= 1 && r.lm.every((t) => /^\d+일$/.test(t.trim()) || /^무미팅\s*\d+일$/.test(t.trim())) && !r.inl && (!r.tb || r.th >= 1 || r.lm.some((t) => /무미팅/.test(t)))
       && /최근 미팅 2026-01-\d\d/.test(r.tip) && !r.no, JSON.stringify(r));
     await page.locator('#dzBody .dz-org').first().click();
     await page.locator('#p-orgs').waitFor({ timeout: 4000 }).catch(() => {});
@@ -1851,7 +1864,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzMain h2', { hasText: '입금 내역 요약' }).waitFor();
   ok('입금 내역 요약: 지표 카드(약정 연결 포함)·연도별 차트', (await page.locator('#dzBody .kc').count()) === 7 && (await page.textContent('#dzBody .kc')).includes('0.62')
     && (await page.textContent('#dzBody')).includes('약정 연결')
-    && (await page.locator('#dzBody svg.ch').count()) === 1 && (await page.textContent('#dzMain .eyebrow')).includes('입금결의일 2025-02-10 ~ 2026-07-01') && !(await page.textContent('#dzMain')).includes('원장'));
+    && (await page.locator('#dzBody svg.ch').count()) === 1 && (await page.textContent('#dzMain .dz-lead')).includes('입금결의일 2025-02-10 ~ 2026-07-01') && !(await page.textContent('#dzMain')).includes('원장'));
   await pick('외화 수수료 입금 내역 (2025~)');
   await page.locator('#dzBody .tb-n').waitFor();
   ok('입금 내역: 7건·통화별 외화 합계·원화 합계', (await page.textContent('#dzBody .tb-n')).startsWith('7건')
@@ -2043,7 +2056,7 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   ok('보안: 기억 기간(30일)이 지나면 비밀번호를 다시 묻는다', (await page.textContent('#gateMsg')).includes('기억 기간') && (await idbT()) === null);
   await unlock(PW);
   await idbT({ delT: 1 });
-  await page.reload(); await page.locator('#stats', { hasText: '미팅 2' }).waitFor({ state: 'attached' });
+  await page.reload(); await page.locator('#mCnt', { hasText: '2건' }).waitFor({ state: 'attached' });
   const t0 = await idbT();
   ok('보안: 기한이 생기기 전에 기억한 키는 그대로 열리고 오늘부터 셈', !(await page.locator('#gate').isVisible()) && typeof t0 === 'number' && Math.abs(Date.now() - t0) < 60e3);
   serveRekeyed = true;   // 비밀번호를 바꾼 DB 가 올라옴 → 열어 둔 화면이 돌아올 때 잠김
@@ -2174,9 +2187,9 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   await page.evaluate(() => gotoMeeting('20260115-sample-lp'));
   await until(() => !!document.querySelector('#mFix'));
   await page.click('#mFix');
-  const ff = await page.evaluate(() => ({ eb: document.querySelector('#mFrm .eyebrow')?.textContent, hint: !!document.querySelector('#mFrm .fx-hint'), body: !!document.querySelector('#fBody'),
+  const ff = await page.evaluate(() => ({ eb: document.querySelector('#mFrm .frm-h')?.textContent, hint: !!document.querySelector('#mFrm .fx-hint'), body: !!document.querySelector('#fBody'),
     save: document.querySelector('#fSave')?.textContent, del: !!document.querySelector('#dDel'), dept: document.querySelector('#fDept')?.value }));
-  ok('정정 요청: 미팅 — 수정 화면을 정정 요청으로(요약정리 칸·삭제 없음, 지금 값이 들어 있음)', ff.eb === '정정 요청 — 미팅노트' && ff.hint && !ff.body && ff.save === '정정 요청에 담기' && !ff.del && ff.dept === '대체투자팀', JSON.stringify(ff));
+  ok('정정 요청: 미팅 — 수정 화면을 정정 요청으로(요약정리 칸·삭제 없음, 지금 값이 들어 있음)', ff.eb === '미팅노트 정정 요청' && ff.hint && !ff.body && ff.save === '정정 요청에 담기' && !ff.del && ff.dept === '대체투자팀', JSON.stringify(ff));
   await page.click('#fSave');
   ok('정정 요청: 바꾼 칸이 없으면 담지 않음', (await toastT()) === '바뀐 칸이 없습니다.' && (await page.evaluate(() => Fix.n())) === 0);
   await page.click('#mFix');
@@ -2186,9 +2199,8 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   ok("정정 요청: 바뀐 칸만 담음 → 왼쪽 아래 '보낼 정정 n건' · 단추 ✓", t1 === '정정 요청에 담았습니다(부서·팀) — 보낼 정정 1건' && await page.isVisible('#fixQ') && /1건/.test(await page.textContent('#fixQ'))
     && (await page.textContent('#mFix')) === '정정 요청 ✓' && JSON.stringify(await page.evaluate(() => Fix.L[0].set)) === '{"dept":"대체투자2팀"}', t1);
   await page.evaluate(() => { M.find((x) => x.id === '20260115-sample-lp').flags = ['이름 확인: 가상']; renderMMain(); });
-  await page.click('#mMain .wb-ok');
-  const wb = await page.evaluate(() => { const b = document.querySelector('#mMain .wb-ok'); return { d: b.disabled, t: b.textContent, r: (Fix.of('meeting', '20260115-sample-lp') || {}).resolve, n: Fix.n() }; });
-  ok("정정 요청: 확인 표시 '확인했음' = 표시 지우기 요청", wb.d && wb.t === '확인 요청됨 ✓' && JSON.stringify(wb.r) === '["이름 확인: 가상"]' && wb.n === 1, JSON.stringify(wb));
+  const wb = await page.evaluate(() => { const t = document.querySelector('#mMain').textContent + document.querySelector('#mList').textContent; M.find((x) => x.id === '20260115-sample-lp').flags = []; renderMMain(); return t; });
+  ok("이름 확인·추정 같은 확인 메모는 화면에 적지 않음(사용자 요청 2026-12-24)", !/이름 확인|확인했음|확인 필요/.test(wb));
   await page.evaluate(() => gotoOrg('샘플공제회'));
   await until(() => !!document.querySelector('#oFix'));
   await page.click('#oFix');
@@ -2212,15 +2224,15 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   await until(() => !!window.__cp);
   const cp = String(await page.evaluate(() => window.__cp) || '');
   let js = null; try { js = JSON.parse(cp.split('--- upsert fixes')[1].split('\n').slice(1).join('\n').split('--- 끝 ---')[0]); } catch {}
-  ok('정정 요청: 복사 = 사람이 읽는 목록(지금 → 고칠 값) + upsert fixes JSON', cp.startsWith('[DB 정정] 3건') && cp.includes('부서·팀: 대체투자팀 → 대체투자2팀') && cp.includes('확인했음(표시 지우기): 이름 확인: 가상')
+  ok('정정 요청: 복사 = 사람이 읽는 목록(지금 → 고칠 값) + upsert fixes JSON', cp.startsWith('[DB 정정] 3건') && cp.includes('부서·팀: 대체투자팀 → 대체투자2팀') && !cp.includes('이름 확인')
     && cp.includes('설명: 가상 설명') && cp.includes('휴대폰: 010-0000-0000 → (빈칸)') && !!js && js.fixes.length === 3, cp);
   {
-    const d0 = JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8')); d0.meetings.find((x) => x.id === '20260115-sample-lp').flags = ['이름 확인: 가상'];
+    const d0 = JSON.parse(readFileSync(join(ROOT, 'tests/fixture.json'), 'utf8'));
     const fdb = join(ROOT, 'tests', '_fixe2e-db.json'), fpt = join(ROOT, 'tests', '_fixe2e-patch.json');
     writeFileSync(fdb, JSON.stringify(d0)); writeFileSync(fpt, JSON.stringify(js || {}));
     let out = ''; try { out = execFileSync(process.execPath, [join(ROOT, 'scripts/upsert.mjs'), fdb, fpt], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { out = 'ERR ' + String(e.stdout || '') + String(e.stderr || ''); }
     const D = JSON.parse(readFileSync(fdb, 'utf8')), m = D.meetings.find((x) => x.id === '20260115-sample-lp'), q = D.people.find((x) => x.id === 'p-test1');
-    ok('정정 요청: 앱이 만든 JSON 그대로 upsert fixes 에 넣으면 반영(확인 표시 지움 · 설명은 확인 줄)', !out.startsWith('ERR') && m.dept === '대체투자2팀' && !m.flags.length && D.orgs[0].prefs === '가상 선호'
+    ok('정정 요청: 앱이 만든 JSON 그대로 upsert fixes 에 넣으면 반영(설명은 확인 줄)', !out.startsWith('ERR') && m.dept === '대체투자2팀' && D.orgs[0].prefs === '가상 선호'
       && q.mobile === '' && q.status === '휴직' && out.includes('확인  미팅 20260115-sample-lp: 가상 설명'), out);
     for (const x of [fdb, fpt]) { try { unlinkSync(x); } catch {} }
   }
@@ -2233,7 +2245,7 @@ for (const [name, [ua, sel]] of Object.entries(UAS)) {
   await page.click('#fxDone');
   const cl = await page.evaluate(() => ({ n: Fix.n(), q: !document.querySelector('#fixQ') || document.querySelector('#fixQ').hidden, ls: localStorage.getItem('kbnote-fix'), ss: sessionStorage.getItem('kbnote-fix') }));
   ok("정정 요청: '보냈음 · 비우기'는 두 번 눌러야 비움(안드로이드 앱은 확인 창이 안 뜸)", arm.t === '한 번 더 누르면 비움' && arm.n === 3 && cl.n === 0 && cl.q && cl.ls === null && cl.ss === null, JSON.stringify({ arm, cl }));
-  await page.evaluate(() => { if (!document.querySelector('#fixDd').hidden) closeFixDd(); Fix.add('meeting', '20260115-sample-lp', { dept: '가상' }); });
+  await page.evaluate(() => { if (!document.querySelector('#fixDd').hidden) closeFixDd(); Fix.put('meeting', '20260115-sample-lp', { dept: '가상' }); });
   await page.click('#lockBtn');
   const lt = await toastT(), g1 = await page.locator('#gate').isVisible();
   await Promise.all([page.waitForEvent('load'), page.click('#lockBtn')]);

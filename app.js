@@ -12,7 +12,7 @@ let M=[],O=[],P=[];
 let tab="meetings", mSel=null, mMode="view", oSel=null, oMode="view", pSel=null, pOrg="", pMode="view", pView="org", confirmDel=false, cellSel=null;   /* pView = 인물·조직도 탭의 갈래(org 기관 조직도 · gp GP 한국 오피스) */
 let cutOnly=false, showMatrix=false, starOnly=false, actOnly=false, actAll=false, actBy="date", oStarOnly=false, oQuiet=false, dRecent=false; const listY={};
 const mq=matchMedia("(max-width:760px)"); const isMob=()=>mq.matches;
-const BACK=`<div class="backbar"><button class="btn sm" type="button" data-back>← 목록</button></div>`;
+const BACK=`<div class="backbar"><button class="btn sm k-bk" type="button" data-back>목록</button></div>`;
 function fabSync(){$("#fab").hidden=!(tab==="meetings"&&canWrite&&!$("#p-meetings").classList.contains("detail"))}
 function openDetail(){if(!isMob()||!["meetings","orgs","people","reports"].includes(tab))return;const sec=$("#p-"+tab);if(!sec.classList.contains("detail")){listY[tab]=scrollY;sec.classList.add("detail")}scrollTo({top:0});fabSync();syncSoon()}
 /* 주소 = 지금 보는 것(사용자 요청 2026-12-21 '3단계' 14번: 기관 → 미팅 → 뒤로가 미팅 목록으로, 탭을 바꾼 뒤 뒤로가 앱 닫힘, 새로고침하면 보던 상세가 사라짐)
@@ -143,7 +143,7 @@ function inputDates(){const k=[],d=[],g=[];M.forEach(m=>{const x=String(m.source
   const mx=a=>a.sort().pop()||"";return {kakao:mx(k),direct:mx(d),sig:mx(g)}}
 function asofHtml(k,when,extra){const r=ASOF_RULE[k],d=(String(when||"").match(/\d{4}-\d{2}-\d{2}/)||[""])[0];if(!r||!d)return "";
   const n=Math.round((Date.parse(today())-Date.parse(d))/864e5),old=n>r[0];
-  return `<span class="al-k">${esc(r[1])}</span><span>기준 <b>${esc(String(when).slice(0,16))}</b>${n>0?` <span class="al-ago">${esc(ago(d)||n+"일 전")}</span>`:""}</span>${extra?`<span class="al-x">${extra}</span>`:""}${old&&!String(extra||"").includes("al-old")?`<span class="al-old" title="${esc(`보통 ${r[2]} 갱신 — ${r[0]}일 넘게 그대로입니다`)}">오래됨 · 보통 ${esc(r[2])}</span>`:""}`}
+  return `<span class="al-k">${esc(r[1])}</span> <span>기준 <b>${esc(String(when).slice(0,16))}</b>${n>0?` <span class="al-ago">${esc(ago(d)||n+"일 전")}</span>`:""}</span>${extra?` · ${extra}`:""}${old&&!String(extra||"").includes("al-old")?` · <span class="al-old" title="${esc(`보통 ${r[2]} 갱신 — ${r[0]}일 넘게 그대로입니다`)}">오래됨(보통 ${esc(r[2])})</span>`:""}`}
 function asofBar(){const el=$("#asofLn");if(!el)return;const t=tab;
   const set=(k,w,x)=>{if(t!==tab)return;const h=asofHtml(k,w,x),old=h.includes("al-old");el.innerHTML=h;el.hidden=!h||(!["db","gpkorea"].includes(k)&&!old);el.classList.toggle("old",old)};   /* 머리에 날짜가 이미 있는 탭(대시보드·태핑·리서치·운용보고서·라인업)은 오래됐을 때만 */
   if(t==="people"&&pView==="gp"){el.hidden=true;return GpKorea.data().then(D=>{if(D&&pView==="gp")set("gpkorea",D.asof)})}
@@ -151,7 +151,7 @@ function asofBar(){const el=$("#asofLn");if(!el)return;const t=tab;
     if(t==="people")return set("db",DBGEN,I.sig?`메일 서명 반영 ${esc(sdate(I.sig))}`:"");
     if(t!=="meetings"||!M[0])return set("db",DBGEN,"");
     const last=[I.kakao,I.direct].sort().pop(),n=last?Math.round((Date.parse(today())-Date.parse(last))/864e5):0;   /* 새 미팅 입력이 IN_OLD일 넘게 없으면 '오래됨'(DB 시각은 기사·서명 반영으로도 바뀌어 미팅 입력이 멈춘 걸 못 보여 줌) */
-    return set("db",DBGEN,`최근 미팅 ${esc(sdate(M[0].date))}${I.kakao||I.direct?` · 입력 ${[I.kakao&&`카톡 ${esc(sdate(I.kakao))}`,I.direct&&`직접 ${esc(sdate(I.direct))}`].filter(Boolean).join(" · ")}`:""}${n>IN_OLD?`<span class="al-old" title="카톡 원문(txt)이나 미팅 텍스트를 Claude 에 주면 반영합니다">오래됨 · 새 미팅 입력 ${n}일 없음</span>`:""}`)}
+    return set("db",DBGEN,`최근 미팅 ${esc(sdate(M[0].date))}${I.kakao||I.direct?` · 입력 ${[I.kakao&&`카톡 ${esc(sdate(I.kakao))}`,I.direct&&`직접 ${esc(sdate(I.direct))}`].filter(Boolean).join(" · ")}`:""}${n>IN_OLD?` · <span class="al-old" title="카톡 원문(txt)이나 미팅 텍스트를 Claude 에 주면 반영합니다">오래됨(새 미팅 입력 ${n}일 없음)</span>`:""}`)}
   if(t==="tap"){const T=Tap.data();return set("tap",T&&T.asof,T&&T.asof?`작성 뒤 미팅 ${M.filter(m=>m.date>T.asof&&m.category!=="시장정보").length}건`:"")}
   el.hidden=true;const mod={dash:Dash,research:Research,reports:Reports,lineup:Lineup,gpcal:GpCal}[t];
   if(mod)mod.data().then(D=>{if(D)set(t,t==="lineup"?(D.asof||D.generatedAt):D.generatedAt,t==="dash"&&D.asof?`기준일 ${esc(D.asof)}`:"")})}
@@ -162,7 +162,6 @@ function gotoMeeting(id){mSel=id;mMode="view";setTab("meetings");if(isMob()){ope
 function gotoPerson(id){const p=P.find(x=>x.id===id);if(!p)return;pView="org";pSel=id;pMode="view";const f=$("#pOrg");if(f.value&&f.value!==p.org){f.value=p.org;pOrg=p.org}setTab("people");openDetail()}   /* 다른 기관으로 거른 상태면 그 사람 기관으로(조직도도 그 기관) */
 
 function nOrg(){return O.filter(o=>o.type!=="개인").length}
-function stats(){$("#stats").innerHTML=`미팅 <b>${M.length}</b>건 · 기관 <b>${nOrg()}</b>곳 · 인물 <b>${P.length}</b>명`}
 
 // ═════ 검색 ═════
 // 여러 단어는 모두 들어 있어야 맞음. 각 단어는 기관 약칭(DB의 aliases: 교공→한국교직원공제회)과
@@ -204,7 +203,7 @@ function authorsRefresh(){const el=$("#mAuthor"),cur=el.value;const set=[...new 
 function mFiltered(){const T=terms($("#mq").value),c=$("#mCat").value,t=$("#mType").value,a=$("#mAsset").value,au=$("#mAuthor").value,f=$("#mFlag").value;
   const L=M.filter(r=>(!c||(r.category||"LP")===c)&&(!t||r.orgType===t)&&(!a||(r.assets||[]).includes(a))&&(!au||(r.kbAttendees||"").includes(au))&&(!cutOnly||r.truncated)&&(!newOnly||NEWS.has(r.id)||UPDS.has(r.id))&&
     (!starOnly||STAR.m.has(r.id))&&(!actOnly||(!!r.nextAction&&(actAll||!actFollow(r))))&&   /* 다음 액션: 기본은 열린 것만, '후속 있음'을 누르면 후속 미팅이 있는 것도 */
-    (!f||(f==="원문 잘림"?r.truncated:(r.flags||[]).some(x=>f==="확인"?/확인/.test(x):x.startsWith(f))))&&
+    (!f||(f==="원문 잘림"?r.truncated:(r.flags||[]).some(x=>x.startsWith(f))))&&
     (!T.length||hits(hayM(r),T)));
   if(actOnly&&actBy==="org"){const last={};L.forEach(r=>{if(!last[r.org]||r.date>last[r.org])last[r.org]=r.date});   /* 기관별: 최근 액션이 있는 기관부터 */
     return L.slice().sort((x,y)=>(last[y.org]||"").localeCompare(last[x.org]||"")||x.org.localeCompare(y.org,"ko")||(y.date||"").localeCompare(x.date||""))}
@@ -222,7 +221,7 @@ function bodyHtml(r,q){const out=[];let sec=null,ul=null;
     if(!sec){sec={h:"",parts:[]};out.push(sec)}
     if(l.startsWith("-->")){sec.parts.push({take:l.replace(/^-->\s*/,"")});ul=null;return}
     if(!ul){ul={li:[]};sec.parts.push(ul)}ul.li.push(l.replace(/^[-•·]\s*/,""))});
-  const cutHere=`<p class="cutline" style="margin-top:6px">✂ 여기서 원문이 잘렸습니다</p>`;
+  const cutHere=`<p class="cutline" style="margin-top:6px">여기서 원문이 잘렸습니다</p>`;
   return out.map(s=>`<div class="sec">${s.h?`<h3>${hl(esc(s.h),q)}</h3>`:""}${s.parts.map(p=>p.take!=null?`<div class="take"><p>${hl(esc(p.take),q)}</p></div>`
     :`<ul>${p.li.map(b=>`<li>${hl(esc(b),q)}${r.truncated&&b===r.truncAt?cutHere:""}</li>`).join("")}</ul>`).join("")}</div>`).join("")}
 function firstHit(line,q){const l=line.toLowerCase();let best=null;terms(q).flat().forEach(a=>{const i=l.indexOf(a);if(i>=0&&(!best||i<best.i))best={i,n:a.length}});return best}
@@ -252,7 +251,7 @@ function preview(r,q){const {secs,take}=parseBody(r.body),lines=[...secs.flatMap
 let seenAt="",newOnly=false;const NEWS=new Set(),UPDS=new Set();
 const CAT_CLS={"GP":"gp","시장정보":"intel","내부":"inner"};
 function renderMList(){const f=mFiltered(),L=$("#mList"),q=$("#mq").value.trim().toLowerCase();
-  $("#mCnt").textContent=`${f.length}건 / 전체 ${M.length}건`;   /* 업데이트 시각은 탭 맨 위 기준일 줄(asofBar) */
+  $("#mCnt").textContent=f.length===M.length?`${M.length}건`:`${f.length}건 / 전체 ${M.length}건`;   /* 업데이트 시각은 탭 맨 위 기준일 줄(asofBar) */
   const cat=$("#mCat").value;document.querySelectorAll("#mQuick [data-cat]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.cat===cat?"true":"false"));
   const nb=$("#mNewOnly");nb.hidden=!NEWS.size&&!UPDS.size;nb.querySelector("span").textContent=NEWS.size+UPDS.size;nb.setAttribute("aria-pressed",newOnly?"true":"false");
   const sb=$("#mStarOnly"),nStar=M.filter(r=>STAR.m.has(r.id)).length+O.filter(o=>STAR.o.has(o.id)).length;sb.querySelector("span").textContent=nStar||"";sb.setAttribute("aria-pressed",starOnly?"true":"false");
@@ -276,7 +275,7 @@ function renderMList(){const f=mFiltered(),L=$("#mList"),q=$("#mq").value.trim()
       <div style="min-width:0"><div class="ttl">${STAR.m.has(r.id)?`<span class="smark" title="관심">★</span>`:""}${cat!=="LP"?`<span class="cattag ${CAT_CLS[cat]||""}">${esc(cat)}</span>`:""}${hl(esc(r.org),q)}${r.dept?` <span class="mdept">${hl(esc(r.dept),q)}</span>`:""}${badge}</div>
       <div class="sub2">${hl(esc(att||r.kbAttendees||""),q)}</div>
       ${pv?`<div class="pv${actOnly?" act":""}">${pv}</div>`:""}
-      <div class="chips">${(r.assets||[]).slice(0,3).map(t=>`<span class="chip asset">${esc(SHORT[t]||t)}</span>`).join("")}${r.truncated?`<span class="chip cut">✂ 잘림</span>`:""}${(r.flags||[]).some(x=>x.startsWith("내부용"))?`<span class="chip flag">내부용</span>`:""}${!actOnly&&r.nextAction&&!fol?`<span class="chip nxa${late?" due":""}">다음 액션${late?" · 날짜 지남":""}</span>`:""}</div></div></button>`}).join("");
+      <div class="chips">${(r.assets||[]).slice(0,3).map(t=>`<span class="chip asset">${esc(SHORT[t]||t)}</span>`).join("")}${r.truncated?`<span class="chip cut">원문 잘림</span>`:""}${(r.flags||[]).some(x=>x.startsWith("내부용"))?`<span class="chip flag">내부용</span>`:""}${!actOnly&&r.nextAction&&!fol?`<span class="chip nxa${late?" due":""}">다음 액션${late?" · 날짜 지남":""}</span>`:""}</div></div></button>`}).join("");
   wireStarOrgs(L);jumpFill(byOrg?null:per)}
 // ★ 모아보기: 관심 기관을 목록 맨 위에 카드로(누르면 기관 상세), 그 아래 관심 미팅
 function starOrgsHtml(){const os=O.filter(o=>STAR.o.has(o.id)).map(o=>({o,last:lastMeet(o),n:meetingsOf(o).length})).sort((a,b)=>(b.last||"").localeCompare(a.last||"")||a.o.name.localeCompare(b.o.name,"ko"));
@@ -293,21 +292,21 @@ function renderMMain(){const W=$("#mMain");syncSoon();if(mMode!=="view")return r
   const r=M.find(x=>x.id===mSel);if(!r){const f=!isMob()&&$("#mList .item");if(f&&f.dataset.id!==mSel){mSel=f.dataset.id;renderMList();return renderMMain()}   /* PC: 빈 칸 대신 맨 위(최근) 미팅 */
     W.innerHTML=`<div class="empty">왼쪽에서 미팅을 선택하세요.</div>`;return}
   const {y,m,d}=md(r.date),att=parseAtt(r.attendees),{secs}=parseBody(r.body),o=orgOf(r.org),q=$("#mq").value.trim().toLowerCase();
-  const inner=(r.flags||[]).some(x=>x.startsWith("내부용")),checks=(r.flags||[]).filter(x=>!x.startsWith("내부용")&&x!=="원문 잘림");
+  const inner=(r.flags||[]).some(x=>x.startsWith("내부용"));
   const list=mFiltered(),i=list.findIndex(x=>x.id===r.id),newer=i>0?list[i-1]:null,older=i>=0&&i<list.length-1?list[i+1]:null,ops=orgPeopleOf(r.org);
-  const cut=r.truncated?`<div class="trunc"><div style="flex:1;min-width:0"><b>✂ 원문 잘림 — 보완 필요</b><div>카톡 내보내기에서 긴 메시지 뒷부분이 잘렸습니다. 카톡 '전체보기'에서 확인한 내용을 Claude에 주면 보완합니다.</div>${r.truncAt?`<q>${esc(r.truncAt)}</q>`:""}</div></div>`:"";
-  const nav=(x,dir)=>x?`<button type="button" class="pn-b ${dir}" data-nav="${esc(x.id)}"><small>${dir==="newer"?"← 더 최근":"더 이전 →"}</small><b>${esc(x.org)}</b><span>${esc(x.date)}</span></button>`:`<span></span>`;
-  W.innerHTML=`<div class="backbar"><button class="btn sm" type="button" data-back>← 목록</button><span class="grow"></span>${starBtn("m",r.id,"btn sm")}<button class="btn sm" id="mCopyM" type="button">메모 복사</button>${LINKB("meetings/"+encodeURIComponent(r.id),"btn sm")}</div>
+  const cut=r.truncated?`<div class="trunc"><div style="flex:1;min-width:0"><b>원문 잘림, 보완 필요</b><div>카톡 내보내기에서 긴 메시지 뒷부분이 잘렸습니다. 카톡 '전체보기'에서 확인한 내용을 Claude에 주면 보완합니다.</div>${r.truncAt?`<q>${esc(r.truncAt)}</q>`:""}</div></div>`:"";
+  const nav=(x,dir)=>x?`<button type="button" class="pn-b ${dir}" data-nav="${esc(x.id)}"><small class="${dir==="newer"?"k-bk":"k-fw"}">${dir==="newer"?"더 최근":"더 이전"}</small><b>${esc(x.org)}</b><span>${esc(x.date)}</span></button>`:`<span></span>`;
+  W.innerHTML=`<div class="backbar"><button class="btn sm k-bk" type="button" data-back>목록</button><span class="grow"></span>${starBtn("m",r.id,"btn sm")}<button class="btn sm" id="mCopyM" type="button">메모 복사</button>${LINKB("meetings/"+encodeURIComponent(r.id),"btn sm")}</div>
   <div class="head"><div class="t">
-    <div class="eyebrow">${y}.${String(m).padStart(2,"0")}.${String(d).padStart(2,"0")} (${wk(r.date)})${ago(r.date)?` · ${ago(r.date)}`:""} · ${esc(r.category||"LP")}${r.orgType?" · "+esc(r.orgType):""}</div>
     <h2>${o?`<button class="link" id="mOrg" type="button">${hl(esc(r.org),q)}</button>`:hl(esc(r.org),q)}${r.dept?` <span class="h-dept">${hl(esc(r.dept),q)}</span>`:""}</h2>
+    <div class="h-m"><b>${y}.${String(m).padStart(2,"0")}.${String(d).padStart(2,"0")} (${wk(r.date)})</b>${ago(r.date)?` · ${ago(r.date)}`:""} · ${esc(r.category||"LP")}${r.orgType?" · "+esc(r.orgType):""}</div>
     <div class="chips">${inner?`<span class="chip flag">내부용 · 외부 공유 금지</span>`:""}${(r.assets||[]).map(t=>`<span class="chip asset">${esc(t)}</span>`).join("")}</div></div>
     <div class="actions">${starBtn("m",r.id)}<button class="btn" id="mCopy" type="button">메모 복사</button>${LINKB("meetings/"+encodeURIComponent(r.id))}${canWrite?`<button class="btn" id="mEdit" type="button">수정</button>`:""}</div></div>
   <div class="body mbody"><div class="mcol">
     ${r.raw?`<div class="seg" role="group" aria-label="보기"><button type="button" data-view="memo" aria-pressed="true">요약정리</button><button type="button" data-view="raw" aria-pressed="false">원문</button></div>`:""}
     <div class="memo">${bodyHtml(r,q)}</div>
     ${r.raw?`<div class="raw" hidden>${r.rawShared?`<p class="legacy">여러 미팅을 한 메시지로 올린 원문입니다.</p>`:""}${rawHtml(r,q)}</div>`:""}
-    ${r.truncated&&!secs.some(s=>s.b.includes(r.truncAt))?`<p class="cutline">✂ 원문이 잘린 노트입니다</p>`:""}
+    ${r.truncated&&!secs.some(s=>s.b.includes(r.truncAt))?`<p class="cutline">원문이 잘린 노트입니다</p>`:""}
     ${cut}
   </div><aside class="mside">
     ${r.nextAction?(()=>{const f=actFollow(r),late=f?"":actLate(r);   /* 후속 미팅이 있으면 흐리게 + 그 미팅으로, 없고 액션 날짜가 지났으면 '날짜 지남' */
@@ -317,7 +316,6 @@ function renderMMain(){const W=$("#mMain");syncSoon();if(mMode!=="view")return r
       const info=one?[one.dept,one.team,one.title].filter(Boolean).join(" · "):"";   /* 소개가 없으면 인물의 부서·팀·직급 */
       return `<div class="att"><b>${attWho(a.who,ps,q)}</b>${one&&one.status?pStTag(one).replace('title="',`title="지금 `):""}<div>${a.note?hl(esc(a.note),q):info?`<span class="ro">${esc(info)}</span>`:"<span class='ro'>소개 없음</span>"}${L.length?`<small class="att-n">미팅 ${L.length}회${prev?` · 이전 ${esc(sdate(prev.date))}`:""}</small>`:""}</div></div>`}).join("")}</div>`:""}
     ${oflowHtml(r,o)}
-    ${checks.length?`<div class="warnbox">${checks.map(x=>{const pend=fxResolved("meeting",r.id,x);return `<span class="wb-f">${esc(x)}<button type="button" class="wb-ok"${pend?' aria-pressed="true" disabled':""} data-fxok="${esc(x)}" title="${pend?"이 기기의 보낼 정정 목록에 있음":"이 표시를 지우도록 정정 요청 — 맞는 내용이면"}">${pend?"확인 요청됨 ✓":"확인했음"}</button></span>`}).join("")}</div>`:""}
     <div class="meta"><div><span>작성·당사 참석</span>${esc(r.kbAttendees)||"—"}</div><div><span>최종 수정</span>${r.updatedAt?esc(r.updatedAt.slice(0,10)):"—"}</div>
       ${(r.tags||[]).length?`<div class="tags"><span>태그</span>${(r.tags||[]).map(t=>`<button type="button" class="chip tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}</div>`:""}</div>
     <div class="m-tools">${fxBtn("meeting",r.id,"mFix")}<button class="btn sm" id="mPrint" type="button" title="이 미팅노트 인쇄·PDF(A4)">인쇄·PDF</button></div>
@@ -333,8 +331,7 @@ function renderMMain(){const W=$("#mMain");syncSoon();if(mMode!=="view")return r
   W.querySelectorAll("[data-pid]").forEach(b=>b.onclick=()=>gotoPerson(b.dataset.pid));
   W.querySelectorAll("[data-lufd]").forEach(b=>b.onclick=()=>luOpenByName(b.dataset.lufd));
   const mo=$("#mOrg");if(mo)mo.onclick=()=>gotoOrg(r.org);const og=W.querySelector("[data-goorg]");if(og)og.onclick=()=>gotoOrg(r.org);
-  $("#mFix").onclick=()=>{mMode="fix";renderMMain();W.scrollIntoView({block:"start"});if(isMob())scrollTo({top:0})};$("#mPrint").onclick=()=>printDoc(printName());
-  W.querySelectorAll("[data-fxok]").forEach(b=>b.onclick=()=>{Fix.add("meeting",r.id,null,"",[b.dataset.fxok]);toast(`'확인했음'을 정정 요청에 담았습니다 — 보낼 정정 ${Fix.n()}건`);renderMMain()})}
+  $("#mFix").onclick=()=>{mMode="fix";renderMMain();W.scrollIntoView({block:"start"});if(isMob())scrollTo({top:0})};$("#mPrint").onclick=()=>printDoc(printName());}
 // 참석자 이름 칸: 맞는 인물 이름은 인물 상세로 가는 단추(같은 기관 인물만)
 function attWho(who,ps,q){if(!ps.length)return hl(esc(who),q);const re=attRe(ps.map(p=>p.name),"g");let out="",i=0,m;
   while((m=re.exec(who))){const s=m.index+m[1].length,p=ps.find(x=>x.name===m[2]);out+=hl(esc(who.slice(i,s)),q)+`<button type="button" class="link att-p" data-pid="${esc(p.id)}" title="${esc(p.name)} — 인물 상세">${hl(esc(m[2]),q)}</button>`;i=s+m[2].length}
@@ -344,12 +341,12 @@ function oflowHtml(r,o){const L=orgMeets(r).slice().sort((a,b)=>(a.date||"").loc
   const sig=o?Object.entries(o.signals||{}).sort((a,b)=>STATES.indexOf(a[1].s)-STATES.indexOf(b[1].s)||STRATS.indexOf(a[0])-STRATS.indexOf(b[0])):[];
   if(!o&&!prev&&!next)return "";
   const gist=m=>{const {secs,take}=parseBody(m.body);return take[0]||secs.flatMap(s=>s.b)[0]||m.nextAction||""};
-  const b=(m,dir)=>m?`<button type="button" class="of-b ${dir}" data-nav="${esc(m.id)}"><small>${dir==="prev"?"← 이전 미팅":"다음 미팅 →"} · ${esc(m.date)}${m.dept?` · ${esc(m.dept)}`:""}</small><span>${esc(gist(m))}</span></button>`:"";
+  const b=(m,dir)=>m?`<button type="button" class="of-b ${dir}" data-nav="${esc(m.id)}"><small>${dir==="prev"?"이전 미팅":"다음 미팅"} · ${esc(m.date)}${m.dept?` · ${esc(m.dept)}`:""}</small><span>${esc(gist(m))}</span></button>`:"";
   return `<div class="oflow"><span class="lab">이 기관 미팅 · ${L.length>1?`${L.length}건 중 ${i+1}번째`:"이번이 처음"}</span>${b(prev,"prev")}${b(next,"next")}
     ${sig.length?`<div class="of-sig">${sig.map(([k,v])=>`<span class="sg s-${esc(v.s)}${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}">${esc(SHORT[k]||k)}</span>`).join("")}</div>`:""}
     ${o?`<button type="button" class="link of-go" data-goorg>${esc(o.name)} 상세</button>`:""}</div>`}
 function renderMForm(){const fx=mMode==="fix",r0=mMode==="edit"||fx?M.find(x=>x.id===mSel)||{}:{date:today(),category:"LP"},r=fx?fxView("meeting",r0):r0;
-  $("#mMain").innerHTML=BACK+`<form id="mFrm" novalidate><div class="eyebrow">${fx?"정정 요청 — 미팅노트":mMode==="edit"?"미팅노트 수정":"새 미팅노트"}</div>${fx?FX_HINT:""}
+  $("#mMain").innerHTML=BACK+`<form id="mFrm" novalidate><h2 class="frm-h">${fx?"미팅노트 정정 요청":mMode==="edit"?"미팅노트 수정":"새 미팅노트"}</h2>${fx?FX_HINT:""}
     <div class="row"><label>미팅일<input id="fDate" type="date" value="${esc(r.date)}"></label>
       <label>기관명<input id="fOrg" list="orgNames" value="${esc(r.org)}" placeholder="예: 군인공제회"></label>
       <label>부서·팀<input id="fDept" value="${esc(r.dept)}" placeholder="예: 기업금융2팀"></label>
@@ -360,8 +357,8 @@ function renderMForm(){const fx=mMode==="fix",r0=mMode==="edit"||fx?M.find(x=>x.
     ${fx?"":`<label>미팅 내용 <span class="hint">*섹션 / - 불릿 / --> 시사점</span><textarea id="fBody" rows="12" placeholder="*조직/인사 및 운용 규모&#10;- …&#10;*최근 투자현황/계획&#10;- …&#10;--> …">${esc(r.body)}</textarea></label>`}
     <div><div class="hint" style="margin-bottom:5px">관련 전략</div><div class="checks">${STRATS.map((s,i)=>`<label><input type="checkbox" id="fa${i}" value="${esc(s)}"${(r.assets||[]).includes(s)?" checked":""}>${esc(s)}</label>`).join("")}</div></div>
     <div class="row"><label>다음 액션<input id="fNext" value="${esc(r.nextAction)}"></label><label>작성·당사 참석<input id="fKb" value="${esc(r.kbAttendees)}" placeholder="예: 원동민 주임"></label></div>
-    <div class="row"><label>태그 <span class="hint">쉼표 구분</span><input id="fTags" value="${esc((r.tags||[]).join(", "))}"></label><label>확인 필요 표시 <span class="hint">한 줄에 하나 (내부용, 이름 확인 …)</span><textarea id="fFlags" rows="2">${esc((r.flags||[]).join("\n"))}</textarea></label></div>
-    <div class="checks"><label><input type="checkbox" id="fCut"${r.truncated?" checked":""}>✂ 원문 잘림(보완 필요) — 보완을 마쳤으면 체크 해제</label></div>
+    <div class="row"><label>태그 <span class="hint">쉼표 구분</span><input id="fTags" value="${esc((r.tags||[]).join(", "))}"></label></div>
+    <div class="checks"><label><input type="checkbox" id="fInner"${(r.flags||[]).some(x=>x.startsWith("내부용"))?" checked":""}>내부용(외부 공유 금지)</label><label><input type="checkbox" id="fCut"${r.truncated?" checked":""}>원문 잘림 — 보완을 마쳤으면 체크 해제</label></div>
     ${fx?fxNoteHtml("meeting",r0.id):""}
     <div class="formbar">${fx?"":mMode==="edit"?(confirmDel?`<span class="confirm">이 미팅노트를 삭제할까요? <button class="btn danger" id="dYes" type="button">삭제</button><button class="btn" id="dNo" type="button">취소</button></span>`:`<button class="btn danger" id="dDel" type="button">삭제</button>`):""}
       <span class="grow"></span><button class="btn" id="fCancel" type="button">취소</button><button class="btn primary" type="submit" id="fSave">${fx?"정정 요청에 담기":"저장"}</button></div></form>`;
@@ -374,12 +371,14 @@ function renderMForm(){const fx=mMode==="fix",r0=mMode==="edit"||fx?M.find(x=>x.
     if(!date||!org){toast("미팅일과 기관명을 입력하세요.");return}
     if(fx){const sp=s=>s.split(",").map(x=>x.trim()).filter(Boolean);
       fxSubmit("meeting",r0,{date,org,dept:$("#fDept").value.trim(),orgType:$("#fType").value,category:$("#fCat").value,attendees:$("#fAtt").value.trim(),assets:STRATS.filter((s,i)=>$("#fa"+i).checked),
-        nextAction:$("#fNext").value.trim(),kbAttendees:$("#fKb").value.trim(),tags:sp($("#fTags").value),flags:$("#fFlags").value.split("\n").map(x=>x.trim()).filter(Boolean),truncated:$("#fCut").checked},()=>{mMode="view";renderMMain()});return}
+        nextAction:$("#fNext").value.trim(),kbAttendees:$("#fKb").value.trim(),tags:sp($("#fTags").value),flags:formFlags(r0),truncated:$("#fCut").checked},()=>{mMode="view";renderMMain()});return}
     const old=mMode==="edit"?M.find(x=>x.id===mSel)||{}:{};const split=s=>s.split(",").map(x=>x.trim()).filter(Boolean);
     const data={...old,date,org,dept:$("#fDept").value.trim(),orgType:$("#fType").value,category:$("#fCat").value,attendees:$("#fAtt").value.trim(),body:$("#fBody").value.trim(),
-      assets:STRATS.filter((s,i)=>$("#fa"+i).checked),nextAction:$("#fNext").value.trim(),kbAttendees:$("#fKb").value.trim(),tags:split($("#fTags").value),flags:$("#fFlags").value.split("\n").map(x=>x.trim()).filter(Boolean),truncated:$("#fCut").checked,updatedAt:nowIso()};
+      assets:STRATS.filter((s,i)=>$("#fa"+i).checked),nextAction:$("#fNext").value.trim(),kbAttendees:$("#fKb").value.trim(),tags:split($("#fTags").value),flags:formFlags(old),truncated:$("#fCut").checked,updatedAt:nowIso()};
     delete data.id;if(!data.createdAt)data.createdAt=data.updatedAt;
     await write(C.meetings,mMode==="edit"?mSel:null,data,id=>{mSel=id;mMode="view"},"#fSave")}}
+/* 표시는 내부용·원문 잘림 둘뿐 — 이름·날짜 확인 같은 메모는 앱에 적지 않는다(사용자 요청 2026-12-24) */
+function formFlags(r){const f=r.flags||[],on=$("#fInner").checked,was=f.some(x=>x.startsWith("내부용"));return on===was?f:on?[...f,"내부용"]:f.filter(x=>!x.startsWith("내부용"))}
 function keepForm(fn,sel){const vals=[...document.querySelectorAll(sel+" input,"+sel+" select,"+sel+" textarea")].map(el=>[el.id,el.type==="checkbox"?el.checked:el.value]);fn();vals.forEach(([id,v])=>{const el=document.getElementById(id);if(!el)return;if(el.type==="checkbox")el.checked=v;else el.value=v})}
 $("#mList").addEventListener("click",e=>{const b=e.target.closest(".item");if(!b)return;mSel=b.dataset.id;mMode="view";renderMList();renderMMain();if(isMob())openDetail();else if(innerWidth<=900)$("#mMain").scrollIntoView()});
 ["mq","mCat","mType","mAsset","mAuthor","mFlag"].forEach(i=>$("#"+i).addEventListener("input",()=>{renderMList();if(!isMob())renderMMain()}));  // PC는 상세의 검색어 강조·이전/다음도 갱신
@@ -413,27 +412,31 @@ const QUIET=180,LPX=/^(GP|내부|개인)$/;
 function quietOf(o){if(!o||LPX.test(o.type||""))return null;const sig=Object.values(o.signals||{}).some(v=>v&&(v.s==="진행"||v.s==="관심")),z=DZ?dzOf(o):null,com=!!(z&&(z.n||z.rows.length));
   if(!sig&&!com)return null;const last=lastMeet(o),days=last?Math.floor((Date.parse(today())-Date.parse(last))/864e5):Infinity;return days>QUIET?{days,last,sig,com}:null}
 let dzWait=null;function needDZ(){if(DZ||dzWait||typeof Dash==="undefined")return;dzWait=Dash.data().then(D=>{if(D&&!DZ)DZ=dzIndex(D);dzWait=null;if(tab==="orgs")renderOList()},()=>{dzWait=null})}
+/* 목록의 '최근 미팅' 칸: 올해면 M/D, 지난해면 'YY.M */
+const oDay=d=>d?(d.slice(0,4)===today().slice(0,4)?sdate(d):`'${d.slice(2,4)}.${+d.slice(5,7)}`):"없음";
 const oUsd=o=>{const z=DZ&&dzOf(o);return z?z.usd:0};
 function oFiltered(){const T=terms($("#oq").value),t=$("#oType").value,g=($("#oGroup")||{}).value,srt=($("#oSort")||{}).value||(oQuiet?"quiet":"");   /* 무미팅만 볼 땐 기본이 오래 안 만난 순 */
   const L=O.filter(o=>(t?o.type===t:o.type!=="개인"||T.length)&&(!g||(o.own&&(o.own.group===g||(o.own.pending||[]).some(p=>p.grp===g))))&&(!oStarOnly||STAR.o.has(o.id))&&(!oQuiet||quietOf(o))&&(!T.length||hits(hayO(o),T)))
    .map(o=>({o,last:lastMeet(o),n:meetingsOf(o).length,usd:srt==="usd"?oUsd(o):0}));
   const byName=(a,b)=>a.o.name.localeCompare(b.o.name,"ko"),recent=(a,b)=>(b.last||"").localeCompare(a.last||"")||byName(a,b);
   return L.sort(srt==="quiet"?(a,b)=>(a.last||"").localeCompare(b.last||"")||byName(a,b):srt==="name"?byName:srt==="usd"?(a,b)=>b.usd-a.usd||recent(a,b):recent)}
-function renderOList(){needDZ();const srt=($("#oSort")||{}).value||"",f=oFiltered(),L=$("#oList");$("#oCnt").textContent=`${f.length}곳 / 전체 ${nOrg()}곳`;
+function renderOList(){needDZ();const srt=($("#oSort")||{}).value||"",f=oFiltered(),L=$("#oList");$("#oCnt").textContent=f.length===nOrg()?`${f.length}곳`:`${f.length}곳 / 전체 ${nOrg()}곳`;
   const sb=$("#oStarOnly"),ns=O.filter(o=>STAR.o.has(o.id)).length;sb.querySelector("span").textContent=ns||"";sb.setAttribute("aria-pressed",oStarOnly?"true":"false");
   const qb=$("#oQuiet"),QL=O.map(quietOf).filter(Boolean);qb.querySelector("span").textContent=QL.length||"";qb.setAttribute("aria-pressed",oQuiet?"true":"false");
   qb.title=`진행·관심 신호나 대시보드 약정이 있는데 ${QUIET}일 넘게 미팅이 없는 LP — 신호 ${QL.filter(q=>q.sig).length}곳 · 약정 ${QL.filter(q=>q.com).length}곳${DZ?"":" (대시보드를 여는 중)"}`;
   if(!f.length){L.innerHTML=`<div class="empty">${oStarOnly&&!ns?"★ 표시한 기관이 없습니다. 기관 상세에서 ‘☆ 관심’을 누르세요(이 기기에만 저장).":oQuiet?"180일 넘게 미팅이 없는 신호·약정 LP 가 없습니다.":"조건에 맞는 기관이 없습니다."}</div>`;return}
-  L.innerHTML=f.map(({o,last,n,usd})=>{const sg=Object.entries(o.signals||{}).filter(([k,v])=>v.s==="진행"||v.s==="관심"),q=quietOf(o);
-    return `<button type="button" class="item noDate${o.id===oSel?" on":""}" data-id="${esc(o.id)}"><div style="min-width:0">
-      <div class="ttl">${STAR.o.has(o.id)?`<span class="smark" title="관심">★</span>`:""}${esc(o.name)}${rgRecent(o).length?`<span class="rgflag" title="${esc(rgRecent(o)[0].t)}">조직·인사 ${esc(rgDay(rgRecent(o)[0].d).slice(5))}</span>`:""}</div><div class="sub2">${esc(o.type)}${o.own&&o.own.group&&!OWN_PUB.test(o.own.group)?` · ${esc(o.own.group)}${(o.own.pending||[]).some(p=>p.grp)?" → "+esc(o.own.pending.find(p=>p.grp).grp):""}`:""} · 미팅 ${n}건${last?` · 최근 ${esc(last.slice(5).replace("-","/"))}`:""}${q?` <em class="qt" title="${esc(`${q.sig?"진행·관심 신호":""}${q.sig&&q.com?" · ":""}${q.com?"대시보드 약정":""}이 있는데 ${q.last?q.days+"일째":"기록된"} 미팅 없음`)}">${q.last?`${q.days}일 무미팅`:"미팅 없음"}</em>`:""}${srt==="usd"&&usd?` · 약정 USD ${n2(usd/1e6,1)}M`:""}</div>
-      <div class="chips">${sg.slice(0,4).map(([k,v])=>`<span class="sg s-${esc(v.s)}${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}">${esc(SHORT[k]||k)}</span>`).join("")}</div></div></button>`}).join("")}
+  L.innerHTML=`<div class="oi-h"><span>기관</span><span>최근 미팅</span><span>무미팅</span></div>`+f.map(({o,last,n,usd})=>{const sg=Object.entries(o.signals||{}).filter(([k,v])=>v.s==="진행"||v.s==="관심"),q=quietOf(o),days=last?Math.max(0,Math.floor((Date.parse(today())-Date.parse(last))/864e5)):null;
+    return `<button type="button" class="item oi${o.id===oSel?" on":""}" data-id="${esc(o.id)}"><div class="oi-n">
+      <div class="ttl">${STAR.o.has(o.id)?`<span class="smark" title="관심">★</span>`:""}${esc(o.name)}${rgRecent(o).length?`<span class="rgflag" title="${esc(rgRecent(o)[0].t)}">조직·인사 ${esc(rgDay(rgRecent(o)[0].d).slice(5))}</span>`:""}</div><div class="sub2">${esc(o.type)}${o.own&&o.own.group&&!OWN_PUB.test(o.own.group)?` · ${esc(o.own.group)}${(o.own.pending||[]).some(p=>p.grp)?" → "+esc(o.own.pending.find(p=>p.grp).grp):""}`:""}${srt==="usd"&&usd?` · 약정 USD ${n2(usd/1e6,1)}M`:""}</div>
+      <div class="chips">${sg.slice(0,4).map(([k,v])=>`<span class="sg s-${esc(v.s)}${sigOld(v)?" old":""}" title="${esc(sigTip(k,v))}">${esc(SHORT[k]||k)}</span>`).join("")}</div></div>
+      <div class="oi-c${q&&!last?" old":""}"${last?` title="최근 미팅 ${esc(last)}"`:""}><b>${esc(oDay(last))}</b>${n?`<small>${n}건</small>`:""}</div>
+      <div class="oi-c${q?" qt old":""}"${q?` title="${esc(`${q.sig?"진행·관심 신호":""}${q.sig&&q.com?" · ":""}${q.com?"대시보드 약정":""}이 있는데 ${q.last?q.days+"일째":"기록된"} 미팅 없음`)}"`:""}>${days==null?"–":`${days}일`}</div></button>`}).join("")}
 function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return renderOForm();
   const o=O.find(x=>x.id===oSel);if(!o){const f=!isMob()&&$("#oList .item");if(f&&f.dataset.id!==oSel){oSel=f.dataset.id;renderOList();return renderOMain()}
     W.innerHTML=`<div class="empty">왼쪽에서 기관을 선택하세요.</div>`;return}
   const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.date)),ps=peopleOf(o),sig=Object.entries(o.signals||{}).sort((a,b)=>STATES.indexOf(a[1].s)-STATES.indexOf(b[1].s));
-  W.innerHTML=BACK+`<div class="head"><div class="t"><div class="eyebrow">${esc(o.type)}${(o.aliases||[]).length?" · 약칭 "+(o.aliases||[]).map(esc).join(", "):""}</div>
-    <h2>${esc(o.name)}</h2><div class="sub2">미팅 ${ms.length}건${ms[0]?` · 최근 ${esc(ms[0].date)}`:""} · 인물 ${ps.length}명</div>${succLine(o)}</div>
+  W.innerHTML=BACK+`<div class="head"><div class="t"><h2>${esc(o.name)}</h2>
+    <div class="h-m">${esc(o.type)} · 미팅 ${ms.length}건${ms[0]?` · 최근 ${esc(ms[0].date)}`:""} · 인물 ${ps.length}명${(o.aliases||[]).length?` · 약칭 ${(o.aliases||[]).map(esc).join(", ")}`:""}</div>${succLine(o)}</div>
     <div class="actions">${starBtn("o",o.id)}${ps.length?`<button class="btn" id="oChart" type="button">조직도</button>`:""}<button class="btn" id="oBrief" type="button" title="미팅 전 공유용 요약 — 화면에 있는 내용만(스탠스·선호·신호·최근 미팅·논의한 펀드·다음 액션·약정·담당자)">브리핑 복사</button><button class="btn" id="oPaper" type="button" title="브리핑과 같은 내용을 A4 한 쪽으로 — 인쇄·PDF">한 장 요약</button>${LINKB("orgs/"+encodeURIComponent(o.id))}${fxBtn("org",o.id,"oFix","btn")}${canWrite?`<button class="btn" id="oMeet" type="button">+ 미팅 추가</button>`:""}${canWrite?`<button class="btn" id="oEdit" type="button">수정</button>`:""}</div></div>
   <nav class="o-jump" aria-label="이 기관 바로가기" hidden></nav>
   <div class="body obody"><div class="ocol">
@@ -450,7 +453,7 @@ function renderOMain(){const W=$("#oMain");syncSoon();if(oMode!=="view")return r
     ${tapOrgHtml(o)}
     ${rfList(o).length?`<div class="sec o-rfp" id="oRfp" data-ojs="rfp"></div>`:""}
     <div class="sec o-tl" data-ojs="tl"><h3>미팅 이력</h3>${ms.length?`<div class="timeline">${ms.map(m=>{const {secs,take}=parseBody(m.body);const first=(take.length?take:secs.flatMap(s=>s.b)).slice(0,2).join(" / ");
-      return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">✂ 잘림</span>`:""}<span class="s">${esc(first)}</span>${fdLine(m)}${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
+      return `<button type="button" class="tl" data-mid="${esc(m.id)}"><span class="d">${esc(m.date)}</span><span style="min-width:0"><b>${esc(m.dept||m.category||"")}</b> ${esc(parseAtt(m.attendees).map(a=>a.who).join(", "))}${m.truncated?` <span class="chip cut">원문 잘림</span>`:""}<span class="s">${esc(first)}</span>${fdLine(m)}${m.nextAction?`<span class="s nx"><b>다음 액션</b> ${esc(m.nextAction)}</span>`:""}</span></button>`}).join("")}</div>`:`<p class="ro">기록된 미팅이 없습니다.</p>`}</div>
   </div><aside class="oside">
     ${o.own?`<div class="sec o-own" data-ojs="own">${ownHtml(o)}</div>`:""}
     ${rgList(o).length?`<div class="sec o-rg" data-ojs="rg"><h3>조직·인사 변동</h3>${reorgHtml(o,3)}</div>`:""}
@@ -553,7 +556,7 @@ function briefText(o){const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare(a.
 /* 휴대폰(손가락 화면)은 공유 시트(카톡·메일), 그 밖에는 클립보드 */
 async function shareText(title,t,msg){if(navigator.share&&matchMedia("(pointer:coarse)").matches){try{await navigator.share({title,text:t});return}catch(e){if(e&&e.name==="AbortError")return}}copy(t,msg)}
 function renderOForm(){const fx=oMode==="fix",o0=oMode==="edit"||fx?O.find(x=>x.id===oSel)||{}:{type:"공제회",signals:{}},o=fx?fxView("org",o0):o0;const sg=o.signals||{};
-  $("#oMain").innerHTML=BACK+`<form id="oFrm" novalidate><div class="eyebrow">${fx?"정정 요청 — 기관 프로필":oMode==="edit"?"기관 프로필 수정":"새 기관"}</div>${fx?FX_HINT:""}
+  $("#oMain").innerHTML=BACK+`<form id="oFrm" novalidate><h2 class="frm-h">${fx?"기관 프로필 정정 요청":oMode==="edit"?"기관 프로필 수정":"새 기관"}</h2>${fx?FX_HINT:""}
     <div class="row"><label>기관명${fx?` <span class="hint">이름 바꾸기는 '설명'에(미팅·인물의 기관 이름도 함께 바뀜)</span>`:""}<input id="gName" value="${esc(o.name)}"${fx?" readonly":""}></label><label>업권<select id="gType">${TYPES.map(t=>`<option${t===o.type?" selected":""}>${t}</option>`).join("")}</select></label>
       <label>약칭 <span class="hint">쉼표 구분 · 미팅노트 기관명과 매칭</span><input id="gAli" value="${esc((o.aliases||[]).join(", "))}"></label></div>
     <label>최신 스탠스<textarea id="gSum" rows="4">${esc(o.summary)}</textarea></label>
@@ -603,7 +606,7 @@ function renderDemand(){const s=$("#dStrat").value,t=$("#dType").value,q=$("#dq"
   if(s){const lanes=STATES.map(st=>({st,items:rows.filter(o=>sigOn(o.signals[s])&&o.signals[s].s===st).sort((a,b)=>((b.signals[s].date||"").localeCompare(a.signals[s].date||"")))}));
     B.innerHTML=`<div class="lanes">${lanes.map(l=>{const nr=l.items.filter(o=>!sigOld(o.signals[s])).length;return `<div class="lane"><h3><span class="sg s-${l.st}">${l.st}</span><span class="ro">${l.items.length}곳${recent(l.items.length,nr)} · ${esc(STATE_DESC[l.st])}</span></h3>${l.items.length?l.items.map(o=>{const v=o.signals[s];
       return `<button type="button" class="card${sigOld(v)?" old":""}" data-org="${esc(o.id)}" title="${esc(sigTip(s,v))}"><b>${esc(o.name)}</b> <span class="ro">${esc(o.type)}</span><div class="n">${esc(v.note||"")}</div><div class="d">${esc(v.date||"")}${sigOld(v)?` (${esc(sigAgo(v.date))})`:""}${lastMeet(o)?` · 최근 미팅 ${esc(lastMeet(o))}`:""}</div></button>`}).join(""):`<div class="empty" style="padding:14px">없음</div>`}</div>`}).join("")}</div>`;
-    if(isMob())B.insertAdjacentHTML("afterbegin",`<p style="margin:0 0 10px"><button class="btn sm" type="button" id="dAll">← 전략 목록</button></p>`);
+    if(isMob())B.insertAdjacentHTML("afterbegin",`<p style="margin:0 0 10px"><button class="btn sm k-bk" type="button" id="dAll">전략 목록</button></p>`);
     const da=$("#dAll");if(da)da.onclick=()=>{$("#dStrat").value="";showMatrix=false;renderDemand()};
     B.querySelectorAll("[data-org]").forEach(b=>b.onclick=()=>{oSel=b.dataset.org;oMode="view";setTab("orgs");openDetail()});return}
   const ord=rows.sort((a,b)=>TYPES.indexOf(a.type)-TYPES.indexOf(b.type)||a.name.localeCompare(b.name));
@@ -613,7 +616,7 @@ function renderDemand(){const s=$("#dStrat").value,t=$("#dType").value,q=$("#dq"
       return sigOn(v)?`<td class="s-${esc(v.s)}${sigOld(v)?" old":""}"><button type="button" data-cell="${esc(o.id)}|${esc(k)}" title="${esc(sigTip(k,v))}" aria-haspopup="dialog">${esc(v.s)}</button></td>`:`<td></td>`}).join("")}</tr>`).join("")}</tbody></table></div>`;
   B.querySelectorAll("[data-strat]").forEach(b=>b.onclick=()=>{$("#dStrat").value=b.dataset.strat;renderDemand()});
   B.querySelectorAll("[data-org]").forEach(b=>b.onclick=()=>{oSel=b.dataset.org;oMode="view";setTab("orgs");openDetail()});
-  if(isMob()){B.insertAdjacentHTML("afterbegin",`<p style="margin:0 0 10px"><button class="btn sm" type="button" id="dAll">← 전략 목록</button></p>`);$("#dAll").onclick=()=>{showMatrix=false;renderDemand()}}
+  if(isMob()){B.insertAdjacentHTML("afterbegin",`<p style="margin:0 0 10px"><button class="btn sm k-bk" type="button" id="dAll">전략 목록</button></p>`);$("#dAll").onclick=()=>{showMatrix=false;renderDemand()}}
   B.querySelectorAll("[data-cell]").forEach(b=>b.onclick=e=>{e.stopPropagation();const [id,k]=b.dataset.cell.split("|");if(cellSel===b.dataset.cell&&!$("#cellPop").hidden){cellClose();return}cellOpen(b,O.find(x=>x.id===id),k)});
   const w=B.querySelector(".mx-wrap");if(w)w.addEventListener("scroll",()=>{const pop=$("#cellPop"),b=cellSel&&B.querySelector(`[data-cell="${CSS.escape(cellSel)}"]`);if(pop&&!pop.hidden&&b&&!isMob())cellPlace(b,pop,w)},{passive:true})}   /* 표 틀을 넘기면 창이 칸을 따라가고, 칸이 틀 밖으로 나가면 닫힘 */
 // 칸 근거 창: PC = 누른 칸 바로 아래(표 틀 밖에 떠서 가려지지 않음), 휴대폰 = 아래 메뉴 위 시트. Esc·바깥·× 로 닫힘
@@ -652,7 +655,7 @@ function orgSelRefresh(){const el=$("#pOrg"),cur=el.value||pOrg;const cnt={};P.f
 function pFiltered(){const T=terms($("#pq").value),org=$("#pOrg").value;
   return P.filter(p=>{const o=orgOf(p.org);return (!org||p.org===org)&&(!pHasC||hasC(p))&&(!T.length||hits([p.name,p.org,...(o?[o.name,...(o.aliases||[])]:[]),p.dept,p.team,p.title,p.note].join(" ").toLowerCase(),T))})
     .sort((a,b)=>a.org.localeCompare(b.org,"ko")||pGone(a)-pGone(b)||(a.dept||"").localeCompare(b.dept||"")||(a.team||"").localeCompare(b.team||"")||a.name.localeCompare(b.name))}
-function renderPList(){pOrg=$("#pOrg").value;const f=pFiltered(),L=$("#pList");$("#pCnt").textContent=`${f.length}명 / 전체 ${P.length}명`;
+function renderPList(){pOrg=$("#pOrg").value;const f=pFiltered(),L=$("#pList");$("#pCnt").textContent=f.length===P.length?`${f.length}명`:`${f.length}명 / 전체 ${P.length}명`;
   if(!f.length){L.innerHTML=`<div class="empty">조건에 맞는 인물이 없습니다.</div>`;return}
   const q=$("#pq").value,per={};f.forEach(p=>per[p.org]=(per[p.org]||0)+1);let last="";
   L.innerHTML=f.slice(0,400).map(p=>{const head=p.org!==last?`<div class="mhead">${hl(esc(p.org),q)}<span>${per[p.org]}명</span></div>`:"";last=p.org;
@@ -701,7 +704,7 @@ function pNote(p){const sq=s=>String(s||"").replace(/\s+/g,"").toLowerCase(),cut
   return String(p.note||"").split(/\s+\/\s+/).filter(s=>s.trim()&&!/^\d{4}-\d{2}-\d{2} 메일 서명:/.test(s.trim())&&!same.has(sq(s).replace(/담당$/,""))).join(" / ")}
 function renderPMain(){const W=$("#pMain");syncSoon();if(pMode!=="view")return renderPForm();const p=P.find(x=>x.id===pSel),org=$("#pOrg").value;let h="";
   if(p){const ms=pMeets(p);   /* 참석자 이름 칸에 이름이 낱말로 든 같은 기관 미팅(미팅 상세 참석자 '미팅 n회'와 같은 목록) */
-    h+=BACK+`<div class="head"><div class="t"><div class="eyebrow">${esc(p.org)}${p.dept?" · "+esc(p.dept):""}${p.team?" · "+esc(p.team):""}</div><h2>${esc(p.name)} ${esc(p.title||"")}${pStTag(p)}</h2></div>
+    h+=BACK+`<div class="head"><div class="t"><h2>${esc(p.name)} ${esc(p.title||"")}${pStTag(p)}</h2><div class="h-m">${esc(p.org)}${p.dept?" · "+esc(p.dept):""}${p.team?" · "+esc(p.team):""}</div></div>
       <div class="actions">${LINKB("people/"+encodeURIComponent(p.id))}${fxBtn("person",p.id,"pFix","btn")}<button class="btn" id="pPrint" type="button" title="이 인물과 조직도 인쇄·PDF">인쇄·PDF</button>${canWrite?`<button class="btn" id="pEdit" type="button">수정</button>`:""}</div></div>
       <div class="body"><div class="kv">${[["재직",p.status?p.status+(p.statusAt?` (${p.statusAt} 확인)`:"")+(pGone(p)?" — 조직도에서는 맨 아래 '떠난 사람'":""):"",""],["전화",p.phone||p.ext,p.phone?"tel:":""],["휴대폰",p.mobile,"tel:"],["이메일",p.email,"mailto:"],["최근 언급",p.lastSeen]].filter(x=>x[1]).map(([k,v,ln])=>`<div><span>${k}</span>${ln?`<a class="contact" href="${ln}${esc(ln==="tel:"?v.replace(/[^\d+]/g,""):v.trim())}">${esc(v)}</a>`:esc(v)}</div>`).join("")}</div>
       ${pNote(p)?`<div class="sec"><h3>메모</h3><p>${esc(pNote(p))}</p></div>`:""}
@@ -717,7 +720,7 @@ function renderPMain(){const W=$("#pMain");syncSoon();if(pMode!=="view")return r
   const fb=$("#pFix");if(fb)fb.onclick=()=>{pMode="fix";renderPMain();W.scrollIntoView({block:"start"});if(isMob())scrollTo({top:0})};const pb=$("#pPrint");if(pb)pb.onclick=()=>printDoc(printName())}
 function renderPForm(){const fx=pMode==="fix",p0=pMode==="edit"||fx?P.find(x=>x.id===pSel)||{}:{org:$("#pOrg").value||""},p=fx?fxView("person",p0):p0;
   const F=(id,l,v,ph="")=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${esc(ph)}"></label>`;
-  $("#pMain").innerHTML=BACK+`<form id="pFrm" novalidate><div class="eyebrow">${fx?"정정 요청 — 인물":pMode==="edit"?"인물 수정":"새 인물"}</div>${fx?FX_HINT:""}
+  $("#pMain").innerHTML=BACK+`<form id="pFrm" novalidate><h2 class="frm-h">${fx?"인물 정정 요청":pMode==="edit"?"인물 수정":"새 인물"}</h2>${fx?FX_HINT:""}
     <div class="row">${F("hName","이름",p.name)}${F("hTitle","직급",p.title)}<label>기관<input id="hOrg" list="orgNames2" value="${esc(p.org)}"></label></div>
     <datalist id="orgNames2">${[...new Set([...O.map(o=>o.name),...P.map(x=>x.org)])].map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
     <div class="row">${F("hDept","부서",p.dept)}${F("hTeam","팀",p.team)}<label>역할<select id="hRole">${[...new Set(["","부서장","팀장","팀원",p.role||""])].map(r=>`<option${r===(p.role||"")?" selected":""}>${r}</option>`).join("")}</select></label><label>재직<select id="hSt">${["","휴직","퇴사","이동"].map(r=>`<option value="${r}"${r===(p.status||"")?" selected":""}>${r||"재직"}</option>`).join("")}</select></label></div>
@@ -1096,28 +1099,25 @@ function orgPaperHtml(o){const ms=meetingsOf(o).sort((a,b)=>b.date.localeCompare
 /* ═════ 정정 요청(42번) ═════
    앱은 읽기 전용 — 틀린 곳을 보면 '정정 요청': 남아 있던 수정 화면에서 고치고 '정정 요청에 담기' → 바뀐 칸만 이 기기의 '보낼 정정' 목록에(화면 왼쪽 아래).
    보내기 = 복사(Claude 대화에 붙여 넣기) 또는 메일(제목 '[DB 정정]', 나에게 — 매시 메일 예약 작업이 읽음). 반영은 scripts/upsert.mjs 의 fixes(docs/CONVERT.md '앱 정정 요청').
-   요약정리(body)·원문(raw)은 폼에서 고치지 않는다(원문 대조 규칙) — 틀린 곳은 '설명'에. 미팅 확인 표시(이름 확인·추정·날짜 확인)는 '확인했음' = 지우기 요청.
+   요약정리(body)·원문(raw)은 폼에서 고치지 않는다(원문 대조 규칙) — 틀린 곳은 '설명'에.
    목록은 이 기기를 기억할 때만 localStorage, 아니면 sessionStorage(창을 닫으면 사라짐). 잠그면 지운다(vault.js). */
 const FIXK="kbnote-fix",FXK={meeting:"미팅",org:"기관",person:"인물"};
-const FXF={meeting:{date:"미팅일",org:"기관명",dept:"부서·팀",orgType:"업권",category:"구분",attendees:"참석자",assets:"관련 전략",nextAction:"다음 액션",kbAttendees:"작성·당사 참석",tags:"태그",flags:"확인 필요 표시",truncated:"원문 잘림"},
+const FXF={meeting:{date:"미팅일",org:"기관명",dept:"부서·팀",orgType:"업권",category:"구분",attendees:"참석자",assets:"관련 전략",nextAction:"다음 액션",kbAttendees:"작성·당사 참석",tags:"태그",flags:"표시",truncated:"원문 잘림"},
   org:{type:"업권",aliases:"약칭",summary:"최신 스탠스",prefs:"선호·제약",ticket:"티켓",process:"심사·의사결정",hr:"조직·인사",signals:"전략 시그널"},
   person:{name:"이름",title:"직급",org:"기관",dept:"부서",team:"팀",role:"역할",status:"재직",phone:"전화",ext:"내선",mobile:"휴대폰",email:"이메일",note:"메모"}};
 const Fix={L:[],
-  load(){let a=null;try{a=JSON.parse(localStorage.getItem(FIXK)||sessionStorage.getItem(FIXK)||"[]")}catch(e){}Fix.L=Array.isArray(a)?a.filter(x=>x&&FXK[x.k]&&x.id&&typeof x.set==="object"):[];Fix.paint()},
+  load(){let a=null;try{a=JSON.parse(localStorage.getItem(FIXK)||sessionStorage.getItem(FIXK)||"[]")}catch(e){}Fix.L=Array.isArray(a)?a.filter(x=>x&&FXK[x.k]&&x.id&&typeof x.set==="object"&&(Object.keys(x.set).length||x.note)):[];Fix.paint()},
   save(){try{localStorage.removeItem(FIXK);sessionStorage.removeItem(FIXK);if(Fix.L.length)((typeof Vault!=="undefined"&&Vault.kept&&Vault.kept())?localStorage:sessionStorage).setItem(FIXK,JSON.stringify(Fix.L))}catch(e){}Fix.paint()},
   n:()=>Fix.L.length,
   of:(k,id)=>Fix.L.find(x=>x.k===k&&x.id===id),
-  tidy(f){if(!Object.keys(f.set).length&&!f.note&&!(f.resolve||[]).length)Fix.L=Fix.L.filter(x=>x!==f);Fix.save()},
+  tidy(f){if(!Object.keys(f.set).length&&!f.note)Fix.L=Fix.L.filter(x=>x!==f);Fix.save()},
   put(k,id,set,note){let f=Fix.of(k,id);if(!f){f={k,id,set:{}};Fix.L.push(f)}f.set=set||{};if(note)f.note=note;else delete f.note;f.at=nowIso();Fix.tidy(f)},   /* 폼 = 이 항목의 고칠 칸 전부 */
-  add(k,id,set,note,resolve){let f=Fix.of(k,id);if(!f){f={k,id,set:{}};Fix.L.push(f)}Object.assign(f.set,set||{});if(note)f.note=note;
-    if(resolve&&resolve.length)f.resolve=[...new Set([...(f.resolve||[]),...resolve])];f.at=nowIso();Fix.tidy(f)},
   drop(i){Fix.L.splice(i,1);Fix.save()},clear(){Fix.L=[];Fix.save()},
   paint(){let b=$("#fixQ");if(!Fix.L.length){if(b)b.hidden=true;return}
     if(!b){b=document.createElement("button");b.type="button";b.id="fixQ";b.className="fixq";b.onclick=()=>openFixDd();document.body.appendChild(b)}
     b.hidden=false;b.innerHTML=`<b>보낼 정정</b> ${Fix.L.length}건`;b.title="이 기기에 모인 정정 요청 — 눌러서 복사·메일로 보내기"}};
 const FX_HINT=`<p class="fx-hint">고친 칸만 정정 요청으로 모입니다(이 기기의 '보낼 정정' 목록 → 복사해 Claude 대화에 붙여 넣거나 메일로). 요약정리·원문은 여기서 고치지 않습니다 — 틀린 곳은 아래 '설명'에 적어 주세요.</p>`;
 const fxBtn=(k,id,elId,cls="btn sm")=>`<button class="${cls} fxb" id="${elId}" type="button" title="틀린 곳을 고쳐 정정 요청 — 바뀐 칸만 모아 복사·메일로 보냄(요약정리·원문은 '설명'에)">${Fix.of(k,id)?"정정 요청 ✓":"정정 요청"}</button>`;
-const fxResolved=(k,id,t)=>!!((Fix.of(k,id)||{}).resolve||[]).includes(t);
 const fxNoteHtml=(k,id)=>`<label>설명 <span class="hint">선택 · 요약정리·원문에서 틀린 곳, 고친 까닭·근거</span><textarea id="fxNote" rows="2">${esc((Fix.of(k,id)||{}).note||"")}</textarea></label>`;
 /* 폼에 이 항목의 보낼 정정(아직 안 보낸 것)을 얹어 보여 준다 */
 function fxView(k,r){const f=Fix.of(k,r.id);if(!f)return r;const v={...r,...f.set};
@@ -1138,15 +1138,15 @@ const fxSig=x=>x?`${x.s}${x.note?" — "+x.note:""}${x.date?` (${x.date})`:""}`:
 function fxLines(x){const r=fxRec(x)||{},L=[];
   Object.entries(x.set||{}).forEach(([f,v])=>{if(f==="signals"){Object.entries(v).forEach(([s,nw])=>L.push(`전략 시그널 ${s}: ${fxSig((r.signals||{})[s])} → ${nw?fxSig(nw):"(지움)"}`));return}
     L.push(`${FXF[x.k][f]||f}: ${fxShow(f,r[f])} → ${fxShow(f,v)}`)});
-  (x.resolve||[]).forEach(t=>L.push(`확인했음(표시 지우기): ${t}`));if(x.note)L.push(`설명: ${x.note}`);return L}
+  if(x.note)L.push(`설명: ${x.note}`);return L}
 function fxText(){const at=new Date(Date.now()+9*3600e3).toISOString().slice(0,16).replace("T"," "),L=[`[DB 정정] ${Fix.n()}건 — KB GIS 앱 · ${at}`,""];
   Fix.L.forEach((x,i)=>{L.push(`${i+1}. ${fxLabel(x)}  [${x.id}]`);fxLines(x).forEach(l=>L.push(`   · ${l}`))});
-  const fixes=Fix.L.map(x=>{const o={k:x.k,id:x.id};if(Object.keys(x.set||{}).length)o.set=x.set;if((x.resolve||[]).length)o.resolve=x.resolve;if(x.note)o.note=x.note;return o});
+  const fixes=Fix.L.map(x=>{const o={k:x.k,id:x.id};if(Object.keys(x.set||{}).length)o.set=x.set;if(x.note)o.note=x.note;return o});
   L.push("","--- upsert fixes (docs/CONVERT.md '앱 정정 요청') ---",JSON.stringify({fixes},null,1),"--- 끝 ---");return L.join("\n")}
 let fxAfter=null,fxArm=0;
 function openFixDd(){let el=$("#fixDd");if(!el){el=document.createElement("div");el.id="fixDd";el.className="dd-wrap";document.body.appendChild(el)}
   el.innerHTML=`<div class="dd-back" data-x="1"></div><aside class="dd fx-dd" role="dialog" aria-modal="true" aria-labelledby="fixDdT">
-    <header class="dd-h"><div><div class="eyebrow">이 기기에 모인 정정 요청</div><h3 id="fixDdT">보낼 정정 ${Fix.n()}건</h3></div><button type="button" class="btn sm" data-x="1">닫기</button></header>
+    <header class="dd-h"><div><h3 id="fixDdT">보낼 정정 ${Fix.n()}건</h3><div class="lu-dgp">이 기기에 모인 정정 요청</div></div><button type="button" class="btn sm" data-x="1">닫기</button></header>
     ${Fix.n()?`<ol class="fx-l">${Fix.L.map((x,i)=>`<li class="fx-it"><div class="fx-h"><b>${esc(fxLabel(x))}</b><button type="button" class="btn sm" data-fxgo="${i}">보기</button><button type="button" class="btn sm" data-fxdel="${i}">빼기</button></div><ul>${fxLines(x).map(l=>`<li>${esc(l)}</li>`).join("")}</ul></li>`).join("")}</ol>`:`<div class="dd-none">보낼 정정 요청이 없습니다.</div>`}
     <p class="dd-how"><b>보내기</b>'복사'해서 Claude 대화에 붙여 넣거나, '메일로 보내기'로 나에게(매시 메일 서명 반영이 읽는 메일함 — 제목 [DB 정정]) 보내면 확인한 뒤 DB 에 반영합니다. 요약정리·원문의 틀린 곳은 원문과 대조해 고칩니다.</p>
     <div class="fx-go"><button type="button" class="btn primary" id="fxCopy">복사</button><button type="button" class="btn" id="fxMail">메일로 보내기</button><span class="grow"></span><button type="button" class="btn" id="fxDone" title="보냈으면 이 기기의 목록을 비웁니다">보냈음 · 비우기</button></div></aside>`;
@@ -1212,7 +1212,7 @@ function markNew(){let seen="";try{seen=localStorage.getItem("kbnote-seen")||""}
   if(NEWS.size||UPDS.size)toast(`지난번 이후 새 미팅 ${NEWS.size}건${UPDS.size?` · 수정 ${UPDS.size}건`:""}`)}
 function load(j){uiVer++;M=(j.meetings||[]).sort((a,b)=>(b.date||"").localeCompare(a.date||""));O=j.orgs||[];P=j.people||[];SUCC=((j.ref||{}).succ||[]).filter(x=>x&&x.to&&(x.from||[]).length);Tap.set(j.tap);indexPosters();indexSearch();markNew();
   mSel=M.length?M[0].id:null;oSel=null;pSel=null;
-  authorsRefresh();orgSelRefresh();oGroups();stats();renderTab();
+  authorsRefresh();orgSelRefresh();oGroups();renderTab();
   DBGEN=j.generatedAt||"";asofBar();renderMList();document.body.classList.add("ready");readyAt=Date.now();
   route(location.hash);syncSoon();Fix.load()}   /* 주소의 탭·항목(새로고침·링크) — 데이터를 연 뒤에 */
 // 월 이동 · 맨 위로 · 고정 머리(월·기관 구분줄)가 붙을 자리 = 헤더 바로 아래
@@ -1248,4 +1248,24 @@ $("#fresh .fr-go").onclick=freshGo;$("#fresh .fr-x").onclick=()=>{$("#fresh").hi
 Vault.onFresh(f=>{FRESH.add(f);const kept=Vault.kept();
   if(kept&&(document.visibilityState==="hidden"||(!touched&&readyAt&&Date.now()-readyAt<FRESH_MS)))return freshGo();freshBar()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&FRESH.size&&Vault.kept())freshGo()});
+/* 이름표 여럿을 가운뎃점으로 이은 자리 = 가는 세로선(kb.css .k-dv, Market 은 ui.tsx <Mt> — hallmark 점검, 2026-12-24).
+   화면에 새로 그려진 글자 가운데 옅은 글자(--muted)·짧은 줄만. 글자 ' · ' 는 그대로 두어 복사·찾기는 같다. 본문(요약정리·원문)·엑셀·한눈에(A3)·차트·숫자 움직임 칸은 그대로 */
+const DV_NO="script,style,svg,input,textarea,select,.xs,.a3,.raw,.memo,.kc-v,.k-dv,.pp-m,.lu-paper";
+const DV_YES=".tg,.chip,.lab,.kc-s,.rp-loc,.rp-cls,.tp-st,.taprow .st,.own-me small,.rp-tb-d em,.lu-nf,tfoot td,tr.sf td";   /* 색이 있어도 바꾸는 이름표 */
+/* 줄이 바뀌면 줄 머리의 선을 감춘다(.k-mt): 글자·이름표만 든 보통 줄(말줄임·한 줄 고정·칸 나눔이 아닌 것) */
+const DV_IN=new Set(["B","I","SPAN","A","EM","SMALL","BUTTON","MARK"]);
+const dvSeg=e=>{const c=getComputedStyle(e);return c.display==="block"&&c.whiteSpace!=="nowrap"&&[...e.children].every(x=>DV_IN.has(x.tagName))};
+function dvRun(root){
+  if(root.nodeType===1&&root.closest(DV_NO))return;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,n=>n.nodeType===1?(n.matches(DV_NO)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP):n.data.includes(" · ")?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP),T=[];
+  while(w.nextNode())T.push(w.currentNode);
+  if(!T.length)return;
+  const p=document.createElement("i");p.style.color="var(--muted)";document.body.append(p);const mu=getComputedStyle(p).color;p.remove();
+  const ok=T.filter(t=>{const e=t.parentElement;return e&&t.data.split(" · ").every(x=>x.length<=46)&&!/[다음임함됨]\.\s/.test(t.data)&&(e.matches(DV_YES)||getComputedStyle(e).color===mu)});   /* 먼저 다 재고 나서 고친다 */
+  ok.forEach(t=>{t.dvp=t.parentElement;const a=t.data.split(" · "),f=document.createDocumentFragment();a.forEach((x,i)=>{if(i){const d=document.createElement("i");d.className="k-dv";d.textContent=" · ";f.append(d)}if(x)f.append(x)});t.replaceWith(f)});
+  [...new Set(ok.map(t=>t.dvp))].filter(e=>e&&dvSeg(e)).forEach(e=>{   /* 조각마다 묶어 .k-mt 로 */
+    const w=document.createElement("span");let s=document.createElement("span");w.className="k-mt";w.append(s);
+    [...e.childNodes].forEach(n=>{if(n.className==="k-dv"){s=document.createElement("span");w.append(s)}s.append(n)});e.append(w)})}
+new MutationObserver(R=>{const S=new Set();R.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.className!=="k-dv")S.add(n)}else if(n.nodeType===3&&n.data.includes(" · ")&&n.parentElement&&n.parentElement.className!=="k-dv")S.add(n.parentElement)}));
+  S.forEach(n=>{if(n.isConnected)dvRun(n)})}).observe(document.body,{childList:true,subtree:true});
 Vault.boot(j=>{load(j);if(!navigator.onLine)setTimeout(()=>toast("오프라인 — 마지막으로 받은 사본입니다"),2600)});
