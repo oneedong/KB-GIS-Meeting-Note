@@ -3,6 +3,7 @@
  * 데이터: lineup.enc.json (미팅노트 DB와 같은 비밀번호·salt 로 잠근 사본. scripts/lineup_build.py → scripts/vault.mjs)
  *   { asof, title, source, acs[], notice[], funds[]: { no, fund, note?, gp, ac, type, strategy, target, geo, structure,
  *     size, ret, status, timeline, overview, details, track, lastmod('YY.MM.DD), lm(YYYY-MM-DD) } }
+ *   funds[].mk·mks = '마케팅 라인업' 시트(LP용 PDF 원본)의 주요 내용 표 — A4 인쇄(openPrint)에만 쓴다.
  * 셀 글자는 엑셀 그대로, 모든 칸을 누르지 않고 바로 보여준다(고치지 않음). 내용을 바꾸려면 엑셀을 고친 뒤 Claude에 라인업 업데이트를 요청한다.
  * 펀드를 누르면 '펀드 연동 정보' 서랍(사용자 요청 2026-12-14: 계약일·약정 기관·기관별 수수료 등 관련 정보를 모두 연동) —
  *   대시보드·수수료 원장·미팅노트에서 이름·약칭으로 맞춘 행(lineup-link.js)을 표로. 표는 Dash.blocks(대시보드와 같은 표: 펼침·합계·휴대폰 카드).
@@ -127,6 +128,39 @@ const Lineup = (() => {
   }
   const val = (s) => (s && s !== "-" ? mark(s) : `<span class="lu-na">-</span>`);
 
+  // 긴 칸은 줄로 나눠 보여준다(사용자 요청 2026-12-24 '개요 가독성') — 글자는 엑셀 그대로이고 줄만 바꾼다.
+  // 나누면서 화면에서 빠지는 글자('[ ]'·' / '·' – ')는 <s>(안 보이는 글자)로 남겨 복사·검색에는 그대로 있다. 나누는 규칙은 엑셀 인쇄 시트(scripts/lineup_a4.py)와 같다.
+  const hid = (t) => `<s>${h(t)}</s>`;
+  const JOIN = /^(?:(?:Net|Gross|Unlevered|Levered|TVPI|DPI|MOIC|Multiple)\b|\d+(?:\.\d+)?(?:%|x\b)|\d+년\s)/;   // 'Gross 20% / Net 15%' 처럼 한 값이 이어진 것은 나누지 않는다
+  function cutAt(t, hit) {   // 괄호 밖에서만 자른다. hit(남은 글자) = 잘라 낼 글자 수(0 = 그 앞에서 자르기만), 안 자르면 -1
+    const out = []; let d = 0, a = 0;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i]; if (c === "(") d++; else if (c === ")") d = Math.max(0, d - 1);
+      const n = d ? -1 : hit(t.slice(i, i + 40), i); if (n < 0 || (n === 0 && i === a)) continue;
+      out.push({ t: t.slice(a, i), sep: t.slice(i, i + n) }); a = i + n; i = Math.max(i, a - 1);
+    }
+    out.push({ t: t.slice(a), sep: "" }); return out;
+  }
+  const slash = (t) => cutAt(t, (r) => (r.startsWith(" / ") && !JOIN.test(r.slice(3)) ? 3 : -1));
+  const circled = (t) => cutAt(t, (r) => (/^[①-⑳]/.test(r) ? 0 : -1));
+  const ln = (x, cls) => `<span class="lu-ln${cls ? " " + cls : ""}">${x}</span>`;
+  function long(k, v) {
+    if (!has(v)) return val(v);
+    const rows = String(v).split("\n"), nl = (i) => (i < rows.length - 1 ? hid("\n") : "");
+    if (k === "overview") return rows.map((r, i) => {
+      const m = /^(\[)([^\]]{1,12})(\])(\s*)([\s\S]*)$/.exec(r), ps = circled(m ? m[5] : r);
+      const li = ps.map((p) => (/^[①-⑳]/.test(p.t) ? ln(`<em>${h(p.t[0])}</em>${mark(p.t.slice(1))}`, "li") : p.t.trim() ? ln(mark(p.t)) : hid(p.t))).join("");
+      if (!m) return li + nl(i);
+      const lab = `${hid(m[1])}${mark(m[2])}${hid(m[3])}`;   // 번호 항목이 이어지면 이름표를 따로 한 줄, 글 하나면 글 앞에
+      return (/^[①-⑳]/.test(ps[0].t) ? `<b class="lu-ol">${lab}${hid(m[4])}</b>${li}` : ln(`<em class="lu-or">${lab}</em>${mark(m[4])}${ps.map((p) => mark(p.t)).join("")}`)) + nl(i);
+    }).join("");
+    if (k === "track") return rows.map((r, i) => {
+      const m = /^([^–]{2,90}?)( – )([\s\S]+)$/.exec(r);
+      return ln(m ? `<b>${mark(m[1])}</b>${hid(m[2])}${mark(m[3])}` : mark(r)) + nl(i);
+    }).join("");
+    return rows.map((r, i) => slash(r).map((p) => ln(mark(p.t) + (p.sep ? hid(p.sep) : ""))).join("") + nl(i)).join("");
+  }
+
   const tagOk = (v, list) => !v || (v === "-" ? !list.length : list.includes(v));
   function filtered(base) {
     const ws = words(), rs = recent ? recentSet() : null;
@@ -155,7 +189,7 @@ const Lineup = (() => {
       return all.filter((v) => cnt(v)).concat(cnt("-") ? ["-"] : []).map((v) => `<option value="${h(v)}"${v === cur ? " selected" : ""}>${h(v === "-" ? "미기재" : v)} ${cnt(v)}</option>`).join(""); };
     el.innerHTML = `
       <header class="k-hd lu-head"><div><h2>해외대체 펀드 라인업</h2>
-        <p class="k-lead"><b>기준일 ${h(dot(D.asof))}</b>${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</p></div></header>
+        <p class="k-lead"><b>기준일 ${h(dot(D.asof))}</b>${D.generatedAt ? ` · ${h(D.generatedAt)} 정리` : ""}</p></div><div class="lu-hb"><button type="button" class="btn" id="luA4">A4 인쇄</button></div></header>
       <div id="luKpi"></div>
       <div class="lu-top2"><div id="luChg"></div><div id="luNews"></div></div>
       <div class="lu-tools">
@@ -184,6 +218,7 @@ const Lineup = (() => {
     paintChg();
     paintNews();
     paintCart();
+    $("#luA4").onclick = () => openPrint();
     $("#luq").oninput = (e) => { q = e.target.value; paintBody(); };
     $("#luSt").onchange = (e) => { st = e.target.value; paintBody(); };
     $("#luCur").onchange = (e) => { cy = e.target.value; paintBody(); };
@@ -204,7 +239,7 @@ const Lineup = (() => {
     cnt.innerHTML = `${list.length}개 펀드${anyF() || ac ? ` (전체 ${D.funds.length}개 중)` : ""}${anyF() ? ` <button type="button" class="lu-clr" id="luClr">조건 지우기</button>` : ""}`;
     const clr = $("#luClr", cnt); if (clr) clr.onclick = () => { q = ""; st = ""; recent = false; cy = ""; geo = ""; sr = ""; paint(); };
     if (!list.length) { body.innerHTML = `<div class="empty">조건에 맞는 펀드가 없습니다.</div>`; return; }
-    const head = `<div class="lu-hd" aria-hidden="true"><span>No</span>${COLS.map(([, l]) => `<span>${l}</span>`).join("")}</div>`;
+    const head = `<div class="lu-hd" aria-hidden="true">${HEAD.map((l) => `<span>${l}</span>`).join("")}</div>`;
     const sec = (title, fs, flat, cls) => `<section class="lu-sec${cls ? " " + cls : ""}"><h3>${title} <small>${fs.length}개</small></h3>${head}${fs.map((f) => card(f, flat)).join("")}</section>`;
     if (sort === "close") {   // 다가오는 클로징(다음 클로징·Final close 중 이른 것) 가까운 순 — 일정이 없거나 지난 펀드는 아래(모집 중·상시·예정 → 번호 순)
       const ord = (f) => { const i = OPEN.indexOf(f.status); return i < 0 ? 9 : i; };
@@ -260,7 +295,7 @@ const Lineup = (() => {
   }
 
   // ── 담기 → LP용 요약(사용자 요청 2026-12-21 '그 밖에' — 개선 점검 24번: 'A 기관에 펀드 3개'를 골라 카톡·메일로) ─────────────
-  // 카드·서랍의 '담기'로 모은 펀드(이 기기에만 기억 — 펀드명으로, 주간 갱신 뒤에도 같은 펀드) → 요약 복사(카톡·메일 글) · 인쇄용 보기(A4, 인쇄 화면의 'PDF로 저장').
+  // 카드·서랍의 '담기'로 모은 펀드(이 기기에만 기억 — 펀드명으로, 주간 갱신 뒤에도 같은 펀드) → 요약 복사(카톡·메일 글) · A4 인쇄(아래 openPrint 와 같은 디자인).
   // LP 배포용: 칸 글자 그대로 + 엑셀 각주만. 원본 파일 이름·비고·최종 수정일·연동 정보는 넣지 않는다(docs/LINEUP.md '출처를 쓰지 않는다').
   const CART_K = "kbnote-lucart";
   let cart = (() => { try { const a = JSON.parse(LS.get(CART_K, "[]")); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch (e) { return []; } })();
@@ -283,9 +318,9 @@ const Lineup = (() => {
     el.hidden = !fs.length;
     if (!fs.length) { el.innerHTML = ""; return; }
     el.innerHTML = `<b>담은 펀드 ${fs.length}</b><span class="nm">${h(fs.map((f) => f.fund).join(" · "))}</span>
-      <span class="bt"><button type="button" class="btn sm primary" id="luCCopy">요약 복사</button><button type="button" class="btn sm" id="luCPrint">인쇄용 보기</button><button type="button" class="btn sm" id="luCClr">비우기</button></span>`;
+      <span class="bt"><button type="button" class="btn sm primary" id="luCCopy">요약 복사</button><button type="button" class="btn sm" id="luCPrint">A4 인쇄</button><button type="button" class="btn sm" id="luCClr">비우기</button></span>`;
     $("#luCCopy", el).onclick = () => { const t = cartText(cartFunds()); if (typeof copy === "function") copy(t, `담은 펀드 ${fs.length}개 요약을 복사했습니다 — 카톡·메일에 붙여 넣으세요.`); };
-    $("#luCPrint", el).onclick = () => openPrint();
+    $("#luCPrint", el).onclick = () => openPrint("cart");
     $("#luCClr", el).onclick = () => { cart = []; LS.set(CART_K, "[]"); syncCart(); if (typeof toast === "function") toast("담은 펀드를 비웠습니다."); };
   }
   const has = (v) => v && v !== "-";
@@ -302,37 +337,80 @@ const Lineup = (() => {
     if ((D.notice || []).length) out.push("", ...D.notice);
     return out.join("\n");
   }
-  // 인쇄용 보기: 엑셀 'A4 인쇄' 시트와 같은 칸(전략·투자대상 / 지역·구조 / 목표규모·목표수익률 / 모집 일정 / 개요 / 주요 실적), 펀드 하나가 쪽에서 갈리지 않게
-  function openPrint() {
-    const fs = cartFunds(); if (!fs.length) return;
-    let el = $("#luPrint");
-    if (!el) { el = document.createElement("div"); el.id = "luPrint"; el.className = "lu-print"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "담은 펀드 인쇄용 보기"); document.body.appendChild(el); }
-    const td = (v, n) => `<td${n ? ` colspan="${n}"` : ""}>${has(v) ? h(v) : `<span class="na">-</span>`}</td>`;
-    el.innerHTML = `<div class="lu-ptools"><b>인쇄용 보기</b><small>A4 세로 · 인쇄 화면에서 'PDF로 저장'을 고르면 PDF</small><span class="sp"></span>
-        <button type="button" class="btn sm primary" id="luPGo">인쇄·PDF 저장</button><button type="button" class="btn sm" id="luPX">닫기</button></div>
-      <article class="lu-paper">
-        <header class="lu-ph"><div class="t">${h(D.title || "해외대체 펀드 라인업")}</div><div class="s">선택 펀드 ${fs.length}개 · 기준일 ${h(dot(D.asof))}</div></header>
-        ${fs.map((f, i) => `<section class="lu-pf"><div class="lu-pfh"><span class="no">${i + 1}</span><div class="nm"><b>${h(f.fund)}</b>${f.note ? `<small>${h(f.note)}</small>` : ""}<span>${h(f.gp)}${acTy(f) ? " · " + h(acTy(f)) : ""}</span></div>${has(f.status) ? `<span class="st">${h(f.status)}</span>` : ""}</div>
-          <table><tbody>
-            <tr><th>전략</th>${td(f.strategy)}<th>투자대상</th>${td(f.target)}</tr>
-            <tr><th>투자지역</th>${td(f.geo)}<th>펀드구조</th>${td(f.structure)}</tr>
-            <tr><th>목표규모</th>${td(f.size)}<th>목표수익률</th>${td(f.ret)}</tr>
-            <tr><th>모집 일정</th>${td(f.timeline, 3)}</tr>
-            <tr><th>개요</th>${td(f.overview, 3)}</tr>
-            <tr><th>주요 실적</th>${td(f.track, 3)}</tr>
-          </tbody></table></section>`).join("")}
-        ${(D.notice || []).length ? `<footer class="lu-pn">${D.notice.map(h).join("<br>")}</footer>` : ""}
-      </article>`;
-    el.hidden = false; document.body.classList.add("lu-printing"); el.scrollTop = 0;
-    if (!(history.state && history.state.lup)) { try { history.pushState({ lup: 1 }, "", location.hash); } catch (e) {} }
-    $("#luPX", el).onclick = () => closePrint();
-    $("#luPGo", el).onclick = () => {
-      if (window.KBApp && typeof window.KBApp.printPage === "function") { window.KBApp.printPage(`KB_Fund_Lineup_${String(D.asof || "").replace(/-/g, "")}`); return; }
-      if (/; wv\)/.test(navigator.userAgent)) { if (typeof toast === "function") toast("이 앱 버전은 인쇄를 지원하지 않습니다 — '요약 복사'를 쓰거나 크롬에서 열어 인쇄해 주세요."); return; }
-      window.print();
-    };
-    $("#luPGo", el).focus();
+  // ── A4 인쇄(사용자 요청 2026-12-24: '라인업 엑셀 시트 PDF 를 A4 세로로 저장한 것으로 인쇄, 디자인은 통일') ─────────────
+  // 엑셀 '마케팅 라인업' 시트(LP용 PDF 의 원본) 모양 그대로 A4 세로: 로고·제목 / 쪽마다 표 머리 / 자산군 띠 / 펀드 한 묶음 = 번호·펀드명·운용사·상태 + 주요 내용 표.
+  // 주요 내용 = funds[].mk(scripts/lineup_build.py 가 시트의 칸 나눔·글자를 그대로 옮긴 것). 없는 펀드(예전 파일)는 라인업 칸으로 같은 꼴을 만든다.
+  // 담은 펀드 인쇄도 같은 화면. 펀드 묶음은 쪽에서 갈리지 않게 높이를 재서 나눈다. LP 배포용이라 비고·최종 수정일·연동 정보·원본 파일 이름은 넣지 않는다.
+  const PW = [6, 25, 16, 11.5, 14, 24, 11.6, 13.5, 13.4, 3.5, 11.5, 11.5, 28.5];   // 열 폭(mm, 합 190) — 번호·펀드명·운용사·상태·F~N
+  const isHi = (r) => /하이라이트/.test(r[0][2]);
+  const pLp = (f) => f.status !== "모집 완료" && (!f.mk || f.mk.r.some(isHi));   // LP용 PDF 와 같은 펀드: 모집 완료와 자료가 아직 없는(하이라이트 없는) 펀드는 뺀다
+  function pRows(f) {
+    if (f.mk) return f.mk.r;
+    const L = (t) => [1, "l", t], T = (n, t) => [n, "t", has(t) ? t : "-"], j = (...a) => a.filter(has).join(" · ");
+    const dots = (t) => { const p = String(t).split("\n").flatMap((x) => slash(x).map((y) => y.t.trim())).filter(Boolean); return p.length > 1 ? p.map((x) => "· " + x).join("\n") : p[0] || "-"; };
+    const ov = String(f.overview || "-").split("\n").map((x) => circled(x).map((y) => y.t.trim()).filter(Boolean).join("\n")).join("\n");
+    return [[L("투자 전략"), T(8, j(f.type, f.strategy, f.target))], [L("펀드 규모"), T(3, f.size), L("투자 지역"), T(4, f.geo)], [L("목표 수익률"), T(3, f.ret), L("구조·기간"), T(4, f.structure)],
+      [L("펀드레이징"), T(8, dots(f.timeline))], [L("개요"), T(8, ov)], [L("투자 성과"), T(8, f.track)]];
   }
+  function pCell(c, hi) {
+    const [n, k, t, rs] = c, tag = k === "l" || k === "h" ? "th" : "td";
+    const body = String(t).split("\n").map((x) => {   // '· ' 줄은 점을 내어 쓰고, 투자 하이라이트의 '· 낱말 : ' 은 낱말을 굵게(시트와 같음)
+      const m = /^· /.test(x), w = hi && m && /^· (.+?)( : )([\s\S]*)$/.exec(x);
+      return m ? `<p class="d">${w ? `· <b>${h(w[1])}</b>${h(w[2] + w[3])}` : h(x)}</p>` : `<p>${h(x)}</p>`;
+    }).join("");
+    return `<${tag} class="${k}"${n > 1 ? ` colspan="${n}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""}>${body}</${tag}>`;
+  }
+  const pCols = `<colgroup>${PW.map((w) => `<col style="width:${w}mm">`).join("")}</colgroup>`;
+  const pHead = `<table class="lu-xt lu-xh">${pCols}<tbody><tr><th>No.</th><th>Fund Name<br>(펀드명)</th><th>GP<br>(운용사)</th><th>Status<br>(모집상태)</th><th colspan="9">주요 내용 (Key Terms)</th></tr></tbody></table>`;
+  function pFund(f) {
+    const rows = pRows(f), n = rows.length;
+    const lead = `<td class="no" rowspan="${n}">${f.no}</td><td class="nm" rowspan="${n}"><b>${h(f.fund)}</b>${[f.mk ? f.mk.d : f.note].filter(has).map((x) => `<small>${h(x)}</small>`).join("")}</td>`
+      + `<td class="gp" rowspan="${n}">${h((f.mk && f.mk.g) || f.gp)}</td><td class="st ${TONE[f.status] || ""}" rowspan="${n}">${h(f.status || "-")}</td>`;
+    return `<table class="lu-xt lu-pf" data-no="${f.no}">${pCols}<tbody>${rows.map((r, i) => `<tr>${i ? "" : lead}${r.map((c) => pCell(c, isHi(r))).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+  let pMode = "lp";
+  function pSets() {
+    const lp = D.funds.filter(pLp), view = filtered(true), ct = cartFunds().slice().sort((a, b) => a.no - b.no), out = [["lp", "모집 완료 제외", lp], ["all", "전체", D.funds]];
+    if ((anyF() || ac) && view.length) out.push(["view", "지금 고른 목록", view.slice().sort((a, b) => a.no - b.no)]);
+    if (ct.length) out.push(["cart", "담은 펀드", ct]);
+    return out;
+  }
+  function paintPages(el) {
+    const S = pSets(), fs = (S.find((x) => x[0] === pMode) || S[0])[2], box = $(".lu-pgs", el), mk = D.mks || {};
+    const acs = D.acs.filter((a) => fs.some((f) => f.ac === a)), own = pMode === "lp" || pMode === "all";   // 라인업 전체는 시트처럼 자산군마다 새 쪽, 고른 펀드는 이어서
+    const top = `<header class="lu-ph"><img src="scripts/assets/kb_securities_logo.png" alt="KB Securities" width="500" height="68"><div><b class="t">${h(mk.title || String(D.title || "").replace(/^\[KB Securities\]\s*/, "") || "해외대체 펀드 라인업")}</b>`
+      + `<span class="s">해외 대체투자 펀드 라인업 | 총 ${fs.length}개 펀드 · ${acs.length}개 자산군 | 기준일: ${h(dot(D.asof))}</span></div></header>`;
+    const parts = [];
+    acs.forEach((a, i) => { const g = fs.filter((f) => f.ac === a);
+      g.forEach((f, k) => parts.push({ brk: own && i > 0 && !k, x: (k ? "" : `<div class="lu-pb">■ ${h((mk.bands || {})[a] || a)} · ${g.length}개 펀드</div>`) + pFund(f) })); });
+    const nt = mk.notice || D.notice || []; if (nt.length) parts.push({ x: `<footer class="lu-pn">${nt.map((x) => `<p>${h(x)}</p>`).join("")}</footer>` });
+    const wide = box.style.zoom; box.style.zoom = 1;
+    box.innerHTML = `<section class="lu-pg"><div class="in">${top}${pHead}${parts.map((p) => `<div class="m">${p.x}</div>`).join("")}</div></section>`;
+    const px = (e) => e.getBoundingClientRect().height, room = $(".lu-pg", box).clientWidth / 210 * (297 - 9 - 13), hd = px($(".lu-xh", box)), t0 = px($(".lu-ph", box));
+    const hs = $$(".m", box).map(px), pages = [[]]; let used = t0 + hd;
+    parts.forEach((p, i) => { if (pages[pages.length - 1].length && (p.brk || used + hs[i] > room)) { pages.push([]); used = hd; } pages[pages.length - 1].push(p.x); used += hs[i]; });
+    box.innerHTML = pages.map((pg, i) => `<section class="lu-pg"><div class="in">${i ? "" : top}${pHead}${pg.join("")}</div><div class="lu-pno">${i + 1} / ${pages.length}</div></section>`).join("");
+    box.style.zoom = wide; fitPages(el);
+    $("#luPN", el).textContent = `A4 세로 ${pages.length}쪽`;
+  }
+  function fitPages(el) { const b = $(".lu-pgs", el), w = el.clientWidth - 24; if (b) b.style.zoom = Math.min(1, w / 794); }   // 휴대폰에서는 종이를 화면 폭에 맞춰 줄여 보여준다(인쇄는 원래 크기)
+  function openPrint(mode) {
+    if (!D) return false; const S = pSets(); pMode = S.some((x) => x[0] === mode) ? mode : S.some((x) => x[0] === "view") ? "view" : "lp";
+    let el = $("#luPrint");
+    if (!el) { el = document.createElement("div"); el.id = "luPrint"; el.className = "lu-print"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "라인업 A4 인쇄"); document.body.appendChild(el); }
+    el.innerHTML = `<div class="lu-ptools"><b>라인업 A4 인쇄</b><select id="luPSet" aria-label="인쇄할 펀드">${S.map(([k, l, x]) => `<option value="${k}"${k === pMode ? " selected" : ""}>${l} ${x.length}개</option>`).join("")}</select><small id="luPN"></small><span class="sp"></span>
+        <button type="button" class="btn sm primary" id="luPGo">인쇄·PDF 저장</button><button type="button" class="btn sm" id="luPX">닫기</button></div><div class="lu-pgs"></div>`;
+    el.hidden = false; document.body.classList.add("lu-printing"); el.scrollTop = 0;
+    paintPages(el);
+    if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => { if (!el.hidden) paintPages(el); });   // 글꼴이 늦게 오면 높이를 다시 잰다
+    if (!(history.state && history.state.lup)) { try { history.pushState({ lup: 1 }, "", location.hash); } catch (e) {} }
+    $("#luPSet", el).onchange = (e) => { pMode = e.target.value; paintPages(el); el.scrollTop = 0; };
+    $("#luPX", el).onclick = () => closePrint();
+    $("#luPGo", el).onclick = () => printDoc(`KB_Securities_Offshore_Fund_Line-Up_${String(D.asof || "").slice(2, 7).replace("-", "")}`);
+    $("#luPGo", el).focus();
+    return true;
+  }
+  addEventListener("resize", () => { const el = $("#luPrint"); if (el && !el.hidden) fitPages(el); });
   function closePrint(fromPop) {
     const el = $("#luPrint"); if (!el || el.hidden) return false;
     el.hidden = true; el.innerHTML = ""; document.body.classList.remove("lu-printing");
@@ -391,32 +469,31 @@ const Lineup = (() => {
   }
 
   // 모든 칸을 바로 보여준다(사용자 요청 2026-11-17: 펀드를 눌러 펼치지 않고 다 보이게).
-  // 한 펀드 = 칸 하나씩(라벨 + 값). 넓은 PC(본문 1600px 이상)는 엑셀처럼 한 줄 표, 그 밖에는 카드(라벨 위·값 아래).
-  const COLS = [["nm", "펀드 · 운용사"], ["ts", "투자유형 · 전략"], ["target", "투자대상"], ["geo", "투자지역"], ["structure", "펀드구조"],
-    ["size", "목표규모"], ["ret", "목표수익률"], ["status", "상태"], ["timeline", "모집 일정·현황"], ["overview", "개요"], ["details", "비고"],
-    ["track", "주요 실적"], ["lastmod", "최종 수정일"]];
+  // 짧은 칸 여섯(FACTS)은 '이름표 값' 한 줄씩 쌓아 한 열로, 긴 칸(LONG)은 저마다 넓은 열로(사용자 요청 2026-12-24 '열 간격 최적화').
+  const FACTS = [["size", "목표규모"], ["ret", "목표수익률"], ["ts", "유형·전략"], ["target", "투자대상"], ["geo", "투자지역"], ["structure", "펀드구조"]];
+  const LONG = [["timeline", "모집 일정·현황"], ["overview", "개요"], ["track", "주요 실적"], ["details", "비고"]];
+  const HEAD = ["No", "펀드·운용사", "규모·수익률·전략·지역·구조", "모집 일정·현황, 비고", "개요", "주요 실적"];
   const pill = (f) => (f.status && f.status !== "-" ? `<em class="lu-pill ${TONE[f.status] || ""}">${h(f.status)}</em>` : `<span class="lu-na">-</span>`);
   function card(f, flat) {
     const v = { ts: [f.type, f.strategy].filter((x) => x && x !== "-").join(" · ") || "-" };
     const nc = nextCl(f), clTxt = nc ? [nc.n ? `다음 클로징 ${nc.n.raw}` : "", nc.F ? `Final close ${nc.F.raw}` : ""].filter(Boolean) : [];
     // 이번 갱신에서 바뀐 칸: 칸 왼쪽 노란 줄 + '변경' + '이전 글자'(누르면 전 글자 — 서랍은 열지 않음)
-    const CH = new Map(D.diff ? (f.chg || []).map((c) => [c.k, c]) : []), CK = { nm: ["fund", "note", "gp"], ts: ["type", "strategy"], st: ["status"] };
+    const CH = new Map(D.diff ? (f.chg || []).map((c) => [c.k, c]) : []), CK = { nm: ["fund", "note", "gp"], ts: ["type", "strategy"] };
     const cx = (k) => (CK[k] || [k]).filter((x) => CH.has(x));
     const tag = (ks) => (ks.length ? `<span class="lu-cxt" title="이번 갱신(${h(dot(D.diff.from))} → ${h(dot(D.diff.to))})에서 바뀜">변경</span>` : "");
     const pv = (ks) => (ks.length ? `<button type="button" class="lu-pv" aria-expanded="false">이전 글자</button><div class="lu-pvb" hidden>${ks.map((x) => `<p><b>${h(LBL[x] || x)} · ${h(dot(D.diff.from))}</b>${h(CH.get(x).a || "-")}</p>`).join("")}</div>` : "");
     const nw = D.diff && f.nw ? `<span class="lu-cxt nw" title="이번 갱신(${h(dot(D.diff.from))} → ${h(dot(D.diff.to))})에 새로 들어온 펀드">새 펀드</span>` : "";
-    const cell = ([k, l]) => {
-      if (k === "nm") { const ks = cx("nm"); return `<div class="lu-c lu-nm"><div class="lu-nt"><b>${mark(f.fund)}${nw}${tag(ks)}</b>${f.note ? `<em>${mark(f.note)}</em>` : ""}<small>${mark(f.gp)}${flat ? ` · ${h(SHORT[f.ac] || f.ac)}` : ""}</small>`
-        + (clTxt.length ? `<span class="lu-cl" title="모집 일정 칸에서 읽은 다가오는 클로징">${clTxt.map(h).join(" · ")}</span>` : "") + pv(ks)
-        + `<div class="lu-acts"><button type="button" class="lu-lk" data-lk="${f.no}" aria-haspopup="dialog">${lkLabel(f.no)}</button>`
-        + `<button type="button" class="lu-add" data-add="${f.no}" aria-pressed="${inCart(f)}" title="LP용 요약(카톡·메일 글·인쇄)에 담기">${addLabel(inCart(f))}</button></div></div>`
-        + `<div class="lu-side">${pill(f)}${CH.has("status") ? `<span class="lu-cxt" title="이전 상태: ${h(CH.get("status").a || "-")}">상태 변경</span>` : ""}<span class="lu-lm2">수정 ${h(f.lastmod)}</span></div></div>`; }   // 카드 머리: 상태·수정일을 이름 옆에
-      if (k === "status") { const ks = cx("st"); return `<div class="lu-c lu-st${ks.length ? " lu-cx" : ""}">${pill(f)}${pv(ks)}</div>`; }
-      if (k === "lastmod") return `<div class="lu-c lu-lm">${h(f.lastmod)}</div>`;
-      const ks = cx(k);
-      return `<div class="lu-c lu-${k}${ks.length ? " lu-cx" : ""}"><i>${l}${tag(ks)}</i><span>${val(k in v ? v[k] : f[k])}</span>${pv(ks)}</div>`;
-    };
-    return `<article class="lu-f" data-no="${f.no}"><div class="lu-c lu-no">${f.no}</div>${COLS.map(cell).join("")}</article>`;
+    const ks = cx("nm");
+    const nm = `<div class="lu-c lu-nm"><div class="lu-nt"><b>${mark(f.fund)}${nw}${tag(ks)}</b>${f.note ? `<em>${mark(f.note)}</em>` : ""}<small>${mark(f.gp)}${flat ? ` · ${h(SHORT[f.ac] || f.ac)}` : ""}</small>`
+      + (clTxt.length ? `<span class="lu-cl" title="모집 일정 칸에서 읽은 다가오는 클로징">${clTxt.map(h).join(" · ")}</span>` : "") + pv(ks)
+      + `<div class="lu-acts"><button type="button" class="lu-lk" data-lk="${f.no}" aria-haspopup="dialog">${lkLabel(f.no)}</button>`
+      + `<button type="button" class="lu-add" data-add="${f.no}" aria-pressed="${inCart(f)}" title="LP용 요약(카톡·메일 글·인쇄)에 담기">${addLabel(inCart(f))}</button></div></div>`
+      + `<div class="lu-side">${pill(f)}${CH.has("status") ? `<span class="lu-cxt" title="이전 상태: ${h(CH.get("status").a || "-")}">상태 변경</span>` : ""}<span class="lu-lm2">수정 ${h(f.lastmod)}</span></div></div>`;
+    const cell = ([k, l]) => { const c = cx(k), x = k in v ? v[k] : f[k];
+      if (k === "details" && !has(x) && !c.length) return "";   // 비고가 비어 있으면 자리를 두지 않는다
+      return `<div class="lu-c lu-${k}${c.length ? " lu-cx" : ""}"><i>${l}${tag(c)}</i><span>${LONG.some((y) => y[0] === k) ? long(k, x) : val(x)}</span>${pv(c)}</div>`; };
+    return `<article class="lu-f" data-no="${f.no}"><div class="lu-c lu-no">${f.no}</div><div class="lu-a">${nm}<div class="lu-g">${FACTS.map(cell).join("")}</div></div>`
+      + `<div class="lu-b">${LONG.slice(0, 2).map(cell).join("")}</div><div class="lu-z">${LONG.slice(2).map(cell).join("")}</div></article>`;
   }
 
 
@@ -938,5 +1015,5 @@ const Lineup = (() => {
 
   // 점검(tests/smoke.mjs)에서 가상 펀드를 넣고 뺀 뒤 연동 캐시를 비운다
   function _reset() { LK = null; lkP = null; lkErr = false; PV = null; FB = null; TK = null; PREP = null; }
-  return { render, data, open, openLink, strats, cands, fitFor, sgTag, oeTag, byGp, rowFunds, pill, when, tags, nextCl, fundBy, talksOf, frTag, FR, nextOf, newsFor, newsLi, _reset };
+  return { render, data, open, openLink, openPrint, strats, cands, fitFor, sgTag, oeTag, byGp, rowFunds, pill, when, tags, nextCl, fundBy, talksOf, frTag, FR, nextOf, newsFor, newsLi, _reset };
 })();

@@ -1059,10 +1059,10 @@ function printName(){const d=today().replace(/-/g,""),r=tab==="meetings"&&M.find
   if(tab==="people"&&pView==="gp")return `KB_GIS_GP_한국오피스_${d}`;
   if(r)return `KB_GIS_미팅_${String(r.date||"").replace(/-/g,"")}_${r.org}`;if(o)return `KB_GIS_기관_${o.name}_${d}`;if(p)return `KB_GIS_인물_${p.org}_${p.name}_${d}`;
   const po=tab==="people"&&$("#pOrg").value;return po?`KB_GIS_조직도_${po}_${d}`:`KB_GIS_${TABL[tab]||tab}_${d}`}
-$("#printBtn").onclick=()=>printDoc(printName());
+$("#printBtn").onclick=()=>{if(!(tab==="lineup"&&Lineup.openPrint()))printDoc(printName())};   /* 라인업은 화면 대신 A4 세로 라인업 표(사용자 요청 2026-12-24) */
 
 /* 한 장 요약(53번 ②): 기관 '브리핑 복사'와 같은 내용(화면 데이터만, 해석을 더하지 않음)을 A4 한 쪽 — 미팅 전 출력·PDF.
-   인쇄용 보기 = 라인업 '인쇄용 보기'(#luPrint)와 같은 꼴(.lu-ptools). 뒤로가기·Esc = 닫기 */
+   인쇄용 보기 = 라인업 'A4 인쇄'(#luPrint)와 같은 꼴(.lu-ptools). 뒤로가기·Esc = 닫기 */
 function openPaper(html,name,label){let el=$("#paper");
   if(!el){el=document.createElement("div");el.id="paper";el.className="paper-wrap";el.setAttribute("role","dialog");el.setAttribute("aria-modal","true");document.body.appendChild(el)}
   el.setAttribute("aria-label",label||"인쇄용 보기");
@@ -1251,7 +1251,7 @@ Vault.onFresh(f=>{FRESH.add(f);const kept=Vault.kept();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&FRESH.size&&Vault.kept())freshGo()});
 /* 이름표 여럿을 가운뎃점으로 이은 자리 = 가는 세로선(kb.css .k-dv, Market 은 ui.tsx <Mt> — hallmark 점검, 2026-12-24).
    화면에 새로 그려진 글자 가운데 옅은 글자(--muted)·짧은 줄만. 글자 ' · ' 는 그대로 두어 복사·찾기는 같다. 본문(요약정리·원문)·엑셀·한눈에(A3)·차트·숫자 움직임 칸은 그대로 */
-const DV_NO="script,style,svg,input,textarea,select,.xs,.a3,.raw,.memo,.kc-v,.k-dv,.pp-m,.lu-paper";
+const DV_NO="script,style,svg,input,textarea,select,.xs,.a3,.raw,.memo,.kc-v,.k-dv,.pp-m,.lu-pgs";
 const DV_YES=".tg,.chip,.lab,.kc-s,.rp-loc,.rp-cls,.tp-st,.taprow .st,.own-me small,.rp-tb-d em,.lu-nf,tfoot td,tr.sf td";   /* 색이 있어도 바꾸는 이름표 */
 /* 줄이 바뀌면 줄 머리의 선을 감춘다(.k-mt): 글자·이름표만 든 보통 줄(말줄임·한 줄 고정·칸 나눔이 아닌 것) */
 const DV_IN=new Set(["B","I","SPAN","A","EM","SMALL","BUTTON","MARK"]);

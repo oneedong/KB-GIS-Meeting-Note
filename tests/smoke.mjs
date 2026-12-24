@@ -680,7 +680,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       setTab('orgs', false); r.gone = !n.getClientRects().length; setTab('dash', false, true); return r; });
     ok('대시보드 하위 목록이 왼쪽 메뉴 안에(묶음 접기·펴기, 다른 탭에서 숨김)', Object.values(nv).every(Boolean), JSON.stringify(nv));
     await page.setViewportSize({ width: 1000, height: vp.height });
-    ok('좁은 화면: 하위 목록이 화면 위 가로 줄로', await page.evaluate(() => document.querySelector('#dzNav').parentElement.matches('.dz') && document.querySelector('.dz-item').getClientRects().length > 0));
+    ok('좁은 화면: 하위 목록이 화면 위 가로 줄로', await page.waitForFunction(() => document.querySelector('#dzNav').parentElement.matches('.dz') && document.querySelector('.dz-item').getClientRects().length > 0, null, { timeout: 5000 }).then(() => true, () => false));
     await page.setViewportSize({ width: vp.width, height: vp.height });
   }
   ok('요약에 시트 바로가기', (await page.locator('#dzBody .qk').count()) === 6);   // 앱에서 만든 쪽(계약 → 입금 흐름)은 빼고 엑셀 시트만
@@ -1063,8 +1063,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#luBody .lu-f').first().waitFor();
   ok('라인업: 가상 펀드 4개·자산군 2개', (await page.locator('#luBody .lu-f').count()) === 4 && (await page.locator('#luBody .lu-sec').count()) === 2);
   ok('라인업 지표 카드 4개', (await page.locator('#luKpi .kc').count()) === 4);
-  ok('라인업: 누르지 않아도 모든 칸(주요 실적·투자지역·비고)', await page.locator('#luBody .lu-f').first().locator('.lu-track').isVisible()
-    && await page.locator('#luBody .lu-f').first().locator('.lu-geo').isVisible() && await page.locator('#luBody .lu-f').first().locator('.lu-details').isVisible()
+  ok('라인업: 누르지 않아도 모든 칸(주요 실적·투자지역·비고 — 비고가 '-'면 줄을 안 만듦)', await page.locator('#luBody .lu-f').first().locator('.lu-track').isVisible()
+    && await page.locator('#luBody .lu-f').first().locator('.lu-geo').isVisible() && await page.locator('#luBody .lu-f[data-no="2"] .lu-details').isVisible() && (await page.locator('#luBody .lu-f').first().locator('.lu-details').count()) === 0
     && (await page.locator('#luBody .lu-f').first().textContent()).includes('가상 1호 Net IRR 9%'));
   ok('라인업: 펼치기 단추 없음', (await page.locator('#luBody details, #luBody summary').count()) === 0);
   await page.fill('#luq', '가상 인프라');
@@ -1123,7 +1123,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     const cd = await page.locator('#luS-lchg').textContent().catch(() => '');
     await page.locator('#luDd .dd-h [data-x]').click();
     ok("변동 줄 → 그 펀드 카드로, 서랍 '이번 갱신 변경'(이전 → 지금)", hit === '1' && cd.includes('모집 일정·현황') && cd.includes("이전1st close '26.06") && cd.includes("지금1st close '26.06 / Final close '27.03 예정"), hit + ' ' + cd);
-    // 담기 → LP용 요약: 카톡·메일 글(칸 글자 그대로 + 엑셀 각주, 원본 파일·수정일·비고 없음)·인쇄용 보기
+    // 담기 → LP용 요약: 카톡·메일 글(칸 글자 그대로 + 엑셀 각주, 원본 파일·수정일·비고 없음)·A4 인쇄
     await page.locator('#luBody .lu-f[data-no="1"] .lu-add').click();
     await page.locator('#luBody .lu-f[data-no="3"] .lu-add').click();
     const ct = await page.evaluate(async () => { let got = ''; const w = navigator.clipboard.writeText; navigator.clipboard.writeText = async (t) => { got = t; };
@@ -1136,10 +1136,10 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
       && L.filter((l) => l.startsWith('· 투자대상')).length === 1 && L[L.length - 1] === "※ '-' 표기는 미공개 또는 확인되지 않은 항목입니다." && !/가상_라인업|'26\.11\.17|분기 환매/.test(ct.got), ct.got);
     await page.locator('#luCPrint').click();
     const pr = await page.evaluate(() => { const el = document.querySelector('#luPrint'); return { vis: !el.hidden, n: el.querySelectorAll('.lu-pf').length, s: el.querySelector('.lu-ph .s').textContent,
-      src: /가상_라인업|'26\.11\.17/.test(el.textContent), on: document.body.classList.contains('lu-printing'), go: document.activeElement && document.activeElement.id }; });
+      src: /가상_라인업|'26\.11\.17/.test(el.textContent), set: el.querySelector('#luPSet').value, on: document.body.classList.contains('lu-printing'), go: document.activeElement && document.activeElement.id }; });
     await page.keyboard.press('Escape');
     await page.locator('#luPrint').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-    ok('인쇄용 보기: 담은 펀드 2개 A4(출처 없음, 인쇄 단추에 초점) · Esc 로 닫으면 라인업 그대로', pr.vis && pr.n === 2 && pr.s === '선택 펀드 2개 · 기준일 2026.11.17' && !pr.src && pr.on && pr.go === 'luPGo'
+    ok('라인업 A4 인쇄: 담은 펀드 2개(출처 없음, 인쇄 단추에 초점) · Esc 로 닫으면 라인업 그대로', pr.vis && pr.n === 2 && pr.s === '해외 대체투자 펀드 라인업 | 총 2개 펀드 · 1개 자산군 | 기준일: 2026.11.17' && pr.set === 'cart' && !pr.src && pr.on && pr.go === 'luPGo'
       && await page.locator('#luPrint').isHidden() && !(await page.evaluate(() => document.body.classList.contains('lu-printing'))) && await page.locator('#luBody .lu-f').first().isVisible(), JSON.stringify(pr));
     await page.locator('#luBody .lu-f[data-no="2"] .lu-lk').click();
     await page.locator('#luDd .lu-add').click();
@@ -1148,6 +1148,25 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
     await page.locator('#luCClr').click();
     ok("서랍에서도 담기 · '비우기'로 막대 사라짐", c3 === '담음|담은 펀드 3' && await page.locator('#luCart').isHidden() && (await page.locator('#luBody .lu-add[aria-pressed="true"]').count()) === 0, c3);
     ok('라인업 거르기·담기 뒤 가로 넘침 없음', await noX());
+  }
+  { // 개요 줄 나눔(2026-12-24): 글자는 그대로, 화면에서만 [펀드] 이름표·①② 한 줄씩(괄호 안 ①은 나누지 않음)
+    const ov = await page.evaluate(() => { const e = document.querySelector('#luBody .lu-f[data-no="1"] .lu-overview .lu-v') || document.querySelector('#luBody .lu-f[data-no="1"] .lu-overview');
+      return { t: e.textContent, or: [...e.querySelectorAll('.lu-or')].map((x) => x.textContent), ol: [...e.querySelectorAll('.lu-ol')].map((x) => x.textContent), li: e.querySelectorAll('.lu-ln.li').length }; });
+    ok('라인업 개요: 펀드 설명·투자 포인트를 줄로 나누고 셀 글자는 그대로', ov.t.includes('[펀드] 가상 선순위 대출 펀드\n[투자 포인트] ① 가상 포인트 하나 (① 근거) ② 가상 포인트 둘') && ov.or.length === 1 && ov.ol.length === 1 && ov.li === 2, JSON.stringify(ov));
+    // A4 인쇄: 머리줄 인쇄 단추 → 엑셀 '마케팅 라인업' 시트 모양 세로 쪽. 기본 = 모집 완료·자료 없는(하이라이트 없는) 펀드 제외, 전체로 바꾸면 자산군마다 새 쪽
+    await page.click('#printBtn').catch(() => {}); if (!(await page.locator('#luPrint').isVisible().catch(() => false))) await page.click('#luA4');
+    await page.locator('#luPrint .lu-pg').first().waitFor({ timeout: 5000 });
+    const rd = () => page.evaluate(() => { const el = document.querySelector('#luPrint'), pg = [...el.querySelectorAll('.lu-pg')], p = pg[0].getBoundingClientRect();
+      return { set: el.querySelector('#luPSet').value, opt: [...el.querySelectorAll('#luPSet option')].map((o) => o.textContent), nos: pg.map((x) => [...x.querySelectorAll('.lu-pf')].map((t) => t.dataset.no).join('+')).join('|'), hd: pg.every((x) => x.querySelector('.lu-xh')),
+        rt: Math.round(p.height / p.width * 100) / 100, t: el.querySelector('.lu-ph .t').textContent, bd: [...el.querySelectorAll('.lu-pb')].map((x) => x.textContent), n: [...el.querySelectorAll('.lu-pno')].map((x) => x.textContent).join(),
+        rs: (el.querySelector('.lu-pf[data-no="1"] .nm') || {}).rowSpan, hi: [...el.querySelectorAll('.lu-pf[data-no="1"] b')].map((x) => x.textContent), fall: (el.querySelector('.lu-pf[data-no="4"]') || {}).textContent, nt: el.querySelectorAll('.lu-pn p').length, x: el.scrollWidth <= el.clientWidth }; });
+    const a = await rd(); await page.selectOption('#luPSet', 'all'); const b = await rd();
+    ok('라인업 A4 인쇄: 세로 쪽·쪽마다 표 머리·자산군마다 새 쪽·펀드 고르기(기본 모집 완료 제외)', a.set === 'lp' && a.opt.join() === '모집 완료 제외 2개,전체 4개' && a.nos === '1|4' && b.nos === '1+2+3|4' && a.hd && b.hd && a.rt === 1.41 && a.n === '1 / 2,2 / 2' && a.x, JSON.stringify({ a, b }));
+    ok("라인업 A4 인쇄: 제목·띠·병합·굵은 하이라이트·각주, 시트 칸이 없는 펀드는 라인업 칸으로", a.t === '가상 Fund Line-up (2026.11)' && a.bd.join() === '■ Private Credit · 1개 펀드,■ Infrastructure / 가상 · 1개 펀드' && a.rs === 7 && a.hi.join() === 'Sample Fund I,가상 강점' && a.nt === 2 && a.fall.includes('가상 인프라 코어 펀드') && a.fall.includes('Net 8~10%'), JSON.stringify(a));
+    await page.emulateMedia({ media: 'print' });
+    ok('라인업 A4 인쇄: 종이에는 쪽만(도구줄·화면은 숨김)', await page.evaluate(() => getComputedStyle(document.querySelector('.lu-ptools')).display === 'none' && getComputedStyle(document.querySelector('#luMain').closest('body > *')).display === 'none' && Math.abs(document.querySelector('.lu-pg').getBoundingClientRect().width - 793.7) < 1));
+    await page.emulateMedia({ media: null });
+    await page.keyboard.press('Escape'); await page.locator('#luPrint').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
   }
   // 판매·라인업 펀드 기사(가상 5건): 탭 위 목록 3건 + 더 보기, 판매·라인업 표시, javascript: 주소는 링크로 만들지 않음
   if (vp.width < 760) {   // 휴대폰: 목록은 한 줄(건수·최근 기사)로 접혀 있다가 누르면 펼침
@@ -1281,8 +1300,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.screenshot({ path: join(ROOT, `tests/_${vp.width}-lineup.png`), fullPage: vp.width < 760 });
   if (vp.width >= 1000) {   // 넓은 PC: 엑셀처럼 한 줄 = 펀드 하나(머리줄 + 모든 열)
     await page.setViewportSize({ width: 1920, height: 1000 });
-    ok('라인업 넓은 PC: 한 줄 표(머리줄·열 14개)', await page.locator('#luBody .lu-hd').first().isVisible()
-      && (await page.locator('#luBody .lu-f').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)) === 14);
+    ok('라인업 넓은 PC: 한 줄 표(머리줄·열 6개)', await page.locator('#luBody .lu-hd').first().isVisible()
+      && (await page.locator('#luBody .lu-f').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)) === 6);
     ok('라인업 넓은 PC 가로 넘침 없음', await noX());
     await page.screenshot({ path: join(ROOT, 'tests/_1920-lineup.png') });
     await page.setViewportSize({ width: vp.width, height: vp.height });

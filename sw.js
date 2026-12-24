@@ -6,7 +6,7 @@
  *    방금(RECENT 안) 확인한 사본은 기다리지 않는다(알림 뒤 새로 열 때). 네트워크 확인은 HTTP 캐시 + ETag(안 바뀌었으면 304 라 금방).
  *    ?fresh = 네트워크 우선(비밀번호 변경·앱으로 돌아왔을 때 확인) — 달라졌으면 요청한 창에도 알림.
  */
-const CACHE = 'kbnote-v110';
+const CACHE = 'kbnote-v111';
 const DCACHE = 'kbnote-data', FCACHE = 'kb-font-1';   // 글꼴은 KB GIS Market 과 같은 파일 — 바뀔 때만 이름을 올린다(두 앱 함께)
 const FONTS = [400, 600, 700].map((w) => new URL(`./fonts/plex-kr-${w}.woff2`, self.location).href);
 const WAIT = 1200, RECENT = 60e3;
@@ -40,6 +40,7 @@ const SHELL = [
   './gpk.js',
   './gpkorea.js',
   './manifest.webmanifest',
+  './scripts/assets/kb_securities_logo.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',

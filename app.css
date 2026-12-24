@@ -1,7 +1,7 @@
 /* KB GIS 화면 배치. 색·탭·단추·제목·줄 모양은 두 앱 공용 디자인 kb.css(먼저 불러옴)에 있고, 여기는 이 앱에만 있는 화면을 다룬다.
  * 틀 = 짙은 왼쪽 메뉴 | 목록 면(--pane) | 흰 내용(2026-12-24 다시 잡음, 사용자 요청: '전문 디자이너가 한 느낌으로') — docs/UI.md */
 :root{--page-max:2400px;--pl:max(16px,env(safe-area-inset-left,0px));--pr:max(16px,env(safe-area-inset-right,0px));--pt:18px;--gp-dk:#B9AE9B;--shade:rgba(20,18,15,.36);--shade-soft:rgba(20,18,15,.14);
-  --pp-bg:#FFFFFF;--pp-ink:#2A2621;--pp-sub:#4A443C;--pp-mute:#6B645B;--pp-old:#756D62;--pp-line:#DDD8D0;--pp-head:#F4F2EE;--pp-rule:#60584C;--pp-desk:#E9E7E3;--pp-warn:#9A4A12;--pp-warn-line:#E4B993}   /* PC 화면을 넓게 쓴다(사용자 요청 2026-11-17, 예전 1320px). 아주 큰 모니터만 가운데로 */
+  --pp-bg:#FFFFFF;--pp-ink:#2A2621;--pp-sub:#4A443C;--pp-mute:#6B645B;--pp-old:#756D62;--pp-line:#DDD8D0;--pp-head:#F4F2EE;--pp-rule:#60584C;--pp-desk:#E9E7E3;--pp-warn:#9A4A12;--pp-warn-line:#E4B993;--pp-sel:#FFF3CC;--pp-go:#FFDB7A;--pp-head2:#FAF8F5}   /* PC 화면을 넓게 쓴다(사용자 요청 2026-11-17, 예전 1320px). 아주 큰 모니터만 가운데로 */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0}
