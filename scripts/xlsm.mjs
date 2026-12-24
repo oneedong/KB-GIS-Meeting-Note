@@ -81,7 +81,9 @@ function publish(env, base) {
   const blob = git(['hash-object', '-w', '--stdin'], { input: JSON.stringify(env) + '\n' }).toString().trim();
   const tree = git(['mktree'], { input: `100644 blob ${blob}\t${FILE}\n` }).toString().trim();
   const msg = 'xlsm: 대시보드 엑셀 원본 (암호문, 최신본 하나)' + (opt.trailer.length ? '\n\n' + opt.trailer.join('\n') : '') + '\n';
-  const commit = (parent) => git(['commit-tree', tree, ...(parent ? ['-p', parent] : [])], { input: msg }).toString().trim();
+  const has = (k) => { try { return !!git(['config', k]).toString().trim(); } catch { return false; } };
+  const who = has('user.name') && has('user.email') ? {} : { GIT_AUTHOR_NAME: 'KB GIS', GIT_AUTHOR_EMAIL: 'noreply@localhost', GIT_COMMITTER_NAME: 'KB GIS', GIT_COMMITTER_EMAIL: 'noreply@localhost' };   // git 사용자 설정이 없는 환경
+  const commit = (parent) => git(['commit-tree', tree, ...(parent ? ['-p', parent] : [])], { input: msg, env: { ...who, ...process.env } }).toString().trim();
   const push = (c, lease) => { try { git(['push', '-q', ...(lease ? [`--force-with-lease=${REF}:${base}`] : []), REMOTE, `${c}:${REF}`]); return ''; } catch (e) { return String(e.stderr || e.message); } };
   let c = commit(''), err = push(c, true);
   if (err && remoteSha() !== base) die('그 사이 다른 곳에서 먼저 올렸습니다 — 올리지 않았습니다. 다시 pull 해서 그 파일에 고친 뒤 올리세요.', 3);

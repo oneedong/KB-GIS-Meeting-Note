@@ -292,8 +292,8 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
   const same = run(['push', v1, '--base', A, '--by', '가', '--note', '같은 이름']).c === 2;
   const win = run(['push', v2, '--base', A, '--by', '가', '--note', '환율']).c === 0, lose = run(['push', v3, '--base', B, '--by', '나', '--note', '늦음']);
   const again = run(['pull', B]).c === 0 && run(['push', v3, '--base', B, '--by', '나', '--note', '다시']).c === 0 && run(['pull', C]).c === 0 && readFileSync(join(C, '20260105_가상_대시보드_v3.xlsm')).equals(readFileSync(v3)) && existsSync(join(C, 'tools', 'demo.py'));
-  const one = execFileSync('git', ['-C', bare, 'rev-list', '--count', 'dash-xlsm']).toString().trim() === '1';
-  const raw = execFileSync('git', ['-C', bare, 'show', 'dash-xlsm:dash.xlsm.enc.json']).toString();
+  const g = (...a) => { try { return execFileSync('git', ['-C', bare, ...a], { stdio: 'pipe' }).toString(); } catch { return '{}'; } };
+  const one = g('rev-list', '--count', 'dash-xlsm').trim() === '1', raw = g('show', 'dash-xlsm:dash.xlsm.enc.json');
   const shut = !/가상|vbaProject|xlsm"/.test(raw) && JSON.parse(raw).salt === JSON.parse(readFileSync(ENC, 'utf8')).salt && run(['info'], 'wrong-password').c === 1 && run(['pull', join(ROOT, 'tests', '_xlsm-in')]).c === 2 && !existsSync(join(ROOT, 'tests', '_xlsm-in'));
   const nomac = join(T, '20260106_가상_v1.xlsm'); writeFileSync(nomac, Buffer.from([0x50, 0x4b, 3, 4, 1, 2, 3, 4]));
   const mac = run(['push', nomac, '--base', C, '--by', '가', '--note', '매크로 없음']).c === 1 && run(['push', v3, '--base', C, '--by', '가', '--note', 'x'], 'wrong-password').c === 1;
