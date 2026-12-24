@@ -10,7 +10,7 @@
 
 ## 절대 규칙
 - 평문 데이터(복호화한 data.json, patch.json, 사용자가 준 미팅노트 원문 txt 등)는 저장소 밖(스크래치패드)에만 두고 커밋하지 않는다.
-  저장소에 들어가는 데이터는 암호문 `data.enc.json`·`dash.enc.json`·`fees.enc.json`·`research.enc.json`·`reports.enc.json`·`lineup.enc.json`·`fundnews.enc.json`·`gpcal.enc.json` 여덟뿐(+ 월말 대시보드 보관본 `dash-hist/YYYY-MM.enc.json` = dash.enc.json 과 같은 암호문, `dash-hist/index.json` = 달·기준일만). 커밋 전 `git status`로 확인.
+  저장소에 들어가는 데이터는 암호문 `data.enc.json`·`dash.enc.json`·`fees.enc.json`·`research.enc.json`·`reports.enc.json`·`lineup.enc.json`·`fundnews.enc.json`·`gpcal.enc.json` 여덟뿐(+ 월말 대시보드 보관본 `dash-hist/YYYY-MM.enc.json` = dash.enc.json 과 같은 암호문, `dash-hist/index.json` = 달·기준일만). 대시보드 엑셀 원본은 암호문 하나를 main 이 아닌 브랜치 `dash-xlsm` 에만(2026-12-24 사용자 확인, `scripts/xlsm.mjs` 로만). 커밋 전 `git status`로 확인.
   (`.gitignore`·CI 가 data/dash/fees/patch/posts/research/reports/gpcal .json·reports-src/·txt·eml·zip·엑셀·csv·pdf 를 막는다. 사용자가 준 리포트·운용보고서 PDF 도 평문이다)
 - 비밀번호를 파일·커밋·코드·로그·커밋 메시지에 남기지 않는다. 환경변수 `MEETING_DB_PASSWORD`로만 넘긴다
   (환경 설정에 있으면 그대로, 없으면 사용자에게 묻는다).
@@ -26,7 +26,7 @@
 | 요청·작업 (예전 CLAUDE.md 절 제목) | 문서 |
 |---|---|
 | "미팅노트 업데이트해줘" — txt·텍스트 → 미팅·인물·기관, 전략 신호, 기관 이름 정리 · 앱 '정정 요청'(`[DB 정정]` 글·메일 → upsert `fixes`) | `docs/CONVERT.md` (맨 앞 작업 순서 + 변환 규칙, '앱 정정 요청') |
-| "대시보드 업데이트" — 엑셀 xlsm → `dash.enc.json`, 월말 보관(dash-hist)·지난 달 채우기·A3 PDF, 정리 화면(dash_curate·dash_views), 한눈에(A3)·근거 서랍·엑셀 원본(F2 수식) | `docs/DASHBOARD.md` |
+| "대시보드 업데이트"·대시보드 엑셀 고치기·당일 환율 — 원본 함께 쓰기(`scripts/xlsm.mjs`, 여러 대화가 최신본 하나를 받아 고침), 엑셀 xlsm → `dash.enc.json`, 월말 보관(dash-hist)·지난 달 채우기·A3 PDF, 정리 화면(dash_curate·dash_views), 한눈에(A3)·근거 서랍·엑셀 원본(F2 수식) | `docs/DASHBOARD.md` |
 | "수수료 원장 앱에 반영" — `fees.enc.json`, 계약 조건 terms, 계약 → 입금 흐름(flow.js) | `docs/FEES.md` |
 | "리서치 업데이트" — 리포트 PDF → `research.enc.json` | `docs/RESEARCH.md` |
 | "운용보고서 업데이트" — 운용보고서 PDF → `reports.enc.json`, 메일 자동 감지, 분기별 변동 추이(`trend`) | `docs/REPORTS.md` |
@@ -56,6 +56,7 @@
 - 앱의 '이 기기에서 30일 기억하기': 키는 IndexedDB 에 내보낼 수 없는 형태로, 비밀번호를 넣은 날부터 30일(쓰는 동안 늘어나지 않음 — vault.js `KEEP_DAYS`). 기한이 생기기 전에 기억한 키는 처음 열 때부터 센다. 잠그기 단추 설명에 기한.
 - 비밀번호 바꾸기 = `MEETING_DB_PASSWORD=<지금> MEETING_DB_PASSWORD_NEW=<새> node scripts/rekey.mjs [--dry-run]`(환경변수가 없으면 터미널에서 입력, 화면에 안 보임) — 저장소 암호문 전부(여덟 + `dash-hist/*.enc.json`)를 새 salt 하나로 다시 잠근다.
   하나라도 지금 비밀번호로 안 열리면 아무것도 바꾸지 않고, 새 비밀번호는 12자 이상(16자 이상 권장 — 암호문이 공개라 대입 공격에 버텨야 함). 같은 바이트이던 보관본은 같은 바이트로.
+  이어서 엑셀 원본(브랜치 `dash-xlsm`)도: 같은 두 환경변수로 `node scripts/xlsm.mjs rekey`(바로 올라감).
   → 환경 설정의 `MEETING_DB_PASSWORD` 를 새 값으로(예약 작업·다른 대화도 같은 값 — 다른 대화가 쓰는 `/home/claude/.secrets/meeting_db_pw` 파일도) → 바뀐 파일만 커밋 'data: 비밀번호 변경' → push.
 - 앱(vault.js): 기억된 키의 salt 가 암호문과 다르면 지우고 '비밀번호가 바뀌었습니다'. 열어 둔 화면도 1시간 넘게 떠났다 돌아오면(visibilitychange) 암호문을 다시 받아 salt·기한을 확인해 잠근다(`recheck`).
   예전 커밋의 암호문은 git 기록에 남아 예전 비밀번호로 그때까지의 내용이 열린다(공개 저장소). smoke '보안:'·'비밀번호 바꾸기:'.

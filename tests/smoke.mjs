@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, unlinkSync, mkdtempSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, extname, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 let chromium;
@@ -276,6 +277,30 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
     bad && good && salts.size === 1 && !salts.has(JSON.parse(before).salt) && chk('data.enc.json', PW2) && !chk('data.enc.json', PW) && chk('dash-hist/2025-12.enc.json', PW2)
     && readFileSync(join(RKD, 'dash.enc.json'), 'utf8') === readFileSync(join(RKD, 'dash-hist', '2026-01.enc.json'), 'utf8')
     && env('dash-hist/2025-12.enc.json').asof === JSON.parse(readFileSync(HENC, 'utf8')).asof);
+}
+
+// 대시보드 엑셀 원본 함께 쓰기(scripts/xlsm.mjs): 가상 파일과 임시 git 저장소로 — 두 곳이 같은 판을 받아 고치면 먼저 올린 쪽만, 나중 쪽은 멈춤
+{
+  const T = mkdtempSync(join(tmpdir(), 'xlsm-')), bare = join(T, 'r.git'), X = (n, body) => { const f = join(T, n); writeFileSync(f, Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.from(body + ' xl/vbaProject.bin')])); return f; };
+  execFileSync('git', ['init', '-q', '--bare', bare]);
+  const run = (args, pw = PW, data = ENC, extra = {}) => { try { return { c: 0, o: execFileSync(process.execPath, [join(ROOT, 'scripts/xlsm.mjs'), ...args, '--remote=' + bare, '--data=' + data], { env: { ...process.env, MEETING_DB_PASSWORD: pw, ...extra }, stdio: 'pipe' }).toString() }; } catch (e) { return { c: e.status, o: String(e.stderr) }; } };
+  const A = join(T, 'a'), B = join(T, 'b'), C = join(T, 'c'), td = join(T, 'tools'); mkdirSync(td); writeFileSync(join(td, 'demo.py'), 'print(1)\n');
+  const v1 = X('20260105_가상_대시보드_v1.xlsm', 'one'), v2 = X('20260105_가상_대시보드_v2.xlsm', 'two'), v3 = X('20260105_가상_대시보드_v3.xlsm', 'three');
+  const none = run(['pull', A]).c === 4;
+  const first = run(['push', v1, '--first', '--by', '가', '--note', '처음', '--tools', td]).c === 0 && run(['push', v1, '--first', '--by', '가', '--note', '또']).c === 3;
+  const got = run(['pull', A]).c === 0 && run(['pull', B]).c === 0 && readFileSync(join(A, '20260105_가상_대시보드_v1.xlsm')).equals(readFileSync(v1)) && readFileSync(join(A, 'tools', 'demo.py'), 'utf8') === 'print(1)\n';
+  const same = run(['push', v1, '--base', A, '--by', '가', '--note', '같은 이름']).c === 2;
+  const win = run(['push', v2, '--base', A, '--by', '가', '--note', '환율']).c === 0, lose = run(['push', v3, '--base', B, '--by', '나', '--note', '늦음']);
+  const again = run(['pull', B]).c === 0 && run(['push', v3, '--base', B, '--by', '나', '--note', '다시']).c === 0 && run(['pull', C]).c === 0 && readFileSync(join(C, '20260105_가상_대시보드_v3.xlsm')).equals(readFileSync(v3)) && existsSync(join(C, 'tools', 'demo.py'));
+  const one = execFileSync('git', ['-C', bare, 'rev-list', '--count', 'dash-xlsm']).toString().trim() === '1';
+  const raw = execFileSync('git', ['-C', bare, 'show', 'dash-xlsm:dash.xlsm.enc.json']).toString();
+  const shut = !/가상|vbaProject|xlsm"/.test(raw) && JSON.parse(raw).salt === JSON.parse(readFileSync(ENC, 'utf8')).salt && run(['info'], 'wrong-password').c === 1 && run(['pull', join(ROOT, 'tests', '_xlsm-in')]).c === 2 && !existsSync(join(ROOT, 'tests', '_xlsm-in'));
+  const nomac = join(T, '20260106_가상_v1.xlsm'); writeFileSync(nomac, Buffer.from([0x50, 0x4b, 3, 4, 1, 2, 3, 4]));
+  const mac = run(['push', nomac, '--base', C, '--by', '가', '--note', '매크로 없음']).c === 1 && run(['push', v3, '--base', C, '--by', '가', '--note', 'x'], 'wrong-password').c === 1;
+  const rk = run(['rekey'], PW, join(RKD, 'data.enc.json'), { MEETING_DB_PASSWORD_NEW: PW2 }).c === 0 && run(['info'], PW2).c === 0 && run(['info'], PW).c === 1;
+  ok('엑셀 원본 함께 쓰기: 처음 올리기·받기 같은 바이트·도구 같이·먼저 올린 쪽만(나중은 멈춤)·다시 받아 올리기·최신본 하나만·겉에 이름 없음·매크로 빠진 파일 막음·비밀번호 바꾸기',
+    none && first && got && same && win && lose.c === 3 && /먼저 올렸/.test(lose.o) && again && one && shut && mac && rk, JSON.stringify({ none, first, got, same, win, lose: lose.c, again, one, shut, mac, rk }));
+  rmSync(T, { recursive: true, force: true });
 }
 
 // 메일 서명 → 인물·조직도(scripts/mailsig.mjs): 서명 글자 그대로만, 앱 기관만, 부서 이동은 조직·인사 변동으로

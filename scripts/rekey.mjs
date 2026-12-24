@@ -100,5 +100,6 @@ console.log(`\n${items.length}개 파일을 새 비밀번호·새 salt 로 다�
 다음:
   1. 환경 설정의 MEETING_DB_PASSWORD 를 새 비밀번호로 바꾼다(예약 작업·다른 세션도 같은 값을 씀). MEETING_DB_PASSWORD_NEW 는 지운다.
   2. git add ${[...out.keys()].join(' ')} → 커밋 'data: 비밀번호 변경' → push
+     이어서 node scripts/xlsm.mjs rekey (대시보드 엑셀 원본, 브랜치 dash-xlsm — 예전·새 비밀번호 환경변수 그대로, 바로 올라감)
   3. 모든 기기가 다음에 열 때(열어 둔 화면은 1시간 넘게 떠났다 돌아올 때) 새 비밀번호를 묻는다.
   ※ 예전 커밋의 암호문은 git 기록에 남아 있어 예전 비밀번호로 그때까지의 내용은 열린다(공개 저장소).`);
