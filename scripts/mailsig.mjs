@@ -54,6 +54,18 @@ const domOrg = new Map();
 for (const o of db.orgs) for (const d of o.domains || []) domOrg.set(d, new Set([...(domOrg.get(d) || []), o.name]));
 for (const p of db.people) { const d = dom(p.email); if (d && !FREE.has(d) && !SHARED.has(d)) domOrg.set(d, new Set([...(domOrg.get(d) || []), p.org])); }
 
+// 업종 말이 없는 짧은 약칭(그룹 이름)이 맞았는데 바로 뒤에 다른 업종이 붙으면 같은 그룹의 다른 회사(약칭 '가상' = 가상화재인데 서명은 '가상증권') — 맞지 않은 것으로 본다.
+const BIZ = /증권|생명|화재|손보|보험|은행|운용|캐피탈|카드|공사/, TAIL = /^(?:투자|신탁|손해|저축|연금|상호|자산)*(증권|생명|화재|손보|보험|은행|운용|캐피탈|카드|공사)/;
+function sameBiz(T, n, names) {
+  if (BIZ.test(n)) return true;
+  const U = T.toLowerCase(), k = n.toLowerCase();
+  for (let i = U.indexOf(k); i >= 0; i = U.indexOf(k, i + 1)) {
+    const m = T.slice(i + k.length).match(TAIL);
+    if (!m || names.some((x) => sq(x).includes(m[1]))) return true;
+  }
+  return false;
+}
+
 function textOrgs(t) {
   const T = sq(t);
   if (!T) return [];
@@ -63,7 +75,7 @@ function textOrgs(t) {
     for (const n of names) {
       const ascii = /^[\x20-\x7e]+$/.test(n);
       const ok = ascii ? new RegExp(`(^|[^A-Za-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9])`, n.length <= 4 ? '' : 'i').test(t) : T.includes(sq(n));
-      if (ok && sq(n).length > best) best = sq(n).length;
+      if (ok && sq(n).length > best && sameBiz(T, sq(n), names)) best = sq(n).length;
     }
     if (best) hit.push({ o, len: best });
   }

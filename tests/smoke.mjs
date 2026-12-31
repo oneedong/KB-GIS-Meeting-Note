@@ -318,6 +318,11 @@ const ok = (name, cond, dbg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name
     ok('메일 서명: 영문 이름은 띄어쓰기 그대로', /인물 추가 샘플공제회 Gasang Kim /.test(run([em]))); }
   const lifeRaw = raw.replace('샘플공제회', '가상생명');
   ok('메일 서명: 앱에 없는 기관은 넣지 않고 알림', /앱에 없는 기관\(국내 LP 같음[^\n]*\n  가상생명/.test(run([{ id: 'm0', date: '2026-12-17', from: 'gasang@life.example', body: lifeRaw, sigs: [{ raw: lifeRaw, name: '김가상', orgText: '가상생명', title: '과장', email: 'gasang@life.example' }] }])));
+  { // 약칭이 그룹 이름뿐인 기관(가상화재 = '가상')에 같은 그룹의 다른 회사(가상증권) 서명이 붙지 않게(2026-12-31)
+    const keep = readFileSync(db, 'utf8'), D = JSON.parse(keep); D.orgs.push({ ...D.orgs[0], id: 'o-grp', name: '가상화재', aliases: ['가상'], domains: [], reorg: [] }); writeFileSync(db, JSON.stringify(D));
+    const grp = (co) => { const r = `${co} 투자팀 과장 김가상\nE: gasang@grp.example`; return run([{ id: 'g', date: '2026-12-17', from: 'gasang@grp.example', body: r, sigs: [{ raw: r, name: '김가상', orgText: co, team: '투자팀', title: '과장', email: 'gasang@grp.example' }] }]); };
+    ok('메일 서명: 그룹 약칭만 같은 다른 회사는 넣지 않음', /앱에 없는 기관\(국내 LP 같음[^\n]*\n  가상증권/.test(grp('가상증권')) && !/인물 추가/.test(grp('가상증권')) && /인물 추가 가상화재 김가상/.test(grp('가상화재해상보험')) && /인물 추가 가상화재 김가상/.test(grp('가상')));
+    writeFileSync(db, keep); }
   run([mail()], false);
   const moved = { ...mail(), id: 'm2', date: '2026-12-20' };
   moved.body = moved.body.replace('인프라팀 / 과장', '기업금융팀 / 차장'); moved.sigs = [{ ...moved.sigs[0], raw: moved.sigs[0].raw.replace('인프라팀 / 과장', '기업금융팀 / 차장'), team: '기업금융팀', title: '차장' }];
