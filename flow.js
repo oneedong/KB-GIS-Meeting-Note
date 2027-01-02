@@ -17,8 +17,8 @@ const Flow = (() => {
   const NAME = "계약 → 입금 흐름";
   let D = null, T = {}, ITEMS = [], BY = new Map(), YS = [], after = null;
 
-  const tables = (dz) => { const o = {}; (dz.sheets || []).forEach((s) => Dash.walk(s.view || [], (b) => { if (b.t === "table" && b.id && !o[b.id]) o[b.id] = { b, s: s.name }; })); return o; };
-  const rowsOf = (id) => { const t = T[id]; if (!t) return []; return (t.b.secs || [{ h: "", rows: t.b.rows || [] }]).flatMap((x) => x.rows.map((r) => ({ r, h: x.h || "" }))); };
+  const tables = (dz) => { const o = {}; (dz.sheets || []).forEach((s) => Dash.walk(s.view || [], (b) => { if (b.t !== "table" || !b.id) return; if (!o[b.id]) o[b.id] = { b, s: s.name, all: [b] }; else if (b.y) o[b.id].all.push(b); })); return o; };      // all = 해마다 나뉜 표(연도 단추)
+  const rowsOf = (id) => { const t = T[id]; if (!t) return []; return t.all.flatMap((b) => (b.secs || [{ h: "", rows: b.rows || [] }]).flatMap((x) => x.rows.map((r) => ({ r, h: x.h || "" })))); };
   // 낱말 경계로 찾기('isq' 가 다른 낱말 안에 든 경우는 아님)
   const has = (tx, k) => { k = nk(k); if (!k) return false; const i = tx.indexOf(k); if (i < 0) return false; const a = tx[i - 1], b = tx[i + k.length]; const w = (c) => c && /[a-z0-9가-힣]/.test(c); return !w(a) && !w(b); };
   function termsOf(it) {
@@ -47,7 +47,7 @@ const Flow = (() => {
   function link(items, fundOf) {
     const pseudo = [];
     items.forEach((it) => fundOf(it).forEach((f, j) => pseudo.push(Object.assign({ no: `${it.id}#${j}` }, f))));
-    if (!LZ) LZ = { sheets: [{ name: "flow", view: LIGHT.filter((id) => T[id]).map((id) => T[id].b) }] };
+    if (!LZ) LZ = { sheets: [{ name: "flow", view: LIGHT.filter((id) => T[id]).flatMap((id) => T[id].all) }] };
     const L = LuLink.build({ funds: pseudo }, LZ, []);
     const by = new Map(items.map((it) => [it.id, {}]));
     pseudo.forEach((p) => {
@@ -136,15 +136,17 @@ const Flow = (() => {
         const t0 = it.s.tm[0]; if (t0) { c.tk = t0.kind; c.ts = t0.when; c.tu = t0.till; any = true; }
         c.stg = it.s.stg;
       });
-      const b = t.b, at = Math.max(0, b.cols.findIndex((x) => x.k === "fe")) + 1;
-      if (!b.cols.some((x) => x.k === "stg")) b.cols.splice(at, 0, { k: "stg", l: "흐름 단계", f: "tag", tone: TONE });
-      if (any && !b.cols.some((x) => x.k === "tk")) b.cols.splice(at, 0, { k: "tk", l: "청구 방식", f: "tag" }, { k: "ts", l: "청구 시작", f: "text" }, { k: "tu", l: "청구 기한", f: "text" });
-      if (b.card) {   // 휴대폰·좁은 화면 카드에도
-        const ch = b.card.chips || [], me = b.card.meta || [];
-        b.card.chips = ch.concat(["stg", "tk"].filter((k) => !ch.includes(k)));
-        b.card.meta = me.concat(["ts", "tu"].filter((k) => !me.includes(k)));
-      }
-      b.notes = (b.notes || []).filter((x) => !x.startsWith("행을 누르면")).concat("행을 누르면 계약 조건(청구 시작·One-off/Annual·청구 기한·요율·기관별 Fee) → LP 약정 → 청구 일정 → 입금을 한 번에. 청구 방식·시작·기한은 계약서를 정리한 것만(없으면 빈칸).");
+      t.all.forEach((b) => {
+        const at = Math.max(0, b.cols.findIndex((x) => x.k === "fe")) + 1;
+        if (!b.cols.some((x) => x.k === "stg")) b.cols.splice(at, 0, { k: "stg", l: "흐름 단계", f: "tag", tone: TONE });
+        if (any && !b.cols.some((x) => x.k === "tk")) b.cols.splice(at, 0, { k: "tk", l: "청구 방식", f: "tag" }, { k: "ts", l: "청구 시작", f: "text" }, { k: "tu", l: "청구 기한", f: "text" });
+        if (b.card) {   // 휴대폰·좁은 화면 카드에도
+          const ch = b.card.chips || [], me = b.card.meta || [];
+          b.card.chips = ch.concat(["stg", "tk"].filter((k) => !ch.includes(k)));
+          b.card.meta = me.concat(["ts", "tu"].filter((k) => !me.includes(k)));
+        }
+        b.notes = (b.notes || []).filter((x) => !x.startsWith("행을 누르면")).concat("행을 누르면 계약 조건(청구 시작·One-off/Annual·청구 기한·요율·기관별 Fee) → LP 약정 → 청구 일정 → 입금을 한 번에. 청구 방식·시작·기한은 계약서를 정리한 것만(없으면 빈칸).");
+      });
     });
     // 흐름 쪽(① 묶음 맨 앞)
     const sh = sheet();
@@ -171,7 +173,7 @@ const Flow = (() => {
     const ct = ITEMS.filter((it) => !it.noct);
     return { name: NAME, group: "① PA 계약", short: "계약 → 입금 흐름", app: 1, nofreeze: 1, view: [
       { t: "kpis", id: "k", items: [
-        { l: "판매·PA 계약", v: ct.filter((it) => it.st !== "협의중").length, f: "n0", u: "건", s: `협의중 ${N((it) => it.st === "협의중")}건 · 2026 계약서 + 이력(2023~)` },
+        { l: "판매·PA 계약", v: ct.filter((it) => it.st !== "협의중").length, f: "n0", u: "건", s: `협의중 ${N((it) => it.st === "협의중")}건 · 계약 현황 + 이력(2023~)` },
         { l: "② 약정 연결", v: N((it) => !it.noct && it.s.nl), f: "n0", u: "건", s: "약정내역에 기관 약정이 있는 계약" },
         { l: "③ 청구 대기", v: N((it) => /③|청구 남음/.test(it.s.stg)), f: "n0", u: "건", s: "청구 예정(연도별 CF)이 남았거나 약정 후 입금 전" },
         { l: "④ 입금", v: N((it) => it.s.led.length), f: "n0", u: "건", s: "수수료 입금이 이어진 계약·펀드" },
@@ -250,9 +252,10 @@ const Flow = (() => {
     if (s.led.length) blocks4.push({ t: "table", id: "fll", title: "수수료 입금", sub: "외화 수수료 입금 내역", cols: [T_("d", "입금결의일", "date"), T_("ty", "보수 유형", "tag"), T_("fx", "외화", "amt2"), T_("k", "원화(결의금액)", "won"),
       T_("lp", "관련 LP"), T_("fd", "펀드·내용"), T_("inv", "인보이스", "text", { d: 1 }), T_("bs", "산정근거·LP", "text", { d: 1 }), T_("nt", "비고", "text", { d: 1 })],
       rows: s.led.map((r, i) => ({ _i: i, c: r.c })), sort: { k: "d", d: -1 } });
-    const rev = s.cash.map((r) => ({ c: { d: r.c.b || r.c.a || "", ty: r.c.ty, st: r.c.st, k: r.c.k, fd: r.c.fd, sh: "2026 현금기준" } }))
+    const cyr = new Map(); (T.cash ? T.cash.all : []).forEach((b) => (b.secs || []).forEach((x) => x.rows.forEach((r) => cyr.set(r, b.y || String(D.asof || "").slice(0, 4)))));
+    const rev = s.cash.map((r) => ({ c: { d: r.c.b || r.c.a || "", ty: r.c.ty, st: r.c.st, k: r.c.k, fd: r.c.fd, sh: `${cyr.get(r)} 현금기준` } }))
       .concat(s.hist.map((r) => ({ c: { d: r.c.d || "", ty: r.c.ty, st: r.c.sd || r.c.st, k: r.c.k, fd: r.c.fd, sh: "수익 이력" } })));
-    if (rev.length) blocks4.push({ t: "table", id: "flr", title: "수익 인식", sub: "2026 현금기준 수익 · 수익 이력(2018~2025)", cols: [T_("d", "일자", "date"), T_("ty", "보수 유형", "tag"), T_("st", "구분", "tag"), T_("k", "금액(원)", "won"), T_("fd", "펀드 표기"), T_("sh", "시트", "text", { d: 1 })],
+    if (rev.length) blocks4.push({ t: "table", id: "flr", title: "수익 인식", sub: "현금기준 수익(2026~) · 수익 이력(2018~2025)", cols: [T_("d", "일자", "date"), T_("ty", "보수 유형", "tag"), T_("st", "구분", "tag"), T_("k", "금액(원)", "won"), T_("fd", "펀드 표기"), T_("sh", "시트", "text", { d: 1 })],
       rows: rev.map((r, i) => Object.assign({ _i: i }, r)), sort: { k: "d", d: -1 } });
     const t0 = s.tm[0];
     const GO = [["cm", "약정내역"], ["cf", "청구 일정"], ["led", "수수료 입금 내역"], [it.src === "cth" ? "cth" : "ct", "계약 표"]].filter(([k]) => T[k] || (k === "led" && s.led.length))

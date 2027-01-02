@@ -168,16 +168,30 @@ def _krw_text(s, fx):
     return re.sub(r"\b(USD|EUR) (\d[\d,]*(?:\.\d+)?)(M?)(?![\d,.])(?: \(≈ [\d,.]+억\))?", rep, s)
 
 
+def _year_blocks(blocks, y=""):
+    """(블록, 연도 단추 아래면 그 해)"""
+    for b in blocks:
+        if b.get("t") == "tabs":
+            for it in b["items"]: yield from _year_blocks(it["blocks"], it["k"] if b.get("id") == "ytab" else y)
+        elif b.get("t") == "row": yield from _year_blocks(b["blocks"], y)
+        else: yield b, y
+
+
 def _mark_krw(d):
-    fx = d.get("fx") or {}
+    # 지난해 금액(2027-01-02: 2026년은 연말 환율로 고정)은 그 해 환율로: 칸·카드에 ry = 해, 앱은 fxy[ry] 로 계산. 기준연도 금액은 그대로 기준일 환율
+    fx0, fxy, Y = d.get("fx") or {}, d.get("fxy") or {}, str(d.get("asof") or "")[:4]
+    past = lambda l, y="": next((z for z in [y, *re.findall(r"(?<!\d)(20\d\d)(?!\d)", str(l or ""))[:1]] if z and z != Y and z in fxy), None)
     for s in d["sheets"]:
         if KRW_SKIP.search(s["name"]): continue
-        for b in _walk(s.get("view") or []):
+        for b, y in _year_blocks(s.get("view") or []):
             t, sub = b.get("t"), b.get("sub") or ""
             if t == "kpis":
                 for k in b["items"]:
-                    if isinstance(k.get("v"), (int, float)) and k.get("u") in ("USD M", "USD천"): k["cu"] = "M" if k["u"] == "USD M" else "K"
-                    if k.get("s"): k["s"] = _krw_text(k["s"], fx)
+                    ry = past(k.get("l"), y)
+                    if isinstance(k.get("v"), (int, float)) and k.get("u") in ("USD M", "USD천"):
+                        k["cu"] = "M" if k["u"] == "USD M" else "K"
+                        if ry: k["ry"] = ry
+                    if k.get("s"): k["s"] = _krw_text(k["s"], fxy[ry] if ry else fx0)
             elif t in ("bars", "col"):
                 if b.get("f") == "usdk": b["cu"] = "1"
                 elif sub.startswith("USD M"): b["cu"] = "M"
@@ -185,7 +199,10 @@ def _mark_krw(d):
             elif t == "table":
                 for c in b["cols"]:
                     u = _col_unit(c, sub, b.get("title") or "")
-                    if u: c["cu"] = u
+                    if u:
+                        c["cu"] = u
+                        ry = past(c.get("l"), y)
+                        if ry: c["ry"] = ry
 
 
 # ── 해외대체 시딩: 약정 = 심사 승인금액(사용자 확인 2026-11-10) ─────────────────
@@ -290,19 +307,19 @@ def _qtab(tid, title, sub, cols, rows):
     return {"t": "table", "id": tid, "title": title, "sub": sub, "compact": 1, "nosum": 0,
             "cols": [{"k": "q", "l": "분기", "f": "text", "nw": 1}] + cols, "rows": [{"c": r} for r in rows]}
 
-def _ins_before(s, tid, blk):
-    v = s.get("view") or []
+def _ins_before(v, tb, blk):
+    """표 tb(같은 객체) 바로 앞에 blk 를 넣는다 — 줄(row) 안이면 줄 앞, 연도 단추(tabs) 안이면 그 해 묶음 안."""
     for i, b in enumerate(v):
-        if b.get("t") == "table" and b.get("id") == tid:
+        if b is tb or (b.get("t") == "row" and any(x is tb for x in b.get("blocks") or [])):
             v.insert(i, blk); return True
-        if b.get("t") == "row" and any(x.get("id") == tid for x in b.get("blocks") or []):
-            v.insert(i, blk); return True
+        if b.get("t") == "tabs" and any(_ins_before(it["blocks"], tb, blk) for it in b["items"]): return True
     return False
 
 def _quarters(d):
-    Y = str(d.get("asof") or "")[:4]
+    Y0 = str(d.get("asof") or "")[:4]
     for s in d["sheets"]:
         for b in list(_walk(s.get("view") or [])):
+            Y = b.get("y") or Y0
             if b.get("t") != "table" or b.get("id") not in ("mon", "cash", "cm") or b.get("qdone"): continue
             b["qdone"] = 1
             secs = b.get("secs") or [{"h": "", "rows": b.get("rows") or []}]
@@ -323,7 +340,7 @@ def _quarters(d):
                         for f in sec.get("foot") or []:
                             v = (f.get("c") or {}).get("k")
                             if isinstance(v, (int, float)): a["m"] = a.get("m", 0) + v
-                if not agg: continue
+                if not agg or (b.get("y") and not any(a["n"] for a in agg.values())): continue      # 새해 — 아직 적은 것이 없음
                 rows = [agg[q] for q in sorted(agg)]
                 if b["id"] == "mon":
                     cols = [{"k": "n", "l": "건(펀드)", "f": "n0", "nosum": 0}, {"k": "us", "l": "약정(USD 환산)", "f": "usd", "cu": "1"},
@@ -338,7 +355,7 @@ def _quarters(d):
                       "cats": [r["q"].split(" ")[0] for r in rows], "f": "eok",
                       "series": ([{"n": "발생", "v": [(r.get("fk") or 0) / 1e8 for r in rows]}, {"n": "Cash 수취", "v": [(r.get("ca") or 0) / 1e8 for r in rows]}]
                                  if b["id"] == "mon" else [{"n": "수익", "v": [(r.get("k") or 0) / 1e8 for r in rows]}])}
-                _ins_before(s, b["id"], blk); _ins_before(s, b["id"], ch)   # 표·차트를 따로 두면 PC 에서 앱이 폭에 맞춰 나란히 놓는다
+                _ins_before(s["view"], b, blk); _ins_before(s["view"], b, ch)   # 표·차트를 따로 두면 PC 에서 앱이 폭에 맞춰 나란히 놓는다
             else:   # cm: 약정연월 → 'YYYY nQ'
                 agg = {}
                 for sec in secs:
@@ -359,7 +376,7 @@ def _quarters(d):
                         {"k": "f", "l": "그 해 수수료(USD)", "f": "usd2", "cu": "1"}, {"k": "r", "l": "수수료율", "f": "pct2", "nosum": 1}]
                 blk = _qtab("cmq", "분기별 약정 (약정연월 기준)", "약정연월이 있는 행 · 금액은 그 해 USD 환산·수수료 칸 · 아래 표의 '분기' 칩으로 그 분기 약정만", cols, rows)
                 blk["filters"] = []
-                _ins_before(s, "cm", blk)
+                _ins_before(s["view"], b, blk)
             if not any(c["k"] == "q" for c in b["cols"]):
                 b["cols"].append({"k": "q", "l": "분기", "f": "text", "d": 1})
             b["filters"] = [f for f in (b.get("filters") or []) if f != "q"] + ["q"]
@@ -565,28 +582,35 @@ def _merge_contracts(d):
     if not cur or not his: return
     hv = his.get("view") or []
     byid = lambda v, i: next((b for b in v if b.get("id") == i), None)
-    ct, cth = byid(cur["view"], "ct"), byid(hv, "cth")
-    if not ct or not cth: return
-    yr = re.search(r"(20\d\d)", cur["name"]); y0 = yr.group(1) if yr else ""
-    done = [r for r in ct.get("rows") or [] if str(r["c"].get("st") or "").startswith("체결")]
-    cnt = collections.Counter(_ct_kind(r["c"]) for r in done)
-    ct["title"] = f"{y0} 계약 목록" if y0 else ct.get("title")
-    cth["title"] = "지난 계약 목록 (2023~)" if not y0 else f"지난 계약 목록 (2023~{int(y0) - 1})"
+    cth = byid(hv, "cth")
+    ym = re.search(r"(20\d\d)", cur["name"]); ya = str(d.get("asof") or "")[:4]
+    # 2026년 계약서 시트는 2027년부터 '연도' 열로 나눠 한 목록(2027-01-02) — 해가 둘이면 연도 단추(tabs) 안에 그 해 계약 목록(ct, y)
+    cts = {b.get("y") or (ym.group(1) if ym else ""): b for b in _walk(cur["view"]) if b.get("id") == "ct"}
+    if not cts or not cth: return
+    ys = sorted((y for y in cts if y), reverse=True); first = ys[-1] if ys else ""
+    cnt = {}
+    for y, b in cts.items():
+        done = [r for r in b.get("rows") or [] if str(r["c"].get("st") or "").startswith("체결")]
+        cnt[y] = collections.Counter(_ct_kind(r["c"]) for r in done)
+        if y: b["title"] = f"{y} 계약 목록"
+    cth["title"] = "지난 계약 목록 (2023~)" if not first else f"지난 계약 목록 (2023~{int(first) - 1})"
     out = list(cur["view"])
     hk, yc = byid(hv, "k"), byid(hv, "yc")
     if hk:
-        items = [{"l": f"{y0} 계약 (체결)", "v": len(done), "f": "n0", "u": "건", "s": f"판매·PA {cnt.get(CT_KINDS[0], 0)}건"}] + hk.get("items", [])
+        items = [{"l": f"{y} 계약 (체결)", "v": sum(cnt[y].values()), "f": "n0", "u": "건", "s": f"판매·PA {cnt[y].get(CT_KINDS[0], 0)}건"} for y in ys or [""]] + hk.get("items", [])
         out.append(dict(hk, id="ky", title="연도별 계약 건수", items=items))
-    if yc and y0 and y0 not in yc.get("cats", []):
-        yc = dict(yc, cats=list(yc["cats"]) + [y0], sub=f"건 · 계약 종류별 · {y0}년은 체결완료 기준(계약 종류가 비면 KPI 관련 체결 = 판매·PA)")
+    new = [y for y in reversed(ys) if yc and y not in yc.get("cats", [])]
+    if new:
+        n0 = len(yc["cats"])
+        yc = dict(yc, cats=list(yc["cats"]) + new, sub=f"건 · 계약 종류별 · {new[0]}년{'부터는' if len(new) > 1 else '은'} 체결완료 기준(계약 종류가 비면 KPI 관련 체결 = 판매·PA)")
         have = {s_["n"] for s_ in yc["series"]}
-        ser = [dict(s_, v=list(s_["v"]) + [cnt.get(s_["n"], 0)]) for s_ in yc["series"]]
-        ser += [{"n": k, "v": [0] * (len(yc["cats"]) - 1) + [cnt[k]]} for k in CT_KINDS if cnt.get(k) and k not in have]
+        ser = [dict(s_, v=list(s_["v"]) + [cnt[y].get(s_["n"], 0) for y in new]) for s_ in yc["series"]]
+        ser += [{"n": k, "v": [0] * n0 + [cnt[y].get(k, 0) for y in new]} for k in CT_KINDS if k not in have and any(cnt[y].get(k) for y in new)]
         yc["series"] = sorted(ser, key=lambda s_: CT_KINDS.index(s_["n"]) if s_["n"] in CT_KINDS else 99)
         out.append(yc)
     out.append(cth)
     out.append({"t": "notes", "id": "nt", "items": [
-        f"{y0}년 계약은 엑셀 '{cur['name']}' 시트(엑셀 원본 보기도 이 시트), 2023~{int(y0) - 1 if y0 else ''}년은 엑셀에서 숨긴 연도 계약서 시트를 묶은 것.",
+        f"{first}년{'부터의' if len(ys) > 1 else ''} 계약은 엑셀 '{cur['name']}' 시트(엑셀 원본 보기도 이 시트), 2023~{int(first) - 1 if first else ''}년은 엑셀에서 숨긴 연도 계약서 시트를 묶은 것.",
         "'판매·PA 계약'은 Distribution·Placement Agent Agreement 등 판매·PA 계약, 나머지는 NDA·투자계약서·Termination 등."]})
     cur["view"] = out
     d["sheets"] = [s for s in d["sheets"] if s is not his]

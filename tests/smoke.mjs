@@ -108,6 +108,24 @@ const AENC = join(ROOT, 'tests', '_a3.enc.json');
     { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' });
 }
 let serveA3 = false;
+// 해 넘김(사용자 요청 2027-01-02 '2027년도 실적도 기록할 수 있도록'): 최신(2026-01-01)은 연도 단추로 나뉜 표, 앞 달 보관본(2025-12-31)은 나뉘지 않은 예전 꼴
+const YENC = join(ROOT, 'tests', '_yr.enc.json'), YHENC = join(ROOT, 'tests', '_yrh.enc.json');
+{
+  const T = (k, l, f) => ({ k, l, f: f || 'text' }), R = (kd, lp1, sr, dl, sel) => ({ c: { kd, lp1, sr, dl, ...(sel ? { sel } : {}) } });
+  const rf = (rows, y) => ({ t: 'table', id: 'rf', title: '가상 제안 목록', cols: [T('kd', '구분', 'tag'), T('lp1', '실시 LP 기관'), T('sr', '세부전략'), T('dl', '제출 기한', 'date'), T('sel', '선정')], rows, ...(y ? { y } : {}) });
+  const cash = (rows, y) => ({ t: 'table', id: 'cash', title: '가상 입금 내역', cols: [T('b', '수익인식일', 'date'), T('gp', '운용사'), T('fd', '펀드'), T('ty', '보수 유형'), T('k', '수익(원)', 'won')], rows, y, ...(rows.length ? {} : { empty: `${y}년 수익 내역이 아직 없습니다.` }) });
+  const old = [R('RFP', '가상공제회', '가상 대출', '2025-10-02'), R('RFI', '가상연금', '가상 인프라', '2025-11-05', '선정')];
+  const tabs = (f, a, b) => [{ t: 'tabs', id: 'ytab', l: '연도', sel: '2026', items: [{ k: '2026', l: '2026년', blocks: [f(a, '2026')] }, { k: '2025', l: '2025년', blocks: [f(b, '2025')] }] }];
+  const mk = (out, edit) => { const d = JSON.parse(readFileSync(join(ROOT, 'tests/dash-fixture.json'), 'utf8')), demo = d.sheets[0];
+    const sh = (name, view) => d.sheets.push({ ...d.sheets[1], name, short: name, view });
+    edit(d, demo.view[0].items, sh); const tj = join(ROOT, 'tests', '_yr-src.json'); writeFileSync(tj, JSON.stringify(d));
+    execFileSync(process.execPath, [join(ROOT, 'scripts/vault.mjs'), 'encrypt', tj, out, '--salt-from', ENC], { env: { ...process.env, MEETING_DB_PASSWORD: PW }, stdio: 'inherit' }); };
+  mk(YENC, (d, k, sh) => { k[0].v = 0; k.push({ l: '헤지펀드 등 시딩손익 (종합)', v: 1.5, f: 'n2', u: '억원' });
+    sh('가상 제안', tabs(rf, [R('RFP', '가상생명', '가상 부동산', '2026-01-01')], [R('RFP', '가상공제회', '가상 대출', '2025-10-02', '탈락'), old[1]]));
+    sh('가상 입금', tabs(cash, [], [{ c: { b: '2025-03-02', gp: 'Demo Partners', fd: 'Demo Fund I', ty: '판매', k: 10000000 } }])); });
+  mk(YHENC, (d, k, sh) => { d.asof = '2025-12-31'; d.generatedAt = '2025-12-31 09:00'; k[0].v = 12.3; k.push({ l: '헤지펀드 등 시딩손익 (종합)', v: 1, f: 'n2', u: '억원' }); sh('가상 제안', [rf(old)]); });
+}
+let serveYr = false;
 // 비밀번호 바꾸기(scripts/rekey.mjs): 가상 암호문 사본을 새 비밀번호로 — 브라우저 점검에서 '비밀번호가 바뀐 DB'로 쓴다
 const PW2 = 'smoke-new-password-2026', RKD = mkdtempSync(join(ROOT, 'tests', '_rekey-'));   // 점검 서버는 저장소 안 파일만 내준다
 let serveRekeyed = false;
@@ -116,8 +134,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
-  const file = p === '/data.enc.json' ? (dataAlt || (serveRekeyed ? join(RKD, 'data.enc.json') : ENC)) : p === '/dash.enc.json' ? (serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC : p === '/gpcal.enc.json' ? GENC
-    : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? HENC : p === '/dash-hist/2025-11.enc.json' ? HPENC
+  const file = p === '/data.enc.json' ? (dataAlt || (serveRekeyed ? join(RKD, 'data.enc.json') : ENC)) : p === '/dash.enc.json' ? (serveYr ? YENC : serveA3 ? AENC : DENC) : p === '/research.enc.json' ? RENC : p === '/reports.enc.json' ? PENC : p === '/lineup.enc.json' ? LENC : p === '/fundnews.enc.json' ? NENC : p === '/gpcal.enc.json' ? GENC
+    : p === '/fees.enc.json' ? (serveFees ? FENC : join(ROOT, 'tests', '_none')) : p === '/dash-hist/index.json' ? HIDX : p === '/dash-hist/2025-12.enc.json' ? (serveYr ? YHENC : HENC) : p === '/dash-hist/2025-11.enc.json' ? HPENC
     : p === '/KB-GIS-App/relocation.json' ? join(ROOT, 'tests/relocation-fixture.json')   // 지방이전 명단은 KB GIS Market 의 공개 파일을 읽는다 — 점검은 가상 명단으로
     : p === '/KB-GIS-App/gp-korea.json' ? join(ROOT, 'tests/gp-korea-fixture.json')      // GP 한국 오피스도 같은 방법
     : p.startsWith('/dash-hist/') ? join(ROOT, 'tests', '_none') : join(ROOT, p);
@@ -698,6 +716,8 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzMain .dz-past').waitFor();
   ok('지난 월말 보기: 노랑 줄·그 달 기준일', (await page.textContent('#dzMain .dz-lead')).includes('2025-12-31') && (await page.textContent('#dzMain .dz-past')).includes('2025년 12월말')
     && (await page.locator('#dzMain .kc').count()) === 2 && await pressed(0));
+  await page.locator('#dzMain .kc-d:not(.kc-ly)').first().waitFor({ timeout: 5000 }).catch(() => {});
+  ok('지표 카드에 전월 말 대비(같은 해)', (await page.locator('#dzMain .kc-d:not(.kc-ly)').count()) === 2 && (await page.textContent('#dzMain .kc-d:not(.kc-ly)')).includes('2025년 11월 말 대비'));
   // 요약만 있는 달(A3 PDF 에서 옮김): 안내 문구·엑셀 원본 보기 없음·시트 하나·근거 서랍 없음
   await page.selectOption('#dzAsof', '2025-11');
   await page.waitForFunction(() => (document.querySelector('#dzMain .dz-past') || {}).textContent?.includes('2025년 11월말'), null, { timeout: 5000 }).catch(() => {});
@@ -706,7 +726,7 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await page.locator('#dzLive').click();
   await page.locator('#dzMain .kc-d').first().waitFor({ timeout: 5000 }).catch(() => {});
   ok('최신으로 돌아오기', (await page.locator('#dzMain .dz-past').count()) === 0 && (await page.textContent('#dzMain .dz-lead')).includes('2026-01-01') && await pressed(1));
-  ok('지표 카드에 전월 말 대비', (await page.locator('#dzMain .kc-d').count()) >= 1 && (await page.textContent('#dzMain .kc-d')).includes('2025년 12월 말 대비'));
+  ok('해가 바뀐 첫 달: 누계 카드는 지난해와 견주지 않음', (await page.locator('#dzMain .kc-d:not(.kc-ly)').count()) === 0);
   { // 그 밖에 ④(2026-12-21): 작년 같은 날까지 Cash(지표 카드·월별 수익 작년 선) · 지난 월말 이후 바뀐 것(요약 칩 → 목록 → 표에서 보기 = 새로·바뀜만) · 청구 일정 이번 달부터
     const ly = await page.evaluate(() => [...document.querySelectorAll('#dzBody .kc-ly')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
     ok(`지표 카드: 작년 같은 날까지 Cash 대비(수익 이력 몫)(${vp.name})`, ly.length === 1 && ly[0] === '+11.50억원 작년 같은 날(1/1)까지 0.80억원 대비', JSON.stringify(ly));
@@ -2081,6 +2101,33 @@ for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', 
   await ctx.close();
 }
 serveA3 = false;
+
+// 해 넘김: 연도 단추·빈 해 안내·바뀐 것(같은 해끼리)·빈 근거 서랍
+serveYr = true;
+for (const vp of [{ name: '휴대폰', width: 390, height: 844 }, { name: 'PC', width: 1280, height: 860 }]) {
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, serviceWorkers: 'block' });
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.route(/cdn\.jsdelivr\.net/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(URL_);
+  await page.fill('#pw', PW); await page.click('#unlock'); await page.locator('#gate').waitFor({ state: 'hidden' });
+  await page.locator(vp.width < 760 ? '.bnav button[data-tab="dash"]' : '.tab[data-tab="dash"]').click();
+  await page.locator('#dzBody .chg').waitFor();
+  const cg = await page.evaluate(() => [...document.querySelectorAll('#dzBody .chg .chg-c')].map((x) => x.querySelector('b').textContent + ':' + x.querySelector('span').textContent).join('|'));
+  ok(`해 넘김: 나뉜 표와 예전 표를 해마다 견줌(${vp.name})`, cg === '가상 계약 현황:변동 없음|가상 기관별 약정:변동 없음|가상 청구 일정:변동 없음|가상 제안:새로 1 · 바뀜 1', cg);
+  const kd = await page.evaluate(() => [...document.querySelectorAll('#dzBody .kc')].map((x) => [x.querySelector('.kc-v').textContent, ...[...x.querySelectorAll('.kc-d:not(.kc-ly)')].map((y) => y.textContent.replace(/\s+/g, ' ').trim())].join('/')).join('|'));
+  ok(`해 넘김: 시딩손익만 앞 달과 견줌·0 은 '0억원'(${vp.name})`, kd === '0억원|4건|1.50억원/+0.50억원 2025년 12월 말 대비', kd);
+  await page.locator('#dzBody .kc').first().click();
+  ok(`내역이 없는 해의 근거 서랍(${vp.name})`, await page.locator('#dd .dd').isVisible() && (await page.textContent('#dd')).includes('아직 내역이 없습니다'));
+  await page.keyboard.press('Escape');
+  const yr = () => page.evaluate(() => ({ b: [...document.querySelectorAll('#dzBody .yseg button')].map((x) => x.textContent + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), n: document.querySelectorAll('#dzBody tr.r, #dzBody article.cd').length, e: (document.querySelector('#dzBody .empty') || {}).textContent || '' }));
+  await dzPick(page, vp, '가상 입금'); await page.locator('#dzBody .yseg').waitFor();
+  const a = await yr(); await page.locator('#dzBody .yseg button', { hasText: '2025년' }).click(); const b = await yr();
+  ok(`연도 단추: 올해 먼저·빈 해 안내·지난해 행(${vp.name})`, a.b === '2026년*,2025년' && a.n === 0 && a.e.includes('2026년 수익 내역이 아직 없습니다') && b.b === '2026년,2025년*' && b.n === 1, JSON.stringify([a, b]));
+  ok(`해 넘김(${vp.name}) 오류 없음` + (errors.length ? ': ' + errors.join(' | ') : ''), errors.length === 0);
+  await ctx.close();
+}
+serveYr = false;
 
 // 설치 안내 페이지 — 기기별로 맞는 안내가 뜨는지
 const UAS = {

@@ -213,7 +213,17 @@ def num(v):
 cfg = {}
 if "대시보드_설정" in wb.sheetnames:
     for r in wb["대시보드_설정"].iter_rows(min_row=1, max_row=40, max_col=3, values_only=True):
-        if r[1]: cfg[str(r[1]).strip()] = r[2]
+        if r[1]: cfg.setdefault(str(r[1]).strip(), r[2])      # 아래 '연도별 값' 표(2027-01-02)에 같은 이름의 줄이 또 있다 — 위쪽(기준연도 값)만
+# 연도별 적용 환율(2027-01-02): '연도별 설정' 표의 해마다 USD·EUR — 지난해는 연말 환율로 고정. 앱이 지난해 달러 금액의 억원을 이 환율로 보여준다
+fxy = {}
+if "대시보드_설정" in wb.sheetnames:
+    w = wb["대시보드_설정"]
+    h = next((r for r in range(15, 60) if str(w.cell(r, 2).value or "").strip() == "항목" and isinstance(w.cell(r, 3).value, int)), None)
+    for c in range(3, 20) if h else []:
+        y = w.cell(h, c).value
+        if not isinstance(y, int): break
+        lab = {str(w.cell(r, 2).value or "").strip(): num(w.cell(r, c).value) for r in range(h + 1, h + 12)}
+        if lab.get("적용 환율(원/USD)"): fxy[str(y)] = {"usd": lab["적용 환율(원/USD)"], "eur": lab.get("적용 환율(원/EUR)")}
 asof = cfg.get("기준일")
 asof = asof.strftime("%Y-%m-%d") if isinstance(asof, (datetime.date, datetime.datetime)) else str(asof or "")
 
@@ -232,16 +242,18 @@ if "대시보드(Demo)" in wb.sheetnames:
 monthly = []
 if "2026 현금기준 수익" in wb.sheetnames:
     c = wb["2026 현금기준 수익"]
+    got = {}                                                  # 해 → 월별('N월 부서별 수익' = 2026년 묶음, '2027년 N월 부서별 수익' = 다음 묶음)
     for r in range(1, c.max_row + 1):
-        a = c.cell(r, 1).value
-        m = re.match(r"^(\d{1,2})월 부서별 수익", str(a or ""))
-        if m: monthly.append({"m": int(m.group(1)), "v": num(c.cell(r, 11).value) or 0})
+        m = re.match(r"^(?:(20\d\d)년 )?(\d{1,2})월 부서별 수익", str(c.cell(r, 1).value or ""))
+        if m: got.setdefault(m.group(1) or "2026", []).append({"m": int(m.group(2)), "v": num(c.cell(r, 11).value) or 0})
+    monthly = got.get(asof[:4]) or got.get("2026") or []
 
 kpi = []
 if "KPI 실적 요약" in wb.sheetnames:
     k = wb["KPI 실적 요약"]
     for r in range(5, 30):
         y = k.cell(r, 2).value
+        if isinstance(y, int) and asof[:4].isdigit() and y > int(asof[:4]): continue      # 기준연도 뒤의 해
         if isinstance(y, int) and 2000 < y < 2100:
             v = [k.cell(r, c).value for c in range(2, 15)]
             kpi.append({"y": y, "saleTgt": num(v[1]), "saleKpi": num(v[6]), "saleRate": num(v[7]), "saleAll": num(v[4]),
@@ -280,7 +292,7 @@ if "해외대체 시딩 관리판_금액, 수익률" in wb.sheetnames:
     for r in range(40, 70):
         lab = str(s.cell(r, 3).value or "")
         if lab == "합계": seed["funds"] = num(s.cell(r, 4).value); seed["nav"] = num(s.cell(r, 5).value)
-        if lab.startswith("2026년 누적수익"):
+        if re.match(r"^20\d\d년 누적수익", lab):
             dd = s.cell(r, 4).value
             seed["ytd"] = num(s.cell(r, 5).value); seed["ytdAsof"] = dd.strftime("%Y-%m-%d") if hasattr(dd, "strftime") else str(dd or "")
 
@@ -397,6 +409,7 @@ data = {
     "generatedAt": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M"),
     "source": os.path.basename(SRC), "asof": asof,
     "fx": {"usd": num(cfg.get("환율(원/USD)")), "eur": num(cfg.get("환율(원/EUR)"))},
+    **({"fxy": fxy} if fxy else {}),
     "summary": {"cards": cards, "monthly": monthly, "kpi": kpi, "fee": fee, "check": chk, "seed": seed,
                 "targets": {"fee": num(cfg.get("PA 수수료 목표(백만원)")), "pa": num(cfg.get("신규 계약 목표(건)")), "sale": num(cfg.get("PA 판매 목표(조원)"))}},
     "styles": styles,

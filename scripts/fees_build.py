@@ -131,6 +131,7 @@ def load(path):
 
 
 # ── 약정 연결(대시보드 엑셀 약정내역) ─────────────────────────────────────
+EURKY = {}             # 해마다 고정한 EUR ÷ USD(대시보드_설정 '연도별 설정', 2027-01-02 — 2026년은 연말 환율). 없는 해는 EURK
 EURK = 1990 / 1810      # 약정내역 시트 수수료 칸의 EUR → USD 환산(율이 있는데 약정이 0인 'Annual Fee' 행만 되돌릴 때 씀)
 
 
@@ -141,6 +142,8 @@ def dash_commit(path):
     fx = d.get("fx") or {}
     if isnum(fx.get("eur")) and isnum(fx.get("usd")) and fx["usd"]:
         EURK = fx["eur"] / fx["usd"]   # 약정내역 L11(EUR/USD) = 대시보드_설정 EUR ÷ USD 매매기준율 — 고정값(1990/1810)이면 Annual Fee 행이 어긋남(2026-12-16)
+    EURKY.clear()
+    EURKY.update({int(y): v["eur"] / v["usd"] for y, v in (d.get("fxy") or {}).items() if isnum(v.get("eur")) and isnum(v.get("usd")) and v["usd"]})
     out = {}
 
     def walk(bs):
@@ -185,7 +188,7 @@ def cinfo(src, c, fd=""):
         for y in range(2015, 2036):
             f, r = c.get(f"f{y}"), c.get(f"r{y}")
             if not isnum(f) or not f: continue
-            if cy == "EUR": nat = am * r if (isnum(am) and am and isnum(r) and r) else (f / EURK if isnum(r) and r else f)
+            if cy == "EUR": nat = am * r if (isnum(am) and am and isnum(r) and r) else (f / EURKY.get(y, EURK) if isnum(r) and r else f)
             else: nat = f
             out[f"f{y}"] = round(nat, 2)
             fees.append(f"{y} {cy} {nat:,.2f}".replace(".00", ""))

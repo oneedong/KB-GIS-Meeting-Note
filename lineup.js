@@ -582,11 +582,11 @@ const Lineup = (() => {
     // 펀드 단위 환산 비율(약정 통화 ÷ USD) — 월별 발생·마케팅 리스트의 USD 금액을 약정 통화로
     const kf = (X, y) => { let a = 0, u = 0; (o.cm || []).forEach((it) => { const c = it.r.c; if ((c.cy || "USD") === X && typeof c.am === "number" && +c["u" + y]) { a += c.am; u += +c["u" + y]; } }); return u ? a / u : fxK(X); };
     const seen = new Set(), cons = [];
-    [["ct", "PA 계약 현황(2026)"], ["cth", "PA 계약 현황(2023~25)"]].forEach(([s, nm]) => (o[s] || []).forEach((it) => {
+    [["ct", ""], ["cth", "PA 계약 현황(2023~25)"]].forEach(([s, nm]) => (o[s] || []).forEach((it) => {
       const c = it.r.c, k = [c.dt || "", kn(c.cp), kn(c.ty)].join("|"); if (seen.has(k)) return; seen.add(k);
-      cons.push({ c: { dt: c.dt || "", cp: c.cp, ty: c.ty, st: c.st || c.g || "", fe: c.fe, fd: it.p || c.fd, mm: c.mm, sh: nm } });
+      cons.push({ c: { dt: c.dt || "", cp: c.cp, ty: c.ty, st: c.st || c.g || "", fe: c.fe, fd: it.p || c.fd, mm: c.mm, sh: nm || `PA 계약 현황(${it.y})` }, ct: s === "ct" });
     }));
-    const rev = (o.cash || []).map((it) => { const c = it.r.c; return { c: { d: c.b || c.a || "", ty: c.ty, st: c.st, k: c.k, i: "", fd: c.fd, sh: "2026 현금기준", n: c.n } }; })
+    const rev = (o.cash || []).map((it) => { const c = it.r.c; return { c: { d: c.b || c.a || "", ty: c.ty, st: c.st, k: c.k, i: "", fd: c.fd, sh: `${it.y} 현금기준`, n: c.n } }; })
       .concat((o.hist || []).map((it) => { const c = it.r.c; return { c: { d: c.d || "", ty: c.ty, st: c.sd || c.st, k: c.k, i: c.i, fd: c.fd, sh: "수익 이력", n: c.n } }; }));
     const si = o.si || [];
     const sd = (o.sd || []).map((it) => { const c = it.r.c, x = (si.find((y) => y.r.c.no === c.no || y.r.c.fd === c.fd) || { r: { c: {} } }).r.c;
@@ -595,9 +595,9 @@ const Lineup = (() => {
     o._m = {
       com, chips: [...chips.values()].sort((a, b) => b.us - a.us || b.n - a.n), fy, kf, cons, rev,
       led: (o.led || []).map((it) => ({ c: it.r.c })),
-      mk: (o.mk || []).map((it) => ({ c: it.r.c })), mon: (o.mon || []).map((it) => ({ c: Object.assign({ m: it.h }, it.r.c) })),
+      mk: (o.mk || []).map((it) => ({ y: it.y, c: it.r.c })), mon: (o.mon || []).map((it) => ({ y: it.y, c: Object.assign({ m: it.h }, it.r.c) })),
       cf: (o.cf || []).map((it) => ({ c: Object.assign({ m: it.h }, it.r.c) })), rf: (o.rf || []).map((it) => ({ c: Object.assign({ p: it.p }, it.r.c) })),
-      sd, rs: (o.rs || []).map((it) => ({ c: it.r.c })), mt: (o.mt || []).slice().sort(byD), mg: (o.mg || []).slice().sort(byD),
+      sd, rs: (o.rs || []).map((it) => ({ y: it.y, c: it.r.c })), mt: (o.mt || []).slice().sort(byD), mg: (o.mg || []).slice().sort(byD),
     };
     return o._m;
   }
@@ -789,7 +789,9 @@ const Lineup = (() => {
     const one = curs.length === 1 && nonU.length === 1 ? nonU[0] : "";
     const byCy = (rows, k) => { const by = new Map(); rows.forEach((x) => { const cy = x.c.cy || "USD", v = x.c[k]; if (cy !== "USD" && typeof v === "number" && v) by.set(cy, (by.get(cy) || 0) + v); }); return [...by].map(([cy, v]) => `${cy} ${NUM(v, 2)}`).join(" · "); };
     const cyLab = (rows) => { const s = [...new Set(rows.map((x) => x.c.cy || "USD").filter((c) => c !== "USD"))]; return s.length === 1 ? s[0] : "약정 통화"; };
-    const toCy = (rows, pairs) => rows.map((x) => { const X = x.c.cy || "USD"; if (X === "USD") return x; const k = m.kf(X, Y), c = Object.assign({}, x.c);
+    // 해마다 나뉜 표(마케팅·월별 발생·로드쇼): 최근 해부터 한 표씩. 지난해 억원은 그 해 환율로(ry)
+    const byY = (rows) => [...new Set(rows.map((x) => x.y || Y))].sort().reverse().map((y) => [y, rows.filter((x) => (x.y || Y) === y), y === Y ? { cu: 1 } : { cu: 1, ry: y }]);
+    const toCy = (rows, pairs, y = Y) => rows.map((x) => { const X = x.c.cy || "USD"; if (X === "USD") return x; const k = m.kf(X, y), c = Object.assign({}, x.c);
       pairs.forEach(([from, to]) => { if (typeof c[from] === "number" && k != null) c[to] = c[from] * k; }); return Object.assign({}, x, { c }); });
     const last = m.cons.map((x) => x.c).filter((c) => c.dt).sort((a, b) => b.dt.localeCompare(a.dt))[0];
     const ledLast = m.led.map((x) => x.c.d).filter(Boolean).sort().pop();
@@ -834,20 +836,20 @@ const Lineup = (() => {
       T_("pr", "신고기간", "text", { d: 1 }), T_("inv", "인보이스", "text", { d: 1 }), T_("bs", "산정근거·LP", "text", { d: 1 }), T_("cam", "약정금액", "text", { d: 1 }),
       T_("crt", "수수료율", "text", { d: 1 }), T_("cfd", "약정 펀드(약칭)", "text", { d: 1 }), T_("cfe", "약정내역 수수료", "text", { d: 1 }), T_("nt", "비고", "text", { d: 1 }), T_("no", "NO", "int", { d: 1, nosum: 1 })],
       m.led, { sort: { k: "d", d: -1 }, card: { title: "d", sub: ["lp"], amt: "k", meta: ["fx"], chips: ["ty"] } })] });
-    if (m.rev.length) S.push({ id: "lr", l: "수익 인식", n: m.rev.length, blocks: [tbl("lr", "수익 인식", "2026 현금기준 수익·수익 이력(2018~2025)", [
+    if (m.rev.length) S.push({ id: "lr", l: "수익 인식", n: m.rev.length, blocks: [tbl("lr", "수익 인식", "현금기준 수익(2026~)·수익 이력(2018~2025)", [
       T_("d", "일자", "date"), T_("ty", "보수 유형", "tag"), T_("st", "구분", "tag"), T_("k", "금액(원)", "won"), T_("i", "기관"), T_("fd", "펀드 표기"),
       T_("n", "비고", "text", { d: 1 }), T_("sh", "시트", "text", { d: 1 })], m.rev, { sort: { k: "d", d: -1 } })] });
     const mkB = [];
-    const mkNU = m.mk.some((x) => (x.c.cy || "USD") !== "USD"), monNU = m.mon.some((x) => (x.c.cy || "USD") !== "USD");
-    if (m.mk.length) { const src = T.mk && T.mk.b; mkB.push(tbl("lm", `${Y} 주요 마케팅 펀드 리스트`, "월별 로드쇼(●)·약정", [
-      T_("fd", "Fund Name"), T_("ac", "자산군", "tag"), T_("mo", "월별 로드쇼·약정", "months"), T_("fe", "Fee(bp)", "m2"), T_("sm", "판매(mil)", "m2"), T_("fu", `${Y} 발생(USD)`, "usd2", { cu: 1 }),
-      ...(mkNU ? [T_("fux", `${Y} 발생(${cyLab(m.mk)})`, "amt2")] : []), T_("fk", "발생(억)", "eok"), T_("rc", `${Y} 인식(억)`, "wk"), T_("ur", "미인식(억)", "eok"), T_("st", "상태", "tag"), T_("nrs", "로드쇼 횟수", "n0", { d: 1 })], mkNU ? toCy(m.mk, [["fu", "fux"]]) : m.mk, { mlabels: src && src.mlabels, compact: 1 })); }
-    if (m.mon.length) mkB.push(tbl("lmo", `${Y} 월별 발생`, `월별 실적 시트${monNU ? ` · ${cyLab(m.mon)} = USD × 약정내역 ${Y} 환산 비율` : ""}`, [T_("m", "월"), T_("lp", "기관"), T_("us", "약정(USD 환산)", "usd", { cu: 1 }),
-      ...(monNU ? [T_("ucx", `약정(${cyLab(m.mon)})`, "amt")] : []), T_("fu", "발생 수수료(USD)", "usd2", { cu: 1 }), ...(monNU ? [T_("fcx", `발생 수수료(${cyLab(m.mon)})`, "amt2")] : []),
-      T_("fk", "발생(억원)", "wk"), T_("ca", "Cash 수취(억원)", "wk"), T_("rt", "수수료율", "pct2"), T_("nt", "비고", "tag")], monNU ? toCy(m.mon, [["us", "ucx"], ["fu", "fcx"]]) : m.mon));
+    const nU = (R) => R.some((x) => (x.c.cy || "USD") !== "USD");
+    byY(m.mk).forEach(([y, R, cu]) => { const src = T.mk && T.mk.b, mkNU = nU(R); mkB.push(tbl("lm" + (y === Y ? "" : y), `${y} 주요 마케팅 펀드 리스트`, "월별 로드쇼(●)·약정", [
+      T_("fd", "Fund Name"), T_("ac", "자산군", "tag"), T_("mo", "월별 로드쇼·약정", "months"), T_("fe", "Fee(bp)", "m2"), T_("sm", "판매(mil)", "m2"), T_("fu", `${y} 발생(USD)`, "usd2", cu),
+      ...(mkNU ? [T_("fux", `${y} 발생(${cyLab(R)})`, "amt2")] : []), T_("fk", "발생(억)", "eok"), T_("rc", `${y} 인식(억)`, "wk"), T_("ur", "미인식(억)", "eok"), T_("st", "상태", "tag"), T_("nrs", "로드쇼 횟수", "n0", { d: 1 })], mkNU ? toCy(R, [["fu", "fux"]], y) : R, { mlabels: src && src.mlabels, compact: 1 })); });
+    byY(m.mon).forEach(([y, R, cu]) => { const monNU = nU(R); mkB.push(tbl("lmo" + (y === Y ? "" : y), `${y} 월별 발생`, `월별 실적 시트${monNU ? ` · ${cyLab(R)} = USD × 약정내역 ${y} 환산 비율` : ""}`, [T_("m", "월"), T_("lp", "기관"), T_("us", "약정(USD 환산)", "usd", cu),
+      ...(monNU ? [T_("ucx", `약정(${cyLab(R)})`, "amt")] : []), T_("fu", "발생 수수료(USD)", "usd2", cu), ...(monNU ? [T_("fcx", `발생 수수료(${cyLab(R)})`, "amt2")] : []),
+      T_("fk", "발생(억원)", "wk"), T_("ca", "Cash 수취(억원)", "wk"), T_("rt", "수수료율", "pct2"), T_("nt", "비고", "tag")], monNU ? toCy(R, [["us", "ucx"], ["fu", "fcx"]], y) : R)); });
     if (m.cf.length) mkB.push(tbl("lcf", "연도별 CF", "(총정리) 연도별 CF", [T_("m", "시기"), T_("sec", "구분", "tag"), T_("ty", "보수 유형", "tag"), T_("am", "금액", "amt2"), T_("st", "상태", "tag"), T_("nt", "메모")], m.cf));
     if (mkB.length) S.push({ id: "lm", l: "마케팅·발생", n: m.mk.length + m.mon.length + m.cf.length, blocks: mkB });
-    if (m.rf.length) S.push({ id: "lf", l: "RFP", n: m.rf.length, blocks: [tbl("lf", "RFP·RFI 제출", `${Y} RFP·RFI 시트의 제출기관 줄`, [
+    if (m.rf.length) S.push({ id: "lf", l: "RFP", n: m.rf.length, blocks: [tbl("lf", "RFP·RFI 제출", "RFP·RFI 시트의 제출기관 줄", [
       T_("dl", "제출 기한", "date"), T_("lp1", "실시 LP 기관"), T_("dp", "LP 담당부서"), T_("kd", "구분", "tag"), T_("sr", "세부전략"), T_("p", "제출 펀드 표기"), T_("sel", "선정", "long"),
       T_("rq", "모집 요건", "text", { d: 1 }), T_("et", "기타", "text", { d: 1 })], m.rf, { sort: { k: "dl", d: -1 } })] });
     if (m.sd.length) S.push({ id: "ls", l: "시딩", n: m.sd.length, blocks: [tbl("ls", "해외대체 시딩", "당사 펀드가 이 펀드에 투자(투자대상 기준) · 약정 = 심사 승인금액", [
@@ -869,10 +871,10 @@ const Lineup = (() => {
     if (nw.length) { const K2 = newsKeys(f.no);
       S.push({ id: "lnw", l: "기사", n: nw.length, html: `<section class="blk pnl lu-mts"><div class="bh"><h3>관련 기사</h3><small class="bu">마켓 앱 기사 중 이 펀드(라인업·약정내역 표기)와 운용사·펀드명이 맞는 ${nw.length}건</small></div>
         <ul class="lu-ml">${nw.map((x) => newsLi(x, K2)).join("")}</ul></section>` }); }
-    if (m.rs.length) S.push({ id: "lrs", blocks: [tbl("lrs", `${Y} 운용사 로드쇼·세미나`, "운용사 기준(이 펀드만이 아닐 수 있음)", [T_("pd", "기간"), T_("gp", "GP"), T_("kd", "행사", "tag")], m.rs, { compact: 1 })] });
+    if (m.rs.length) S.push({ id: "lrs", blocks: byY(m.rs).map(([y, R]) => tbl("lrs" + (y === Y ? "" : y), `${y} 운용사 로드쇼·세미나`, "운용사 기준(이 펀드만이 아닐 수 있음)", [T_("pd", "기간"), T_("gp", "GP"), T_("kd", "행사", "tag")], R, { compact: 1 })) });
     // 대시보드에서 원본 시트 열기(찾기 칸에 이 펀드 표기)
     const q1 = (rows, k) => (rows.find((x) => x.c[k]) || { c: {} }).c[k] || "";
-    const GO = [["cm", "약정내역", q1(m.com, "ab")], ["og", "기관별 약정", q1(m.com, "ab")], ["ct", "계약서", (m.cons.find((x) => x.c.sh.startsWith("2026")) || { c: {} }).c.fd],
+    const GO = [["cm", "약정내역", q1(m.com, "ab")], ["og", "기관별 약정", q1(m.com, "ab")], ["ct", "계약서", (m.cons.find((x) => x.ct) || { c: {} }).c.fd],
       ["led", "수수료 입금 내역", q1(m.led, "cfd") || ""], ["mk", "마케팅 리스트", q1(m.mk, "fd")], ["rf", "RFP·RFI", m.rf.length ? q1(m.rf, "p") : ""]]
       .filter(([id, , q]) => T[id] && q).map(([id, l, q]) => `<button type="button" class="lu-oc" data-sh="${h(T[id].s)}" data-q="${h(String(q).split("\n")[0])}">${h(l)}</button>`);
     const nav = S.filter((s) => s.l && s.n);

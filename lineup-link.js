@@ -149,8 +149,12 @@ const LuLink = (() => {
     const put = (F, src, item) => { const o = out.get(F.no); (o[src] = o[src] || []).push(item); };
     const T = {};
     const walk = (bs, fn) => (bs || []).forEach((b) => { if (b.t === "row") walk(b.blocks, fn); else if (b.t === "tabs") (b.items || []).forEach((x) => walk(x.blocks, fn)); else fn(b); });
-    (dz && dz.sheets || []).forEach((s) => walk(s.view, (b) => { if (b.t === "table" && b.id && !T[b.id]) T[b.id] = { b, s: s.name }; }));
-    const rows = (id) => { const t = T[id]; if (!t) return []; return (t.b.secs || [{ h: "", rows: t.b.rows || [] }]).flatMap((x) => x.rows.map((r) => ({ r, h: x.h || "" }))); };
+    (dz && dz.sheets || []).forEach((s) => walk(s.view, (b) => {
+      if (b.t !== "table" || !b.id) return;
+      if (!T[b.id]) T[b.id] = { b, s: s.name, all: [b] }; else if (b.y) T[b.id].all.push(b);      // 해마다 나뉜 표(연도 단추, 2027-01-02)는 모든 해를 — y = 그 행의 해
+    }));
+    const AY = String((dz && dz.asof) || "").slice(0, 4);
+    const rows = (id) => { const t = T[id]; if (!t) return []; return t.all.flatMap((b) => (b.secs || [{ h: "", rows: b.rows || [] }]).flatMap((x) => x.rows.map((r) => ({ r, h: x.h || "", y: b.y || AY })))); };
     // 한 행 → 점수가 가장 높은 펀드(같으면 모두). texts = 그 행의 펀드 표기들
     const assign = (src, item, texts, gate, done) => {
       let best = 0, who = [];

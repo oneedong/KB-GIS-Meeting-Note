@@ -139,13 +139,15 @@ const Dash = (() => {
 
   function index(d) {
     // 표 행마다 고정 번호(펼침 상태용)·찾기용 글자
-    d.sheets.forEach((s) => walk(s.view || [], (b) => {
+    const Y = String(d.asof || "").slice(0, 4);
+    d.sheets.forEach((s) => walk(s.view || [], (b, y) => {
+      if (b.t === "kpis") b.y = b.y || y || Y;   // 지표 카드의 해(연도 단추 안이면 그 해) — 전월 말 대비를 같은 해끼리만 견주려고
       if (b.t !== "table") return;
       let n = 0;
       (b.secs || [{ rows: b.rows || [] }]).forEach((sec) => sec.rows.forEach((r) => { r._i = n++; }));
     }));
   }
-  function walk(blocks, fn) { blocks.forEach((b) => { if (b.t === "row") walk(b.blocks, fn); else if (b.t === "tabs") b.items.forEach((x) => walk(x.blocks, fn)); else fn(b); }); }
+  function walk(blocks, fn, y) { blocks.forEach((b) => { if (b.t === "row") walk(b.blocks, fn, y); else if (b.t === "tabs") b.items.forEach((x) => walk(x.blocks, fn, b.id === "ytab" ? x.k : y)); else fn(b, y); }); }
   const sheetBy = (n) => D.sheets.find((s) => s.name === n);
   const hasView = (s) => s && Array.isArray(s.view) && s.view.length;
 
@@ -341,14 +343,16 @@ const Dash = (() => {
     }));
   }
   // 같은 시트·같은 블록 id 의 지표 카드를 이름으로 맞춘다(한 번만 나오는 이름만 — 연도별 탭처럼 같은 이름이 여럿이면 비교하지 않음)
+  const ANNUAL = new Set([DEMO, "2026년 계약서", "2026년 월별 실적", "2026 현금기준 수익", "2026년 주요 마케팅 펀드 리스트", "2026 RFP·RFI", "2026 로드쇼·세미나"]);   // 카드가 그 해 누계인 시트
   function kpiCtx(sheetName) {
     const P = prevData(); if (!P) return null;
+    // 해가 바뀌면 누계가 0에서 다시 시작하므로 같은 해의 카드끼리만(새해 1월의 '-79억' 같은 대비가 나오지 않게, 2027-01-02). 시딩손익은 해마다 끊지 않는 값이라 그대로
     const cache = {}, one = (d, id) => {
       const s = d.sheets.find((x) => x.name === sheetName), m = new Map(), dup = new Set();
-      if (s) walk(s.view || [], (b) => { if (b.t !== "kpis" || (b.id || "") !== id) return; b.items.forEach((k) => { if (m.has(k.l)) dup.add(k.l); m.set(k.l, k); }); });
+      if (s) walk(s.view || [], (b) => { if (b.t !== "kpis" || (b.id || "") !== id) return; b.items.forEach((k) => { const l = key(b.y, k.l); if (m.has(l)) dup.add(l); m.set(l, k); }); });
       dup.forEach((l) => m.delete(l)); return m;
-    };
-    return { tag: monTag(P.x), get(id, l) { id = id || ""; if (!cache[id]) cache[id] = [one(P.d, id), one(D, id)]; return cache[id][1].has(l) ? cache[id][0].get(l) : null; } };
+    }, key = (y, l) => (ANNUAL.has(sheetName) && !/시딩/.test(l) ? y + "\u0001" : "") + l;
+    return { tag: monTag(P.x), get(b, l) { const id = b.id || ""; l = key(b.y, l); if (!cache[id]) cache[id] = [one(P.d, id), one(D, id)]; return cache[id][1].has(l) ? cache[id][0].get(l) : null; } };
   }
   function kDelta(k, p) {   // → { t: '+0.20억원', s: 1 | -1 | 0 } — 단위·형식이 같은 숫자만, 비율은 빼고
     if (!p || typeof k.v !== "number" || typeof p.v !== "number" || (k.u || "") !== (p.u || "") || (k.f || "n0") !== (p.f || "n0") || /^(pct|bar|pct0|pct2|bool|int)$/.test(k.f || "")) return null;
@@ -361,7 +365,8 @@ const Dash = (() => {
   // ── 지난 월말 이후 바뀐 것(그 밖에 ④, 2026-12-21) ─────────────
   // 지금 보는 달(D)과 바로 앞 월말 보관본(prevData)에서 같은 시트·같은 id 의 표를 행 키로 맞춰 새로 생긴 행·값이 바뀐 행·빠진 행을 센다.
   // 표마다 k = 행 키('@h' = 묶음 머리 — 월별 표의 달), v = 비교 칸. 환율로만 바뀌는 칸(억원·USD 환산)과 해마다 쌓이는 수수료 합계는 비교하지 않는다.
-  // 같은 키가 여럿이면 나온 차례로 맞춘다. 키 칸이 없거나 맞는 행이 30%도 안 되면(표 짜임이 바뀜) 그 표는 건너뛴다. 해가 바뀌어 시트 이름이 달라져도 건너뜀.
+  // 같은 키가 여럿이면 나온 차례로 맞춘다. 키 칸이 없거나 맞는 행이 30%도 안 되면(표 짜임이 바뀜) 그 표는 건너뛴다.
+  // 해마다 나뉜 표(연도 단추, 2027-01-02)는 해를 모아 한 목록으로 견준다 — 표에 해(y)가 없으면 그 자료의 기준연도.
   // 요약 정리 화면 = 지표 카드 아래 '지난 월말 이후 바뀐 것'(표별 칩 → 누르면 목록·표에서 보기), 표·카드 = '새로'·'바뀜' 꼬리표와 바뀐 칸의 '전 …'.
   const CHG = {
     ct: { k: ["cp", "fd"], v: ["ty", "st", "dt", "fe"] },
@@ -377,16 +382,21 @@ const Dash = (() => {
     const P = prevData(); if (!P) return null;
     if (CHX && CHX.d === D && CHX.p === P.d) return CHX;
     const map = new WeakMap(), tabs = [];
-    const find = (d) => { const m = new Map(); d.sheets.forEach((s, si) => { if (s.app) return; walk(s.view || [], (b) => { if (b.t === "table" && CHG[b.id] && !m.has(b.id)) m.set(b.id, { b, s, si }); }); }); return m; };
-    const rowsOf = (b) => (b.secs || [{ rows: b.rows || [] }]).flatMap((s) => s.rows.map((r) => ({ r, h: s.h || "" })));
+    const find = (d) => { const m = new Map(); d.sheets.forEach((s, si) => { if (s.app) return; walk(s.view || [], (b) => {
+      if (b.t !== "table" || !CHG[b.id]) return;
+      const e = m.get(b.id); if (!e) m.set(b.id, { b, s, si, all: [b] }); else if (e.s === s && b.y) e.all.push(b);
+    }); }); return m; };
+    const rowsOf = (e, d, yr) => e.all.flatMap((b) => { const y = b.y || String(d.asof || "").slice(0, 4);
+      return (b.secs || [{ rows: b.rows || [] }]).flatMap((s) => s.rows.map((r) => ({ r, y, b, k: s.h && yr ? `${y} ${s.h}` : s.h || "", h: s.h && y !== YR() ? `${y}년 ${s.h}` : s.h || "" }))); });
     const ta = find(P.d), tb = find(D);
     Object.keys(CHG).forEach((id) => {
       const a = ta.get(id), c = tb.get(id); if (!a || !c || a.s.name !== c.s.name) return;
-      const sp = CHG[id], has = (b, k) => (k === "@h" ? !!b.secs : (b.cols || []).some((x) => x.k === k));
+      const sp = CHG[id], has = (b, k) => (k === "@h" ? !!b.secs || !!b.y : (b.cols || []).some((x) => x.k === k));
       if (!sp.k.every((k) => has(c.b, k) && has(a.b, k))) return;
       const vk = sp.v.filter((k) => has(c.b, k) && has(a.b, k));
-      const key = (x) => sp.k.map((k) => nv(k === "@h" ? x.h : x.r.c[k])).join("\u0001");
-      const ra = rowsOf(a.b), rb = rowsOf(c.b), pm = new Map();
+      const key = (x) => sp.k.map((k) => nv(k === "@h" ? x.k : x.r.c[k])).join("\u0001");
+      const yr = [...a.all, ...c.all].some((b) => b.y);   // 묶음 머리에 해를 붙이는 것은 연도 단추로 나뉜 표만(청구 일정처럼 나뉘지 않은 표는 머리 그대로)
+      const ra = rowsOf(a, P.d, yr), rb = rowsOf(c, D, yr), pm = new Map();
       ra.forEach((x) => { const k = key(x); if (!pm.has(k)) pm.set(k, []); pm.get(k).push(x); });
       const seen = new Map(), nw = [], ch = []; let same = 0;
       rb.forEach((x) => {
@@ -446,7 +456,7 @@ const Dash = (() => {
       b.setAttribute("aria-expanded", "true");
       const t = cx.tabs[+b.dataset.i];
       L.innerHTML = chgList(t); L.hidden = false;
-      $(".chg-go", L).onclick = () => { if (t.nw.length + t.ch.length) pendingChg = t.s.name + "\u0001" + t.id; go(t.s.name); };   // 표에서 '새로·바뀜'만 거른 채로
+      $(".chg-go", L).onclick = () => { const f = t.nw[0] || (t.ch[0] || {}).x; if (f) pendingChg = t.s.name + "\u0001" + t.id + "\u0001" + (f.b.y || ""); go(t.s.name); };   // 표에서 '새로·바뀜'만 거른 채로
     });
   }
 
@@ -456,11 +466,15 @@ const Dash = (() => {
   // 그 해 몫인데 일자가 전년(12월 등)이면 1월, 다음 해면 12월로. 요약 지표 카드(Cash·억원)에 한 줄, 월별 수익 차트에 작년 Cash 선.
   let LYC = null;
   function lyCash() {
-    if (!tbl("hist")) return null;
     const Y = +String(D.asof || "").slice(0, 4), mmdd = String(D.asof || "").slice(5, 10);
     if (!Y || !/^\d\d-\d\d$/.test(mmdd)) return null;
     const ly = String(Y - 1), cut = `${ly}-${mmdd}`;
-    const rows = trows("hist").filter((c) => (c.y != null && c.y !== "" ? String(c.y).slice(0, 4) === ly : String(c.d || "").startsWith(ly)));
+    let rows = trows("hist").filter((c) => (c.y != null && c.y !== "" ? String(c.y).slice(0, 4) === ly : String(c.d || "").startsWith(ly)));
+    if (!rows.length) {      // 이력에 아직 없는 해(현금기준 수익 시트의 지난해 묶음, 2027년부터): 그 해 입금·수익 내역. 날짜가 없으면 그 달 말일로
+      const b = tblY("cash", ly);
+      rows = b && b.y ? (b.secs || []).flatMap((s) => { const m = /^(\d{1,2})월/.exec(s.h || "");
+        return s.rows.map((r) => ({ k: r.c.k, d: /^\d{4}-\d\d/.test(r.c.b || r.c.a || "") ? r.c.b || r.c.a : m ? `${ly}-${m[1].padStart(2, "0")}-31` : "" })); }) : [];
+    }
     if (!rows.length) return null;
     const useKo = rows.some((c) => typeof c.ko === "number" && c.ko);
     let upto = 0; const mon = Array(12).fill(0);
@@ -564,7 +578,7 @@ const Dash = (() => {
       if (c.f === "months") m = 390;
       else rows.forEach((r) => { const v = r && r[c.k]; if (v == null || v === "" || typeof v === "object") return;
         m = Math.max(m, Math.min(cw(typeof v === "number" ? fmt(v, c.f, r) : v), /^(text|long)$/.test(c.f || "text") ? 240 : 360));
-        if (c.cu && typeof v === "number") m = Math.max(m, cw(krw(v, c.cu)) * 0.9); });   // 억원 환산 줄
+        if (c.cu && typeof v === "number") m = Math.max(m, cw(krw(v, c.cu, c.ry)) * 0.9); });   // 억원 환산 줄
       return a + Math.max(m + 22, b.compact ? 50 : 76);          // 칸 최소 폭(작은 표는 머리글 최소 폭 없이 — dash.css .prow .compact)
     }, 0);
     return Math.max(260, Math.round(w + 28));
@@ -661,7 +675,7 @@ const Dash = (() => {
     if (b.t === "tabs") {
       mounts.push(() => mountTabs(id, b, key));
       const btns = (b.all ? [{ k: "전체", l: "전체" }] : []).concat(b.items).map((x) => `<button type="button" data-k="${h(x.k)}" aria-pressed="false">${h(x.l)}</button>`).join("");
-      return `<section class="blk ytabs" id="${id}">${head(b)}<div class="seg yseg" role="group" aria-label="${h(b.title || "선택")}">${btns}</div><div class="ypanel"></div></section>`;
+      return `<section class="blk ytabs" id="${id}">${head(b)}<div class="seg yseg" role="group" aria-label="${h(b.title || b.l || "선택")}">${btns}</div><div class="ypanel"></div></section>`;
     }
     if (b.t === "kpis") { if (DRILL) mounts.push(() => wireKpis(id, b)); return kpisHtml(b, id); }
     if (b.t === "notes") return `<section class="blk notes">${b.title ? `<h3>${h(b.title)}</h3>` : ""}<ul>${b.items.map((x) => `<li>${h(x)}</li>`).join("")}</ul></section>`;
@@ -696,7 +710,8 @@ const Dash = (() => {
       fillRows(yp);
     };
     $$(".yseg button", el).forEach((x) => x.onclick = () => paintTab(x.dataset.k));
-    paintTab(tabSel[key] || b.sel || b.items[0].k);
+    const pc = pendingChg.split("\u0001"), jy = pc[0] === sel && pc[2];       // '지난 월말 이후 바뀐 것'에서 왔으면 그 행이 있는 해
+    paintTab((jy && b.items.some((x) => x.k === jy) ? jy : tabSel[key]) || b.sel || b.items[0].k);
   }
   // 패널 머리: 제목 + 아래 선, 단위·설명은 오른쪽 흐린 글자
   const head = (b, extra = "") => (b.title || extra) ? `<div class="bh"><h3>${h(b.title || "")}</h3>${b.sub ? `<small class="bu">${h(b.sub)}</small>` : ""}${extra}</div>` : "";
@@ -729,11 +744,11 @@ const Dash = (() => {
   function kpisHtml(b, id) {
     return `<div class="blk kcards${b.big ? " big" : ""}"${id ? ` id="${h(id)}"` : ""} style="--per:${b.items.length}">${b.items.map((k) => {
       const p = k.pct == null ? null : Math.max(0, Math.min(1, k.pct));
-      const v = typeof k.v === "number" ? fmt(k.v, k.f || "n0") : h(k.v ?? "-");
-      const dl = KCTX ? kDelta(k, KCTX.get(b.id, k.l)) : null;
+      const v = typeof k.v === "number" ? (k.v === 0 && k.u ? "0" : fmt(k.v, k.f || "n0")) : h(k.v ?? "-");   // 0 은 '- 억원' 대신 '0 억원'
+      const dl = KCTX ? kDelta(k, KCTX.get(b, k.l)) : null;
       const ly = LYC && typeof k.v === "number" && /cash/i.test(k.l || "") && /억원/.test(k.u || "") ? k.v - LYC.upto : null;   // 작년 같은 날까지 Cash 대비
       return `<div class="kc${k.tone ? " t-" + k.tone : ""}"><div class="kc-l">${h(k.l)}</div>
-        <div class="kc-v">${v}${k.u ? `<span>${h(k.u)}</span>` : ""}</div>${k.cu && typeof k.v === "number" ? `<div class="kc-k">≈ ${krw(k.v, k.cu)}원</div>` : ""}
+        <div class="kc-v">${v}${k.u ? `<span>${h(k.u)}</span>` : ""}</div>${k.cu && typeof k.v === "number" && k.v ? `<div class="kc-k">≈ ${krw(k.v, k.cu, k.ry)}원</div>` : ""}
         ${dl ? `<div class="kc-d${dl.s > 0 ? " up" : dl.s < 0 ? " dn" : ""}"><b>${h(dl.t)}</b> ${h(KCTX.tag)} 대비</div>` : ""}
         ${ly == null ? "" : `<div class="kc-d kc-ly${ly > 0.004 ? " up" : ly < -0.004 ? " dn" : ""}"><b>${Math.abs(ly) < 0.005 ? "같음" : `${ly > 0 ? "+" : "−"}${num(Math.abs(ly), 2)}억원`}</b> 작년 같은 날(${h(LYC.md)})까지 ${num(LYC.upto, 2)}억원 대비</div>`}
         ${k.s ? `<div class="kc-s">${h(k.s)}</div>` : ""}
@@ -765,8 +780,9 @@ const Dash = (() => {
   const num = (v, d = 0) => (v == null || typeof v !== "number" || isNaN(v)) ? "-" : NFS[Math.max(0, Math.min(3, d))].format(v);
   // 억원 함께 표기(사용자 요청): cu = 값의 단위 M(USD 백만)·K(USD 천)·1(USD) → 기준일 USDKRW 로 억원(scripts/dash_curate.py 가 표시)
   const CU = { M: 1e6, K: 1e3, 1: 1 };
-  const krw = (v, cu) => {
-    const r = D && D.fx && D.fx.usd;
+  // ry = 지난해(2027-01-02): 그 해 환율로(엑셀 '연도별 설정' — 지난해는 연말 환율 고정, D.fxy)
+  const krw = (v, cu, ry) => {
+    const r = D && ((ry && D.fxy && D.fxy[ry]) || D.fx || {}).usd;
     if (!r || typeof v !== "number" || !v || !CU[cu]) return "";     // 0('-')에는 억원을 붙이지 않는다
     return num(v * CU[cu] * r / 1e8, 2) + "억";        // 금액은 소수점 둘째 자리까지
   };
@@ -866,7 +882,7 @@ const Dash = (() => {
     if (c.f === "bar" && typeof v === "number") return `<span class="pbar"><i style="width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%"></i></span><span class="pv">${fmt(v, "pct")}</span>`;
     if (c.f === "months") return months(v);
     if (c.f === "long") return `<span class="long">${h(v)}</span>`;
-    const s = fmt(v, c.f, c.nocy ? null : r, unit), k = c.cu && typeof v === "number" ? krw(v, c.cu) : "";
+    const s = fmt(v, c.f, c.nocy ? null : r, unit), k = c.cu && typeof v === "number" ? krw(v, c.cu, c.ry) : "";
     return (typeof v === "number" && v < 0 ? `<span class="neg">${s}</span>` : s) + (k ? `<span class="krw">${k}</span>` : "");
   }
   let curLabels = null;
@@ -1116,7 +1132,7 @@ const Dash = (() => {
     const el = b.fold ? $(".fold-in", host) : host;
     const total = (b.secs || [{ rows: b.rows || [] }]).reduce((a, s) => a + s.rows.length, 0);
     const tools = !b.compact && (total > 12 || b.pick || (b.filters || []).length);
-    if (pendingChg && pendingChg === sel + "\u0001" + b.id) { pendingChg = ""; st.chg = true; st.q = ""; st.f = {}; if (b.pick) st.pick = b.pick.opts.includes("전체") ? "전체" : st.pick; }   // 요약 '지난 월말 이후 바뀐 것' → 표에서 보기
+    if (pendingChg && pendingChg === sel + "\u0001" + b.id + "\u0001" + (b.y || "")) { pendingChg = ""; st.chg = true; st.q = ""; st.f = {}; if (b.pick) st.pick = b.pick.opts.includes("전체") ? "전체" : st.pick; }   // 요약 '지난 월말 이후 바뀐 것' → 표에서 보기
     if (b.fold && (st.q || st.chg)) host.open = true;
     el.innerHTML = `${b.fold ? "" : head(b)}${tools ? `<div class="tb"></div>` : ""}<div class="tb-body"></div>${(b.notes || []).length ? `<ul class="bnotes">${b.notes.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}`;
     const tb = $(".tb", el), body = $(".tb-body", el);
@@ -1132,6 +1148,7 @@ const Dash = (() => {
       if (tb) drawTools(tb, b, st, base, shown, draw, { can, secs });
       curLabels = b.mlabels || null;
       body.innerHTML = shown || !total ? (useCards(b, st, body) ? cardsHtml(b, st, secs) : tableHtml(b, st, secs)) : `<div class="empty">조건에 맞는 항목이 없습니다.</div>`;
+      if (!total && b.empty) body.innerHTML = `<div class="empty">${h(b.empty)}</div>`;      // 새해 표 — 아직 적은 것이 없음
       hintX(body);
       curLabels = null;
       wire(body, b, st, draw);
@@ -1472,22 +1489,27 @@ const Dash = (() => {
   const nb = (s) => String(s ?? "").replace(/\(.*?\)/g, "").replace(/\s+/g, "").toLowerCase();
   const ALL = /^(합계|전체건수|종합|주요소계|기타소계)/;
   function tbl(id) { let out = null; (D.sheets || []).some((s) => { walk(s.view || [], (b) => { if (!out && b.t === "table" && b.id === id) out = b; }); return out; }); return out; }
+  // 해마다 나뉜 표(연도 단추): 그 해 표 / 모든 해의 행. 표에 해(y)가 없으면 기준연도 것
+  function tblY(id, y) { let out = null; (D.sheets || []).forEach((s) => walk(s.view || [], (b) => { if (!out && b.t === "table" && b.id === id && (b.y || YR()) === String(y)) out = b; })); return out; }
+  const rowsIn = (b) => (b ? (b.rows || (b.secs || []).flatMap((x) => x.rows)).map((r) => r.c) : []);
+  const trowsAll = (id) => { const out = []; (D.sheets || []).forEach((s) => walk(s.view || [], (b) => { if (b.t === "table" && b.id === id) out.push(...rowsIn(b)); })); return out; };
+  const yrsTo = () => { const n = +YR() || 2026, a = []; for (let y = 2023; y <= n; y++) a.push(String(y)); return a; };
   const trows = (id) => { const b = tbl(id); return b ? (b.rows || (b.secs || []).flatMap((x) => x.rows)).map((r) => r.c) : []; };
   const YR = () => String(D.asof || "").slice(0, 4);
   const sameAc = (a, b) => !!nb(a) && nb(a) === nb(b);
   const pnum = (t) => { const m = String(t || "").replace(/,/g, "").match(/-?\d+(?:\.\d+)?/); return m ? +m[0] : null; };
   const pdig = (t) => { const m = String(t || "").replace(/,/g, "").match(/-?\d+(?:\.(\d+))?/); return m && m[1] ? m[1].length : 0; };
   // 월별 발생: 섹션(1월~12월·기타) → 달
-  function monRows() {
-    const b = tbl("mon"), y = YR(), out = [];
+  function monRows(y = YR()) {
+    const b = tblY("mon", y), out = [];
     ((b && b.secs) || []).forEach((s) => { const m = /^(\d{1,2})월/.exec(s.h || ""); s.rows.forEach((r) => out.push(Object.assign({ _m: m ? `${y}-${String(m[1]).padStart(2, "0")}` : "", _s: s.h || "" }, r.c))); });
     return out;
   }
   // 펀드 → 자산군(월별 발생에는 자산군이 없어 마케팅 리스트·약정내역·시딩·입금 내역의 같은 펀드로 찾는다)
   function fundAc() {
     const L = [];
-    trows("mk").forEach((c) => L.push([c.fd, c.ac])); trows("cm").forEach((c) => { L.push([c.fn, c.ac]); L.push([c.ab, c.ac]); });
-    trows("sd").forEach((c) => L.push([c.fd, c.ac])); trows("cash").forEach((c) => L.push([c.fd, c.sr]));
+    trowsAll("mk").forEach((c) => L.push([c.fd, c.ac])); trows("cm").forEach((c) => { L.push([c.fn, c.ac]); L.push([c.ab, c.ac]); });
+    trows("sd").forEach((c) => L.push([c.fd, c.ac])); trowsAll("cash").forEach((c) => L.push([c.fd, c.sr]));
     const K = L.filter(([f, a]) => f && a).map(([f, a]) => [nb(f).replace(/[^0-9a-z가-힣]/g, ""), a]);
     return (fd, gp) => {
       const k = nb(fd).replace(/[^0-9a-z가-힣]/g, ""); if (!k) return "";
@@ -1530,16 +1552,16 @@ const Dash = (() => {
   // 근거 규칙 — 각 함수는 { src, how, unit, dg, rows:[{d, v, c}], cols, cats?, note? }
   const SP = {
     cash(f) {
-      const R = trows("cash").filter((c) => (!f.ac || sameAc(c.sr, f.ac)) && (!f.gp || nb(c.gp) === nb(f.gp)));
-      return { src: `${YR()} 현금기준 수익 · 입금·수익 내역`, how: `수익(원)을 더해 억원으로${f.ac ? ` · 전략 = ${f.ac}` : ""}${f.gp ? ` · 운용사 = ${f.gp}` : ""}`,
+      const Y = f.y || YR(), R = rowsIn(tblY("cash", Y)).filter((c) => (!f.ac || sameAc(c.sr, f.ac)) && (!f.gp || nb(c.gp) === nb(f.gp)));
+      return { src: `${Y} 현금기준 수익 · 입금·수익 내역`, how: `수익(원)을 더해 억원으로${f.ac ? ` · 전략 = ${f.ac}` : ""}${f.gp ? ` · 운용사 = ${f.gp}` : ""}`,
         unit: "억", dg: 2, rows: R.map((c) => ({ d: c.b || c.a || "", v: (c.k || 0) / 1e8, c })),
         cols: [C("b", "수익인식일"), C("a", "입금결의일"), C("gp", "운용사"), C("fd", "펀드"), C("ty", "보수 유형"), C("sr", "전략", "tag"), C("st", "구분", "tag"), C("k", "수익(원)", "won")] };
     },
     mon(f) {
       const ac = f.ac ? fundAc() : null;
-      const R = monRows().map((c) => Object.assign({ _ac: ac ? ac(c.fd, c.gp) : "" }, c))
+      const Y = f.y || YR(), R = monRows(Y).map((c) => Object.assign({ _ac: ac ? ac(c.fd, c.gp) : "" }, c))
         .filter((c) => (!f.ac || sameAc(c._ac, f.ac)) && (!f.gp || nb(c.gp) === nb(f.gp)) && (!f.lp || String(c.lp || "").split(/\s*·\s*/).some((x) => nb(x) === nb(f.lp) || nb(x).includes(nb(f.lp)))));
-      return { src: `${YR()}년 월별 실적 · 월별 발생 실적`, how: f.usd ? `발생 수수료(USD)를 더해 USD 천으로${f.gp ? ` · 운용사 = ${f.gp}` : ""}` : `발생(억원)을 더함${f.ac ? ` · 펀드의 자산군 = ${f.ac}(마케팅 리스트·약정내역·시딩의 같은 펀드로 분류)` : ""}`,
+      return { src: `${Y}년 월별 실적 · 월별 발생 실적`, how: f.usd ? `발생 수수료(USD)를 더해 USD 천으로${f.gp ? ` · 운용사 = ${f.gp}` : ""}` : `발생(억원)을 더함${f.ac ? ` · 펀드의 자산군 = ${f.ac}(마케팅 리스트·약정내역·시딩의 같은 펀드로 분류)` : ""}`,
         unit: f.usd ? "USD천" : "억", dg: f.usd ? 0 : 2, mOnly: 1,
         rows: R.map((c) => ({ d: c._m, v: f.usd ? (c.fu || 0) / 1e3 : (c.fk || 0) / 1e8, c: Object.assign({}, c, { _ac: c._ac || (f.ac ? "분류 미확인" : "") }) })),
         cols: [C("_s", "달"), C("gp", "운용사"), C("fd", "펀드"), C("lp", "기관"), ...(f.ac ? [C("_ac", "자산군(추정)", "tag")] : []), C("us", "약정(USD 환산)", "usd2"), C("fu", "발생(USD)", "usd2"), C("fk", "발생(원)", "won"), C("rt", "수수료율", "pct2")],
@@ -1561,7 +1583,7 @@ const Dash = (() => {
         cols: [C("dt", "계약일"), C("cp", "계약 상대방"), C("st", "체결현황", "tag"), C("sr", "전략", "tag"), C("fd", "관련 펀드"), C("ty", "계약 종류"), C("fe", "Fee")] };
     },
     rf(f) {
-      const R = trows("rf").filter((c) => (!f.ac || sameAc(c.ac, f.ac)) && (!f.kd || c.kd === f.kd));
+      const R = trows("rf").filter((c) => (!f.ac || sameAc(c.ac, f.ac)) && (!f.kd || c.kd === f.kd) && !(/^\d{4}-\d\d-\d\d/.test(c.dl || "") && c.dl > D.asof));   // 엑셀처럼 기준일까지
       return { src: `${YR()} RFP·RFI · RFP·RFI 목록`, how: `건수${f.kd ? ` · 구분 = ${f.kd}` : ""}${f.ac ? ` · 자산군 = ${f.ac}` : ""}`, unit: "건", dg: 0,
         rows: R.map((c) => ({ d: c.dl || "", v: 1, c })), cols: [C("dl", "제출 기한"), C("kd", "구분", "tag"), C("lp1", "실시 LP 기관"), C("dp", "LP 담당부서"), C("ac", "자산군", "tag"), C("sr", "세부전략"), C("sb", "제출기관"), C("sel", "선정")] };
     },
@@ -1594,7 +1616,7 @@ const Dash = (() => {
     },
     yr(f) {   // 지난 연도 자산군별 Cash — 연도 표(건별 자산군 없음)
       const r = trows("c").find((c) => sameAc(c.nm, f.ac)), R = f.ac && !ALL.test(nb(f.ac)) ? (r ? [r] : []) : trows("c");
-      const ys = ["2023", "2024", "2025", YR()].filter((v, i, a) => a.indexOf(v) === i);
+      const ys = yrsTo();
       return { src: "(현금기준, 발생기준, 계약건) 자산군별 · 자산군별 수익(Cash)", how: `연도별 Cash 수익(원) ÷ 1억${f.ac ? ` · 자산군 = ${f.ac}` : ""}`, unit: "억", dg: 1, pick: f.y,
         cats: ys.map((y) => ({ l: y, v: R.reduce((a, c) => a + ((c["y" + y] || 0) / 1e8), 0) })),
         rows: R.map((c) => ({ d: "", v: (c["y" + f.y] || 0) / 1e8, c })), cols: [C("nm", "구분"), ...ys.map((y) => C("y" + y, y + "년", "wk"))],
@@ -1602,14 +1624,14 @@ const Dash = (() => {
     },
     gp(f) {   // Top 5 GP — 연도별(운용사별 표) + 올해 건별
       const r = trows("gp").find((c) => nb(c.nm) === nb(f.gp)) || {};
-      const ys = ["2023", "2024", "2025", YR()].filter((v, i, a) => a.indexOf(v) === i);
+      const ys = yrsTo();
       const base = f.cash ? SP.cash({ gp: f.gp }) : SP.mon({ gp: f.gp, usd: 1 });
       return Object.assign(base, { g0: "cat", cats: ys.map((y) => ({ l: y, v: f.cash ? (r["c" + y] || 0) / 1e8 : (r["a" + y] || 0) / 1e3 })), catT: "연도별(운용사별 표)",
         tot: f.cash ? (r["c" + YR()] || 0) / 1e8 : (r["a" + YR()] || 0) / 1e3, how: `${f.cash ? "Cash" : "발생"} · 운용사 = ${f.gp} — 위 막대는 운용사별 표의 연도별 값, 아래 표는 ${YR()}년 건별` });
     },
     lp(f) {
       const r = trows("lp").find((c) => nb(c.nm) === nb(f.lp)) || {};
-      const ys = ["2023", "2024", "2025", YR()].filter((v, i, a) => a.indexOf(v) === i);
+      const ys = yrsTo();
       return Object.assign(SP.mon({ lp: f.lp, usd: 1 }), { g0: "cat", cats: ys.map((y) => ({ l: y, v: (r["y" + y] || 0) / 1e3 })), catT: "연도별(국내 LP별 표)",
         tot: (r["y" + YR()] || 0) / 1e3, how: `발생(USD 천) · 기관 = ${f.lp} — 위 막대는 국내 LP별 표, 아래 표는 그 기관이 들어간 ${YR()}년 펀드` });
     },
@@ -1661,7 +1683,7 @@ const Dash = (() => {
     { re: /^PA 판매금액/, card: 1, go: () => SP.cm({ card: 1 }) },
     { re: /^신규 PA 계약/, card: 1, go: () => SP.ct({ card: 1 }) },
     { re: /^헤지펀드 등 시딩손익\s*\(종합\)/, card: 1, go: () => SP.hf({ row: "종합" }) },
-    { re: /^연도별 자산군별 수익/, go: (r, c) => (!c || c === YR()) && r && !ALL.test(nb(r)) && !/^\d{4}$/.test(c || "x") ? SP.cash({ ac: r }) : (c === YR() ? SP.cash({ ac: ALL.test(nb(r)) ? "" : r }) : SP.yr({ ac: r, y: /^\d{4}$/.test(c || "") ? c : "" })) },
+    { re: /^연도별 자산군별 수익/, go: (r, c) => /^\d{4}$/.test(c || "") && c !== YR() && tblY("cash", c) ? SP.cash({ y: c, ac: ALL.test(nb(r)) ? "" : r }) : (!c || c === YR()) && r && !ALL.test(nb(r)) && !/^\d{4}$/.test(c || "x") ? SP.cash({ ac: r }) : (c === YR() ? SP.cash({ ac: ALL.test(nb(r)) ? "" : r }) : SP.yr({ ac: r, y: /^\d{4}$/.test(c || "") ? c : "" })) },
     { re: /^자산군별 종합/, go: (r, c) => { const ac = r && !ALL.test(nb(r)) ? r : ""; return c === "발생" ? SP.mon({ ac }) : /^(체결|진행|협의)$/.test(c || "") ? SP.ct({ ac, st: c }) : c === "약정" ? SP.cm({ ac }) : SP.cash({ ac }); } },
     { re: /^RFI\s*\/\s*RFP/, go: (r, c) => SP.rf({ ac: r && !ALL.test(nb(r)) ? r : "", kd: /^(RFI|RFP)$/.test(c || "") ? c : "" }) },
     { re: /^해외대체 시딩 현황/, go: (r, c) => SP.sd({ ac: r && !ALL.test(nb(r)) && !/누적수익/.test(r) ? r : "", cnt: c === "펀드" }) },
@@ -1710,7 +1732,7 @@ const Dash = (() => {
     const k = chartRule(b), sn = (b.series[j] || {}).n || "", v = (b.series[j] || { v: [] }).v[i];
     if (!k || !v) return false;
     if (k === "mo") return /^\d{1,2}월$/.test(String(b.cats[i]));
-    if (k === "yr") return !/발생/.test(sn) || yOf(b.cats[i]) === YR();
+    if (k === "yr") return !/발생/.test(sn) || !!tblY("mon", yOf(b.cats[i]));
     return true;
   }
   function drillOpen(z, row, col, val, sp, pick, g) {   // pick 이 있으면 엑셀 값(val)은 그 기간의 값 — 그 기간 행 합과 견줌(pv)
@@ -1725,15 +1747,15 @@ const Dash = (() => {
     if (k === "mo") { const m = /^(\d{1,2})월$/.exec(cat), mk = `${YR()}-${String(+m[1]).padStart(2, "0")}`;
       return drillOpen(z, sn, cat, val, /발생/.test(sn) ? SP.mon({}) : SP.cash({}), mk, "m"); }
     if (k === "yr") { const y = yOf(cat);
-      if (/발생/.test(sn)) return drillOpen(z, sn, cat, val, SP.mon({}), "", "m");
-      return y === YR() ? drillOpen(z, sn, cat, val, SP.cash({}), "", "m") : drillOpen(z, sn, cat, val, SP.yr({ y }), "", "cat"); }
+      if (/발생/.test(sn)) return drillOpen(z, sn, cat, val, SP.mon({ y }), "", "m");
+      return tblY("cash", y) ? drillOpen(z, sn, cat, val, SP.cash({ y }), "", "m") : drillOpen(z, sn, cat, val, SP.yr({ y }), "", "cat"); }
     const yc = /^\d{4}(년)?$/.test(cat), r = yc ? sn : cat, c = yc ? yOf(cat) : sn;   // 가로축이 연도면 계열 = 행(자산군), 아니면 가로축 = 행
     return drillOpen(z, r, c, val, drGo(k, r, c));
   }
   function wireKpis(id, b) {
     const el = document.getElementById(id); if (!el) return;
     $$(".kc", el).forEach((c, i) => { const k = b.items[i], rc = k && drRule(k.l); if (!rc || !rc.card) return;
-      const go = () => drillOpen(drNorm(k.l), "", "", typeof k.v === "number" ? fmt(k.v, k.f || "n0") + (k.u || "") : String(k.v ?? ""), drGo(rc, "", ""));
+      const go = () => drillOpen(drNorm(k.l), "", "", typeof k.v === "number" ? (k.v === 0 && k.u ? "0" : fmt(k.v, k.f || "n0")) + (k.u || "") : String(k.v ?? ""), drGo(rc, "", ""));
       c.classList.add("dz-dk"); c.tabIndex = 0; c.setAttribute("role", "button"); c.title = "누르면 근거(원본 행)";
       const l = $(".kc-l", c); if (l && !$(".kc-go", l)) l.insertAdjacentHTML("beforeend", `<span class="kc-go" aria-hidden="true">근거</span>`);
       c.onclick = (e) => { if (e.target.closest("a,button,select,input")) return; go(); };
@@ -1787,7 +1809,7 @@ const Dash = (() => {
       sp.rows.filter((x) => !S.p || String(x.d || "").startsWith(S.p)).forEach((x) => { const k = bucket(x.d, S.g); m.set(k, (m.get(k) || 0) + (x.v || 0)); });
       cats = [...m.entries()].sort((a, b) => (a[0] === "기타") - (b[0] === "기타") || a[0].localeCompare(b[0])).map(([k, v]) => ({ k, v }));
     }
-    if (!cats.length) return `<div class="dd-none">차트로 볼 날짜·값이 없습니다.</div>`;
+    if (!cats.length) return `<div class="dd-none">${sp.rows.length ? "차트로 볼 날짜·값이 없습니다." : "아직 내역이 없습니다."}</div>`;
     let run = 0; const cumv = cats.map((x) => (run += x.v));
     const vals = cats.map((x) => x.v).concat(S.cum ? cumv : []), mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = mx - mn || 1;
     const y = (v) => pt + (H - pt - pb) * (mx - v) / span, bw = (W - pl - 8) / cats.length;
@@ -1819,7 +1841,7 @@ const Dash = (() => {
   function ddTable() {
     const S = ddState, sp = S.sp, R0 = ddRows();
     const { R, so } = ddSorted(R0);
-    if (!sp.cols || !sp.cols.length || !R.length) return `<div class="dd-none">${sp.rows.length ? "고른 기간에 해당하는 행이 없습니다." : "건별 근거 행이 없습니다(위 막대가 원본 표 값)."}</div>`;
+    if (!sp.cols || !sp.cols.length || !R.length) return !sp.rows.length && !sp.cats ? "" : `<div class="dd-none">${sp.rows.length ? "고른 기간에 해당하는 행이 없습니다." : "건별 근거 행이 없습니다(위 막대가 원본 표 값)."}</div>`;
     const tot = R.reduce((a, x) => a + (x.v || 0), 0), cols = cyCols(sp.cols, R.map((x) => x.c));
     const th = (c) => { const on = so.k === c.k;
       return `<th class="srt${isNum(c) ? " n" : ""}${on ? " on" : ""}" data-k="${h(c.k)}" tabindex="0" aria-sort="${on ? (so.d > 0 ? "ascending" : "descending") : "none"}" title="누르면 정렬">${h(c.l)}<i aria-hidden="true">${on ? (so.d > 0 ? "▲" : "▼") : "↕"}</i></th>`; };
@@ -1846,8 +1868,8 @@ const Dash = (() => {
       ${sp.kv ? `<dl class="dd-kv">${sp.kv.map(([k, v]) => `<div><dt>${h(k)}</dt><dd>${h(v == null || v === "" ? "-" : v)}</dd></div>`).join("")}</dl>` : ""}
       <div class="dd-ctl">${G.length > 1 ? `<label>보기 <select id="ddG">${G.map(([k, l]) => `<option value="${k}"${S.g === k ? " selected" : ""}>${h(l)}</option>`).join("")}</select></label>` : G.length ? `<span class="ro">${h(G[0][1])}</span>` : ""}
         ${months.length > 1 && S.g !== "cat" ? `<label>기간 <select id="ddP"><option value="">전체</option>${months.map((m) => `<option${S.p === m ? " selected" : ""}>${m}</option>`).join("")}</select></label>` : ""}
-        ${S.g !== "cat" ? `<label class="dd-ck"><input type="checkbox" id="ddC"${S.cum ? " checked" : ""}> 누적</label>` : ""}
-        ${S.pick ? `<button type="button" class="btn sm" id="ddU">${h(S.pick)} 선택 해제</button>` : `${S.g === "cat" ? (sp.cats.some((x) => x.n) ? `<span class="ro dd-tip">막대 아래 = 로드쇼 횟수</span>` : "") : `<span class="ro dd-tip">막대를 누르면 그 기간만 표에</span>`}`}</div>
+        ${S.g !== "cat" && G.length ? `<label class="dd-ck"><input type="checkbox" id="ddC"${S.cum ? " checked" : ""}> 누적</label>` : ""}
+        ${S.pick ? `<button type="button" class="btn sm" id="ddU">${h(S.pick)} 선택 해제</button>` : `${S.g === "cat" ? ((sp.cats || []).some((x) => x.n) ? `<span class="ro dd-tip">막대 아래 = 로드쇼 횟수</span>` : "") : `<span class="ro dd-tip">막대를 누르면 그 기간만 표에</span>`}`}</div>
       <div class="dd-ch">${ddChart()}</div>
       ${ddTable()}
       ${sp.note ? `<p class="dd-note">${h(sp.note)}</p>` : ""}</aside>`;
@@ -1912,7 +1934,7 @@ const Dash = (() => {
     ZQ.Z.forEach((z) => {
       if (!z.rc.card) return;
       const cell = A.cells.find((x) => x[0] === z.r + 1 && x[1] >= z.c && x[1] < z.c1 && String(x[2] || "").trim()); if (!cell || !NUMRE.test(String(cell[2]).trim())) return;
-      const k = kb && kb.items.find((it) => it.l === ZQ.txt(z.r, z.c)), dl = k && KC ? kDelta(k, KC.get(kb.id, k.l)) : null;
+      const k = kb && kb.items.find((it) => it.l === ZQ.txt(z.r, z.c)), dl = k && KC ? kDelta(k, KC.get(kb, k.l)) : null;
       KV.set(cell[0] + ":" + cell[1], { cell, dl });
     });
     const inCard = (r, c) => { const z = ZQ.at(r, c); return !!(z && z.rc.card); };

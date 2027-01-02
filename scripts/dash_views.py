@@ -106,6 +106,90 @@ class Sh:
         return None
 
 
+# ── 해가 바뀐 뒤(사용자 요청 2027-01-02: '2027년도 실적도 기록할 수 있도록 기존 시트·표에 열·행을 추가') ─────────────
+# 2026년 시트(현금기준 수익·월별 실적·마케팅 등) 안에 '2027년 …' 제목의 묶음을 아래로 이어 붙였다. 시트를 연도별 조각으로 나눠 같은 함수로 읽고,
+# 기준일의 해(기준연도)를 먼저, 다른 해는 쪽 위 연도 단추(tabs)로. 내년에 2028년 묶음을 같은 꼴로 더해도 그대로 읽힌다.
+class _Ws:
+    """시트의 r0행부터를 1행으로 보는 칸 읽기."""
+    def __init__(self, ws, off): self._ws, self._off = ws, off
+    def cell(self, r, c): return self._ws.cell(r + self._off, c)
+
+
+def sub_sheet(s, r0, r1):
+    o = s.__class__.__new__(s.__class__)
+    o.__dict__.update(s.__dict__)
+    d = r0 - 1
+    o.ws, o.maxr = _Ws(s.ws, d), r1 - d
+    o.hr = {r - d for r in s.hr if r0 <= r <= r1}
+    o.anchor = {(r - d, c): (a[0] - d, *a[1:]) for (r, c), a in s.anchor.items() if r0 <= r <= r1}
+    return o
+
+
+def base_year(ctx):
+    y = (ctx.get("asof") or "")[:4]
+    return int(y) if y.isdigit() else None
+
+
+def year_parts(s, title):
+    """{연도: 그 해 묶음}. 첫 묶음의 해는 시트 이름, 다음 묶음은 'YYYY년 <title>' 제목 줄부터."""
+    m = re.search(r"(20\d\d)", s.ws.title)
+    y0 = int(m.group(1)) if m else None
+    at = []
+    for r in range(1, s.maxr + 1):
+        for c in (1, 2, 3):
+            x = re.match(rf"^(20\d\d)년 (?:{title})", (s.t(r, c) or "").strip())
+            if x and int(x.group(1)) != y0: at.append((r, int(x.group(1)))); break
+    if not at: return {y0: s}
+    out = {y0: sub_sheet(s, 1, at[0][0] - 1)}
+    for (r, y), nx in zip(at, at[1:] + [(s.maxr + 1, None)]): out[y] = sub_sheet(s, r, nx[0] - 1)
+    return out
+
+
+def has_rows(blocks):
+    """표에 행이 하나라도 있나."""
+    def w(bs):
+        for b in bs:
+            if b.get("t") == "row": yield from w(b["blocks"])
+            else: yield b
+    return any(b.get("rows") or any(x.get("rows") for x in b.get("secs") or []) for b in w(blocks) if b.get("t") == "table" and b.get("y"))
+
+
+def year_tabs(ctx, ys, fn):
+    """연도마다 fn(y)로 블록을 만들어 한 쪽으로. 기준연도만 있으면 단추 없이 그대로. 기준연도 뒤의 해는 적은 것이 있을 때만."""
+    Y = base_year(ctx)
+    if Y not in ys: Y = max([y for y in ys if Y is None or y <= Y] or ys)
+    got = []
+    for y in [Y] + sorted((y for y in ys if y != Y), reverse=True):
+        blocks = fn(y)
+        for b in blocks:
+            for x in (b["blocks"] if b.get("t") == "row" else [b]):
+                if x.get("t") == "table": x["y"] = str(y)
+        if y <= Y or has_rows(blocks): got.append((y, blocks))
+    if len(got) == 1:
+        for b in got[0][1]: b.pop("y", None)
+        return got[0][1]
+    return [{"t": "tabs", "id": "ytab", "l": "연도", "sel": str(Y), "items": [{"k": str(y), "l": f"{y}년", "blocks": bl} for y, bl in got]}]
+
+
+def by_year(title, fn):
+    def go(s, ctx):
+        P = year_parts(s, title)
+        return year_tabs(ctx, list(P), lambda y: fn(P[y], ctx, y))
+    return go
+
+
+def cut_years(s, ctx, hr, ys, cn, n=1100):
+    """연도 열 중 기준연도 뒤의 해는 적은 것이 있을 때만(이름 열 cn 이 '검증'·환율인 줄은 안 셈)."""
+    Y = base_year(ctx)
+    return [(y, c) for y, c in ys if Y is None or int(y) <= Y
+            or any(s.n(r, c) for r in range(hr + 1, min(s.maxr, hr + n) + 1) if s.t(r, cn) not in (None, "검증") and "환율" not in s.t(r, cn))]
+
+
+def last_year(rows, yl, pre="y"):
+    """값이 있는 가장 최근 해(새해 첫날처럼 올해 칸이 비어 있으면 지난해) — 표 정렬·휴대폰 카드 금액."""
+    return next((y for y in reversed(yl) if any(r["c"].get(f"{pre}{y}") for r in rows)), yl[-1])
+
+
 def scan_end(s, r, c, stop=("합계", "전체 건수", "총합")):
     """r행부터 c열이 빌 때까지(또는 합계 행에서) — 마지막 행 번호."""
     last = r - 1
@@ -201,18 +285,36 @@ MONTHS = [f"{i}월" for i in range(1, 13)]
 ASSETS = ["PE", "PC", "RE", "Infra", "기타(혼합자산)", "장외주식 중개"]
 
 
+CASH_T, MON_T, MK_T = "현금기준 수익", "GIS PA수수료 수익", "주요 마케팅 펀드 리스트"      # 연도 묶음 제목
+CASH_M = re.compile(r"^(?:20\d\d년 )?(\d{1,2})월 부서별 수익")
+
+
+def mon_sum(s):
+    """월별 실적 2027년 묶음의 월별 합계 표 머리글 행('월별' · '약정·보수 건수'). 2026년 묶음에는 없음."""
+    return next((r for r in range(1, 12) if (s.t(r, 3) or "") == "월별" and (s.t(r, 4) or "").startswith("약정·보수 건수")), None)
+
+
 def monthly_from_sources(ctx):
     """월별 Cash(현금기준 'N월 부서별 수익') · 발생(월별 실적 C='N월'의 K 합) — 대시보드 시트 수식과 같은 계산, 1월~기준월."""
     wb = ctx.get("wb")
     if not wb or "2026 현금기준 수익" not in wb.sheetnames or "2026년 월별 실적" not in wb.sheetnames: return None
-    c, m = Sh(wb["2026 현금기준 수익"]), Sh(wb["2026년 월별 실적"])
+    Y = base_year(ctx)
+    C, M = year_parts(Sh(wb["2026 현금기준 수익"]), CASH_T), year_parts(Sh(wb["2026년 월별 실적"]), MON_T)
+    if Y not in C or Y not in M: Y = min(C)
+    c, m = C[Y], M[Y]
     cash, acc = {}, {}
     for r in range(1, c.maxr + 1):
-        x = re.match(r"^(\d{1,2})월 부서별 수익", c.t(r, 1) or "")
+        x = CASH_M.match(c.t(r, 1) or "")
         if x: cash[int(x.group(1))] = (c.n(r, 11) or 0) / 1e8
-    for r in range(6, min(m.maxr, 76) + 1):
-        x = re.match(r"^(\d{1,2})월$", m.t(r, 3) or "")
-        if x: acc[int(x.group(1))] = acc.get(int(x.group(1)), 0) + (m.n(r, 11) or 0) / 1e8
+    mh = mon_sum(m)
+    if mh:                                                                   # 2027년 묶음: 월별 합계 표(억원)
+        for r in range(mh + 1, mh + 13):
+            x = re.match(r"^(\d{1,2})월$", m.t(r, 3) or "")
+            if x: acc[int(x.group(1))] = m.n(r, 11) or 0
+    else:
+        for r in range(6, min(m.maxr, 76) + 1):
+            x = re.match(r"^(\d{1,2})월$", m.t(r, 3) or "")
+            if x: acc[int(x.group(1))] = acc.get(int(x.group(1)), 0) + (m.n(r, 11) or 0) / 1e8
     try: last = int((ctx.get("asof") or "")[5:7])
     except ValueError: last = 12
     ms = list(range(1, max(1, last) + 1))
@@ -396,19 +498,20 @@ def v_check(s, ctx):
 
 # ── 2026 현금기준 수익 ────────────────────────────────────────────────────────
 
-def v_cash(s, ctx):
-    H = {s.t(1, c): c for c in range(1, s.maxc + 1) if s.t(1, c)}
+def v_cash(s, ctx, y=2026):
+    hr = next((r for r in range(1, 6) if s.t(r, 1) == "입금결의일"), 1)
+    H = {s.t(hr, c): c for c in range(1, s.maxc + 1) if s.t(hr, c)}
     need = ["입금결의일", "수익인식일", "운용사명", "펀드명", "보수 유형", "전략", "글로벌상품영업부"]
     for k in need:
         if k not in H: raise ValueError(f"머리글 '{k}' 없음")
     cA, cB, cC, cD, cE, cF, cK = (H[k] for k in need)
-    cH = H.get("입금 금액(원)"); cL = H.get("금융상품영업부"); cM = H.get("2026년 발생분 수익인식"); cN = H.get("비고")
+    cH = H.get("입금 금액(원)"); cL = H.get("금융상품영업부"); cM = H.get(f"{y}년 발생분 수익인식"); cN = H.get("비고")
     cI = H.get("기관"); cJ = H.get("RM")
     secs, cur, tot = [], [], None
     months = []
-    for r in s.rows(2):
+    for r in s.rows(hr + 1):
         a = s.t(r, cA) or ""
-        m = re.match(r"^(\d{1,2})월 부서별 수익", a)
+        m = CASH_M.match(a)
         if m:
             mv = s.n(r, cK) or 0
             months.append((int(m.group(1)), mv))
@@ -417,7 +520,7 @@ def v_cash(s, ctx):
             sec["s"] = f"{len(cur)}건" if cur else "없음"
             secs.append(sec); cur = []
             continue
-        if a.startswith("부서별 연간 총 합계"):
+        if re.match(r"^(?:20\d\d년 )?부서별 연간 총 합계", a):
             tot = {"l": a, "c": {"k": s.n(r, cK), "m": s.n(r, cM) if cM else None}}
             break
         gp, amt = s.t(r, cC), s.n(r, cK)
@@ -440,28 +543,68 @@ def v_cash(s, ctx):
     fx = [r for r in allrows if r["c"]["st"] == "환차손익"]
     blocks = [{"t": "kpis", "id": "k", "items": [
         kpi("연간 수익 합계", ytot / 1e8, "n2", "억원", f"{len(allrows)}건 · 글로벌상품영업부"),
-        kpi("미수금", sum(r["c"].get("k", 0) for r in mi) / 1e8, "n2", "억원", f"{len(mi)}건 · 입금결의일 없음", tone="warn"),
+        kpi("미수금", sum(r["c"].get("k", 0) for r in mi) / 1e8, "n2", "억원", f"{len(mi)}건" + (" · 입금결의일 없음" if mi else ""), tone="warn" if mi else None),
         kpi("환차손익", sum(r["c"].get("k", 0) for r in fx) / 1e8, "n2", "억원", f"{len(fx)}건"),
         kpi("월평균", ytot / max(1, len([1 for _, v in months if v])) / 1e8, "n2", "억원", "수익 있는 달 기준"),
     ]}]
-    blocks.append({"t": "col", "id": "m", "title": "월별 수익", "sub": "억원 · 월별 부서별 수익", "cats": [f"{m}월" for m, _ in months],
+    if y != 2026:                                                              # 2027년 묶음부터: 아직 오지 않은 빈 달 줄은 빼고, 적은 것이 없으면 차트도 없이
+        lm = int(ctx["asof"][5:7]) if y == base_year(ctx) else 12
+        secs = [x for x in secs if x["rows"] or int(x["h"][:-1]) <= lm] if allrows else []
+    if secs: blocks.append({"t": "col", "id": "m", "title": "월별 수익", "sub": "억원 · 월별 부서별 수익", "cats": [f"{m}월" for m, _ in months],
                    "series": [{"n": "수익", "v": [v / 1e8 for _, v in months]}], "f": "eok1"})
     cols = [col("b", "수익인식일", "date"), col("a", "입금결의일", "date"), col("gp", "운용사"), col("fd", "펀드"),
             col("ty", "보수 유형", "tag"), col("sr", "전략", "tag"), col("k", "수익(원)", "won", sum=1),
             col("st", "구분", "tag", tone={"수취": "ok", "미수금": "warn", "환차손익": "info", "상계": "muted"}),
-            col("h", "입금 금액(원)", "won", d=1), col("l", "금융상품영업부", "won", d=1), col("m", "2026년 발생분 수익인식", "won", d=1),
+            col("h", "입금 금액(원)", "won", d=1), col("l", "금융상품영업부", "won", d=1), col("m", f"{y}년 발생분 수익인식", "won", d=1),
             col("i", "기관", d=1), col("j", "RM", d=1), col("n", "비고")]
     b = {"t": "table", "id": "cash", "title": "입금·수익 내역", "sub": "월별 · 단위 원", "cols": cols, "secs": secs,
          "card": {"title": "gp", "sub": ["fd", "ty"], "amt": "k", "meta": ["b"], "chips": ["st", "sr"]},
          "filters": ["st", "sr", "ty"], "keep": ["k"]}
-    if tot: b["foot"] = [tot]
-    blocks.append(drop_empty_cols(b))
+    if tot and secs: b["foot"] = [tot]
+    if not secs: b["empty"] = f"{y}년 수익 내역이 아직 없습니다."
+    blocks.append(drop_empty_cols(b) if secs else b)
     return blocks
 
 
 # ── 2026년 월별 실적(발생기준) ───────────────────────────────────────────────
 
-def v_monthly(s, ctx):
+def mon_list(s, y):
+    """2027년 묶음(사용자 요청 2027-01-02): 약정내역 그 해 열에서 자동으로 채워지는 목록 → 달별 묶음. 합계는 월별 합계 표에서. 모양은 2026년 묶음과 같게."""
+    mh = mon_sum(s)
+    hr = next(r for r in range(mh + 1, s.maxr + 1) if s.t(r, 3) == "월별" and s.t(r, 4) == "운용사")
+    H = {(s.t(hr, c) or "").replace("\n", ""): c for c in range(3, 16)}
+    def hc(k): return next(c for t, c in H.items() if t.startswith(k))
+    C = {"fd": hc("펀드명"), "lp": hc("기관명"), "cy": hc("통화"), "am": hc("총 약정금액"), "us": hc("USD 환산"), "fu": hc("발생수수료(USD"), "fk": hc("발생수수료(KRW"),
+         "ca": hc("인식분"), "rt": hc("수수료율"), "nt": hc("비고")}
+    by = {}
+    for r in s.rows(hr + 1):
+        m, gp = s.t(r, 3), s.t(r, 4)
+        if not m or not gp: continue
+        fd = s.t(r, C["fd"])
+        f = by.setdefault(m, {}).setdefault((gp, fd), {"gp": gp, "fd": fd, "_lp": [], "fk": 0, "ca": 0})
+        f["_lp"].append({"lp": s.t(r, C["lp"]), "cy": s.t(r, C["cy"]), "am": s.n(r, C["am"]), "us": s.n(r, C["us"]), "fu": s.n(r, C["fu"]),
+                         "rt": s.n(r, C["rt"]) if s.n(r, C["rt"]) is not None else s.t(r, C["rt"]), "nt": s.t(r, C["nt"])})
+        f["fk"] += s.n(r, C["fk"]) or 0; f["ca"] += s.n(r, C["ca"]) or 0
+    secs, grand = [], []
+    for r in range(mh + 1, hr):
+        m = s.t(r, 3) or ""
+        if re.match(r"^(\d{1,2}월|기타)$", m):
+            if by.get(m):
+                secs.append({"h": m, "rows": list(by[m].values()), "foot": [
+                    {"l": "합계 (USD)", "c": {"us": s.n(r, 9), "fu": s.n(r, 10)}},
+                    {"l": "합계 (억원)", "c": {"fk": (s.n(r, 11) or 0) * 1e8 or None, "ca": (s.n(r, 12) or 0) * 1e8 or None}}]})
+        elif m.startswith(("총 계", "신규펀드")):
+            if "USD" in m: grand.append({"l": m, "c": {"us": s.n(r, 9), "fu": s.n(r, 10)}})
+            else: grand.append({"l": m, "c": {"us_e": s.n(r, 9), "fk": (s.n(r, 11) or 0) * 1e8 or None, "ca": (s.n(r, 12) or 0) * 1e8 or None}})
+    return secs, grand
+
+
+def v_monthly(s, ctx, y=2026):
+    secs, grand = mon_list(s, y) if mon_sum(s) else mon_rows(s)
+    return mon_blocks(s, y, secs, grand)
+
+
+def mon_rows(s):
     h = s.find(lambda x: x.strip() == "월별", 1, 15)
     if not h: raise ValueError("머리글 '월별' 없음")
     hr, cm = h
@@ -497,7 +640,7 @@ def v_monthly(s, ctx):
             else: grand.append({"l": k, "c": {"us_e": s.n(r, cUS), "fk": (s.n(r, cFK) or 0) * 1e8 or None, "ca": (s.n(r, cCA) or 0) * 1e8 or None,
                                                "fu_e": s.n(r, cFU) if "신규" in k else None}})
             continue
-        if (s.t(r, cm + 1) or "").startswith("2026년 Retainer") or (s.t(r, cm) or "").startswith("2026년 Retainer"):
+        if any(re.match(r"^20\d\d년 Retainer", s.t(r, c) or "") for c in (cm, cm + 1)):
             break
         if lab.startswith("합계(단위"):
             if fund: funds.append(fund); fund = None
@@ -524,7 +667,10 @@ def v_monthly(s, ctx):
             fund = {"_k": (m, lab, fd), "gp": lab, "fd": fd, "_lp": [lp], "fk": fk or 0, "ca": ca or 0}
     if fund: funds.append(fund)
     flush()
+    return secs, grand
 
+
+def mon_blocks(s, y, secs, grand):
     out_secs = []
     for sec in secs:
         rows = []
@@ -560,21 +706,25 @@ def v_monthly(s, ctx):
     if gu or ge:
         blocks.append({"t": "kpis", "id": "k", "items": [x for x in [
             kpi("발생 수수료", (ge["c"].get("fk") or 0) / 1e8, "n2", "억원", f"USD {gu['c'].get('fu', 0):,.2f}" if gu else None) if ge else None,
-            kpi("Cash 수취분", (ge["c"].get("ca") or 0) / 1e8, "n2", "억원", "발생분 중 2026 수취") if ge else None,
+            kpi("Cash 수취분", (ge["c"].get("ca") or 0) / 1e8, "n2", "억원", f"발생분 중 {y} 수취") if ge else None,
             kpi("약정(USD 환산)", (gu["c"].get("us") or 0) / 1e6, "n0", "USD M", "판매금액") if gu else None,
             kpi("신규펀드 기준", (nu["c"].get("us") or 0) / 1e6, "n0", "USD M", f"발생 USD {nu['c'].get('fu', 0):,.2f}") if nu else None,
         ] if x]})
     foot = [{"l": g["l"], "c": {k: v for k, v in g["c"].items() if k in ("us", "fu", "fk", "ca") and v}} for g in grand if g["l"].startswith("총 계")]
-    blocks.append({"t": "table", "id": "mon", "title": "월별 발생 실적", "sub": "펀드별 묶음 · 눌러서 기관별 보기", "cols": cols, "secs": out_secs,
-                   "card": {"title": "fd", "sub": ["gp", "lp"], "amt": "fk", "meta": ["fu"], "chips": ["cy", "nt"]},
-                   "filters": ["gp"], "foot": [f for f in foot if f["c"]]})
+    b = {"t": "table", "id": "mon", "title": "월별 발생 실적", "sub": "펀드별 묶음 · 눌러서 기관별 보기", "cols": cols, "secs": out_secs,
+         "card": {"title": "fd", "sub": ["gp", "lp"], "amt": "fk", "meta": ["fu"], "chips": ["cy", "nt"]},
+         "filters": ["gp"], "foot": [f for f in foot if f["c"]]}
+    if not out_secs: b["empty"] = f"{y}년 발생 실적이 아직 없습니다."
+    blocks.append(b)
     # Retainer Fee 목록
-    rt = s.find(lambda x: x.strip().startswith("2026년 Retainer"))
+    rt = s.find(lambda x: x.strip().startswith(f"{y}년 Retainer"))
     if rt:
         r, c = rt
         rr = r + 2
         while rr <= s.maxr and s.v(rr, c) is not None: rr += 1
-        blocks.append(generic_table(s, r + 1, r + 2, rr - 1, c, c + 4, title="2026년 Retainer Fee 목록", tid="ret"))
+        b = generic_table(s, r + 1, r + 2, rr - 1, c, c + 4, title=f"{y}년 Retainer Fee 목록", tid="ret")
+        b["rows"] = [x for x in b["rows"] if len(x["c"]) > 1]                    # 번호만 있는 빈 줄
+        if b["rows"] or y == 2026: blocks.append(b)
     # 자동 반영 영역(내용이 있을 때만)
     au = s.find(lambda x: "신규 약정 자동 반영" in x)
     if au:
@@ -724,6 +874,7 @@ def v_commit(s, ctx, kpi_sheet=False):
             yrs.append((m.group(1), c))
         c += 1
     if not yrs: raise ValueError("연도 열 없음")
+    yrs = cut_years(s, ctx, hr + 2, yrs, C["lp"])
     # 상태 범례
     legend = {}
     for r in range(1, hr):
@@ -735,12 +886,16 @@ def v_commit(s, ctx, kpi_sheet=False):
     st_cols = [C["ab"], C["fn"]]
     rows, foot = [], []
     for r in s.rows(hr + 2):
-        if (s.t(r, C["ab"]) or "") == "합계" or (s.t(r, C["fn"]) or "") == "합계":
+        if not foot and ((s.t(r, C["ab"]) or "") == "합계" or (s.t(r, C["fn"]) or "") == "합계"):
             foot.append({"l": "합계(가능성 있는 기관 포함)", "c": {f"u{y}": s.n(r, c) for y, c in yrs} | {f"f{y}": s.n(r, c + 1) for y, c in yrs}})
+            continue
+        if (s.t(r, 1) or "").startswith("▼"):
+            if foot and "추가 입력" in s.t(r, 1): continue
             break
-        if (s.t(r, 1) or "").startswith("▼"): break
         lp, gp = s.t(r, C["lp"]), s.t(r, C["gp"])
         if not lp and not gp: continue
+        # '합계' 줄 아래 '▼ 추가 입력 영역'의 행도 엑셀 합계에 들어 있다 → 앱 목록에도(2027-01-02). 사이의 메모 줄은 기관·운용사·펀드가 다 있지 않아 걸러짐
+        if foot and not (lp and gp and (s.t(r, C["ab"]) or s.t(r, C["fn"]))): continue
         c_ = {k: s.v(r, cc) for k, cc in C.items() if cc}
         for y, cc in yrs:
             u, f, rt = s.n(r, cc), s.n(r, cc + 1), s.n(r, cc + 2)
@@ -802,7 +957,7 @@ def v_kpi(s, ctx):
     secs = kpi_sections(s)
     sub = s.t(2, 1) or s.t(2, 2)
     try:
-        return kpi_by_year(secs, sub)
+        return kpi_by_year(secs, sub, base_year(ctx))
     except Exception as e:  # noqa: BLE001
         print(f"  경고 — KPI 실적 요약 연도별 정리 실패({e}) → 절 순서대로 표시")
     blocks = [{"t": "notes", "items": [sub]}] if sub else []
@@ -813,7 +968,7 @@ def v_kpi(s, ctx):
     return blocks
 
 
-def kpi_by_year(secs, sub):
+def kpi_by_year(secs, sub, Y=None):
     def ck(b, *keys):
         for c in b["cols"]:
             lab = c["l"].replace(" ", "")
@@ -833,7 +988,7 @@ def kpi_by_year(secs, sub):
     yrs = {}
     for r in s1["rows"]:
         y = r["c"].get(K["y"])
-        if isinstance(y, int): yrs[y] = {"k": r["c"]}
+        if isinstance(y, int) and (Y is None or y <= Y): yrs[y] = {"k": r["c"]}      # 기준연도 뒤의 해(지난해 대시보드를 다시 볼 때)는 뺀다
     if not yrs: raise ValueError("연도 행 없음")
     for r in (s2["rows"] if s2 else []):
         y = r["c"].get(R["y"])
@@ -864,31 +1019,32 @@ def kpi_by_year(secs, sub):
         k, rv = yrs[y]["k"], yrs[y].get("r") or {}
         g = lambda key: k.get(K[key]) if K.get(key) else None
         cards = [kpi("판매규모 (KPI 보고)", g("kj"), "n2", "조원",
-                     s=" · ".join(x for x in [f"목표 {f2(g('tg'))}조원", f"달성률 {pc(g('kr'))}", f"USD {g('ku'):,.2f}M" if isinstance(g("ku"), (int, float)) else ""] if x),
+                     s=" · ".join(x for x in [f"목표 {f2(g('tg'))}조원" if isinstance(g("tg"), (int, float)) else "목표 미정", f"달성률 {pc(g('kr'))}" if isinstance(g("kr"), (int, float)) or isinstance(g("tg"), (int, float)) else "", f"USD {g('ku'):,.2f}M" if isinstance(g("ku"), (int, float)) else ""] if x),
                      pct=g("kr"), tone=tone(g("kr"))),
                  kpi("약정 실적", g("cj"), "n2", "조원",
                      s=" · ".join(x for x in [f"USD {g('cu'):,.2f}M" if isinstance(g("cu"), (int, float)) else "", f"목표 대비 {pc(g('cr'))}" if g("cr") is not None else ""] if x) or None),
-                 kpi("신규 PA", g("pa"), "n0", "건", s=f"목표 {g('pt')}건 · 달성률 {pc(g('pr'))}", pct=g("pr"), tone=tone(g("pr")))]
+                 kpi("신규 PA", g("pa"), "n0", "건", s=f"목표 {g('pt')}건 · 달성률 {pc(g('pr'))}" if isinstance(g("pt"), (int, float)) else "목표 미정", pct=g("pr"), tone=tone(g("pr")))]
         if rv:
             rt, rr = rv.get(R.get("tg")) if R.get("tg") else None, rv.get(R.get("r")) if R.get("r") else None
             cards.append(kpi("수익 (현금기준)", rv.get(R["v"]), "n2", "억원",
                              s=(f"목표 {f2(rt)}억원 · 달성률 {pc(rr)}" if isinstance(rt, (int, float)) else (f"목표 {rt}" if rt else None)),
                              pct=rr if isinstance(rr, (int, float)) else None, tone=tone(rr)))
         blocks = [{"t": "kpis", "id": f"k{y}", "items": cards}]
-        why = [x for x in [g("nt"), ("수익: " + str(rv.get(R["nt"]))) if rv and R.get("nt") and rv.get(R["nt"]) else None] if x]
+        why = [x for x in [re.sub(r" · 목표는 대시보드_설정.*?직접 입력", "", str(g("nt"))) if g("nt") else None, ("수익: " + str(rv.get(R["nt"]))) if rv and R.get("nt") and rv.get(R["nt"]) else None] if x]
         if why: blocks.append({"t": "notes", "title": "제출 근거", "items": why})
         blocks += per[y]
         items.append({"k": str(y), "l": f"{y}년", "blocks": blocks})
 
     ys = sorted(yrs)
     gk = lambda y, key: yrs[y]["k"].get(K[key]) if K.get(key) else None
+    gn = lambda y, key: gk(y, key) if isinstance(gk(y, key), (int, float)) else 0       # 차트 값('미정'은 막대 없음)
     out = [{"t": "notes", "items": [sub]}] if sub else []
     out.append({"t": "row", "blocks": [
         {"t": "col", "id": "ysale", "title": "판매규모", "sub": "조원 · 목표 vs KPI 보고 vs 약정 실적", "cats": [str(y) for y in ys], "f": "n2",
-         "series": [{"n": "목표", "v": [gk(y, "tg") or 0 for y in ys]}, {"n": "KPI 보고", "v": [gk(y, "kj") or 0 for y in ys]},
-                    {"n": "약정 실적", "v": [gk(y, "cj") or 0 for y in ys]}]},
+         "series": [{"n": "목표", "v": [gn(y, "tg") for y in ys]}, {"n": "KPI 보고", "v": [gn(y, "kj") for y in ys]},
+                    {"n": "약정 실적", "v": [gn(y, "cj") for y in ys]}]},
         {"t": "col", "id": "ypa", "title": "신규 PA", "sub": "건 · 목표 vs 실적", "cats": [str(y) for y in ys], "f": "n0",
-         "series": [{"n": "목표", "v": [gk(y, "pt") or 0 for y in ys]}, {"n": "실적", "v": [gk(y, "pa") or 0 for y in ys]}]}]})
+         "series": [{"n": "목표", "v": [gn(y, "pt") for y in ys]}, {"n": "실적", "v": [gn(y, "pa") for y in ys]}]}]})
     rows = []
     for y in sorted(yrs, reverse=True):
         c = {"y": y, "tg": gk(y, "tg"), "kj": gk(y, "kj"), "kr": gk(y, "kr"), "cj": gk(y, "cj"), "pt": gk(y, "pt"), "pa": gk(y, "pa"), "pr": gk(y, "pr")}
@@ -942,10 +1098,20 @@ def kpi_sections(s):
 # ── 2026년 계약서 ────────────────────────────────────────────────────────────
 
 def v_contract(s, ctx):
+    """2026년부터 한 목록(사용자 요청 2027-01-02로 아래로 늘림) — '연도' 열로 나눈다. 날짜가 없는 계약(협의중 등)은 기준연도 쪽에."""
     h = s.find(lambda x: x.strip() == "계약 상대방", 1, 10)
     if not h: raise ValueError("머리글 '계약 상대방' 없음")
     hr, cC = h
+    cY = next((c for c in range(cC, cC + 12) if s.t(hr, c) == "연도"), None)
+    Y = base_year(ctx)
+    of = lambda r: int(s.n(r, cY)) if s.n(r, cY) else Y
+    ys = sorted({2026} | {of(r) for r in range(hr + 1, s.maxr + 1) if s.v(r, cC) is not None} | {Y}) if cY and Y else [2026]
+    return year_tabs(ctx, ys, lambda y: contract_year(s, hr, cC, y, (lambda r: of(r) == y) if len(ys) > 1 else (lambda r: True)))
+
+
+def contract_year(s, hr, cC, y, mine):
     cB = cC - 1
+    c0 = next((c for c in range(cB + 10, cB + 45) if (s.t(hr - 1, c) or "").startswith(f"{y}년 집계")), cB + 10)      # 그 해 집계 표 첫 열
     H = {}
     for c in range(cB, cB + 10):
         if c in s.hc: continue
@@ -956,18 +1122,21 @@ def v_contract(s, ctx):
     for c, t in H.items():
         for k, v in keys.items():
             if t.startswith(k) and v not in cmap.values(): cmap[c] = v
-    rows = []
+    rows, gap = [], 0
     for r in s.rows(hr + 1):
         if s.v(r, cC) is None and s.v(r, cB) is None:
-            if s.empty(r, cB, cB + 9): break
+            gap += 1
+            if gap > 30: break                  # 빈 줄을 두고 아래에 이어 적어도 빠지지 않게(목록 칸 전체를 본다)
             continue
+        gap = 0
+        if not mine(r): continue
         c_ = {v: s.v(r, c) for c, v in cmap.items()}
         if c_.get("fe") == 0: c_["fe"] = None
         rows.append({"c": {k: v for k, v in c_.items() if v is not None}})
     # 집계(체결완료(KPI 관련O)…)
     cnt = {}
     for r in range(hr, hr + 8):
-        for c in range(cB + 10, cB + 25):
+        for c in range(c0, c0 + 8):
             t = s.t(r, c)
             if t and (t.startswith("체결완료") or t in ("진행중", "협의중")) and s.n(r, c + 1) is not None:
                 cnt[t] = s.n(r, c + 1)
@@ -976,7 +1145,7 @@ def v_contract(s, ctx):
     if cnt:
         blocks.append({"t": "kpis", "id": "k", "items": [kpi(k, v, "n0", "건", tone=tone.get(k)) for k, v in cnt.items()]})
     # 자산군 × 상태
-    mx = s.find(lambda x: x.strip() == "체결완료", hr, hr + 2, cB + 10, cB + 20)
+    mx = s.find(lambda x: x.strip() == "체결완료", hr, hr + 2, c0, c0 + 4)
     if mx:
         r, c = mx
         rr = r + 1
@@ -991,7 +1160,7 @@ def v_contract(s, ctx):
 
 # ── 2026년 주요 마케팅 펀드 리스트 ───────────────────────────────────────────
 
-def v_marketing(s, ctx):
+def v_marketing(s, ctx, y=2026):
     h = s.find(lambda x: x.strip() == "GP", 1, 10, 1, 4)
     if not h: raise ValueError("머리글 'GP' 없음")
     hr, cB = h
@@ -1004,7 +1173,7 @@ def v_marketing(s, ctx):
                 if t.startswith(k): return c
         return None
     cAC, cFD, cCY, cKD = hc("Asset"), hc("Fund"), hc("통화"), hc("구분")
-    cBP, cSM, cFU, cFE, cST, cRC, cUR = hc("Fee Rate"), hc("판매금액"), hc("2026 발생수익(USD"), hc("2026 발생수익(억"), hc("상태"), hc("2026 인식"), hc("미인식")
+    cBP, cSM, cFU, cFE, cST, cRC, cUR = hc("Fee Rate"), hc("판매금액"), hc(f"{y} 발생수익(USD"), hc(f"{y} 발생수익(억"), hc("상태"), hc(f"{y} 인식"), hc("미인식")
     secs, cur, secname, foot = [], [], "주요 펀드", []
     allfoot = []
     r = hr + 1
@@ -1029,6 +1198,7 @@ def v_marketing(s, ctx):
             else: foot.append(row)
             i += 2 if cm is not None else 1; continue
         if (b.startswith("※")): i += 1; continue
+        if b == "목록 외" and not (s.n(r, cSM) or s.n(r, cFU) or s.n(r, cRC)): i += 2; continue   # 목록에 없는 약정을 모으는 자동 줄 — 비었으면 안 보임
         if kd == "로드쇼" and s.t(r, cFD):
             nr = rows_iter[i + 1] if i + 1 < len(rows_iter) else None
             cm = [s.n(nr, c) or 0 for c in mcols] if nr and (s.t(nr, cKD) or "") == "약정" else [0] * len(mcols)
@@ -1042,27 +1212,37 @@ def v_marketing(s, ctx):
         i += 1
     if cur or foot: secs.append({"h": secname, "rows": cur, "foot": foot})
     for sec in secs: sec["s"] = f"{len(sec['rows'])}개 펀드"
-    notes = [s.t(r, cB) for r in s.rows(1) if (s.t(r, cB) or "").startswith("※")]
+    notes = [s.t(r, cB) for r in s.rows(1) if (s.t(r, cB) or "").startswith("※") and not re.search(r"입력하면|목록에 적지 않은", s.t(r, cB))]   # 엑셀 쓰는 법은 앱에 안 보임
     cols = [col("gp", "GP"), col("fd", "Fund Name"), col("ac", "자산군", "tag"), col("cy", "통화", "tag"),
             col("mo", "월별 로드쇼·약정", "months"), col("nrs", "로드쇼 횟수", "n0", sum=1, d=1), col("fe", "Fee(bp)", "n1"),
-            col("sm", "판매(mil)", "n1", sum=1), col("fu", "2026 발생(USD)", "usd", sum=1, d=1), col("fk", "발생(억)", "eok", sum=1),
-            col("rc", "2026 인식(억)", "wk", sum=1), col("ur", "미인식(억)", "eok", sum=1), col("st", "상태", "tag")]
+            col("sm", "판매(mil)", "n1", sum=1), col("fu", f"{y} 발생(USD)", "usd", sum=1, d=1), col("fk", "발생(억)", "eok", sum=1),
+            col("rc", f"{y} 인식(억)", "wk", sum=1), col("ur", "미인식(억)", "eok", sum=1), col("st", "상태", "tag")]
     tot = allfoot[0]["c"] if allfoot else {}
     blocks = [{"t": "kpis", "id": "k", "items": [
         kpi("판매금액", (tot.get("sm") or 0), "n0", "USD M", "펀드 통화 mil 합계"),
-        kpi("2026 발생", tot.get("fk") or 0, "n2", "억원", f"USD {tot.get('fu') or 0:,.2f}"),
-        kpi("2026 인식", (tot.get("rc") or 0) / 1e8, "n2", "억원", "Cash+미수금"),
+        kpi(f"{y} 발생", tot.get("fk") or 0, "n2", "억원", f"USD {tot.get('fu') or 0:,.2f}"),
+        kpi(f"{y} 인식", (tot.get("rc") or 0) / 1e8, "n2", "억원", "Cash+미수금"),
         kpi("미인식", tot.get("ur") or 0, "n2", "억원", "발생 − 인식", tone="warn"),
         kpi("로드쇼", sum(tot.get("mo", {}).get("rs") or [0]), "n0", "회", f"{sum(len(x['rows']) for x in secs)}개 펀드"),
     ]}]
+    if not any(x["rows"] for x in secs): secs, allfoot, notes = [], [], []
     blocks.append({"t": "table", "id": "mk", "title": "펀드 리스트", "sub": "월별 칸: 점 = 로드쇼, 숫자 = 약정(펀드통화 mil)", "cols": cols, "secs": secs,
                    "foot": allfoot, "card": {"title": "fd", "sub": ["gp", "ac"], "amt": "fk", "meta": ["sm"], "chips": ["st", "cy"], "wide": "mo"},
-                   "filters": ["ac", "st"], "mlabels": [m.replace("월", "") for m in MONTHS[:len(mcols)]]})
+                   "filters": ["ac", "st"], "mlabels": [m.replace("월", "") for m in MONTHS[:len(mcols)]]} | ({} if secs else {"empty": f"{y}년 마케팅 펀드 목록이 아직 없습니다."}))
     if notes: blocks.append({"t": "notes", "items": notes})
     return blocks
 
 
 # ── 2026 RFP·RFI ─────────────────────────────────────────────────────────────
+
+def rows_years(s, hr, c0, c1, filled, ctx):
+    """'연도' 열로 나누는 목록(RFP·로드쇼): (행 → 해, 해 목록). 연도 칸이 없는 예전 파일은 나누지 않는다."""
+    cY = next((c for c in range(c0, c1) if (s.t(hr, c) or "").strip() == "연도"), None)
+    Y = base_year(ctx)
+    if not cY or not Y: return (lambda r: 2026), [2026]
+    of = lambda r: int(s.n(r, cY)) if s.n(r, cY) else Y
+    return of, sorted({2026, Y} | {of(r) for r in range(hr + 1, s.maxr + 1) if filled(r)})
+
 
 def v_rfp(s, ctx):
     h = s.find(lambda x: x.strip() == "실시 LP 기관", 1, 30)
@@ -1075,9 +1255,15 @@ def v_rfp(s, ctx):
     keys = [("No", "no"), ("구분", "kd"), ("실시 LP 기관", "lp"), ("LP 담당부서", "dp"), ("자산군", "ac"), ("세부전략", "sr"), ("모집 요건", "rq"),
             ("제출 기한", "dl"), ("요일", "wd"), ("시간", "tm"), ("LP 배포직원", "lpp"), ("KB 배포직원", "kb"), ("기타", "et"), ("제출기관", "sb"), ("선정", "sel")]
     cmap = {H[t]: k for t, k in keys if t in H}
+    cols_ = sorted(cmap)
+    of, ys = rows_years(s, hr, cD, cD + 16, lambda r: any(s.v(r, c) is not None for c in cols_), ctx)
+    return year_tabs(ctx, ys, lambda y: rfp_year(s, hr, cmap, y, (lambda r: of(r) == y) if len(ys) > 1 else (lambda r: True)))
+
+
+def rfp_year(s, hr, cmap, y, mine):
     rows = []
     for r in s.rows(hr + 1):
-        if s.empty(r, cD - 2, cD + 13): continue
+        if all(s.v(r, c) is None for c in cmap) or not mine(r): continue
         c_ = {}
         for c, k in cmap.items():
             x = s.v(r, c)
@@ -1094,15 +1280,24 @@ def v_rfp(s, ctx):
                    + [kpi("선정·결과 기록", len([r for r in rows if r["c"].get("sel")]), "n0", "건", tone="ok")]})
     if ag:
         r, c = ag
-        blocks.append(generic_table(s, r + 1, r + 2, scan_end(s, r + 2, c), c, c + 3, title="자산군별 집계", tid="ag", total_words=("전체 건수",)))
-        nt = s.t(r, c + 4) or s.t(r, c + 5)
+        c1 = next((x for x in range(c + 1, c + 20) if (s.t(r + 1, x) or "").startswith(f"{y} ")), c + 1)                  # '2027 RFI · 2027 RFP · 2027 합계' 열
+        b = generic_table(s, r + 1, r + 2, scan_end(s, r + 2, c), c, c1 + 2, title="자산군별 집계", tid="ag", total_words=("전체 건수",))
+        if c1 > c + 1:
+            gone = {CL(x) for x in range(c + 1, c1)}
+            b["cols"] = [x for x in b["cols"] if x["k"] not in gone]
+            for x in b["rows"] + b.get("foot", []): x["c"] = {k: v for k, v in x["c"].items() if k not in gone}
+        for x in b["cols"]: x["l"] = re.sub(r"^20\d\d ", "", x["l"])
+        if rows or y == 2026: blocks.append(b)
+        nt = s.t(r, c + 4) or s.t(r, c + 5) or next((s.t(r + 1, x) for x in range(c + 4, c + 12) if (s.t(r + 1, x) or "").startswith("※")), None)
+        if nt and blocks[-1] is not b: nt = None
         if nt: blocks[-1]["notes"] = [nt]
     blocks.append({"t": "table", "id": "rf", "title": "RFP·RFI 목록", "sub": "제출 기한 순 · 눌러서 요건·제출기관 보기",
                    "cols": [col("no", "No", "n0"), col("kd", "구분", "tag", tone={"RFP": "info"}), col("lp1", "실시 LP 기관"), col("dp", "LP 담당부서"),
                             col("ac", "자산군", "tag"), col("sr", "세부전략"), col("dl", "제출 기한", "date"), col("wd", "요일", d=1), col("tm", "시간", d=1),
                             col("kb", "KB 배포직원"), col("lpp", "LP 배포직원", d=1), col("rq", "모집 요건", "long", d=1), col("sb", "제출기관", "long", d=1),
                             col("sel", "선정", "long"), col("et", "기타", "long", d=1)],
-                   "rows": rows, "card": {"title": "lp1", "sub": ["dp", "sr"], "meta": ["dl"], "chips": ["kd", "ac"]}, "filters": ["kd", "ac", "kb"]})
+                   "rows": rows, "card": {"title": "lp1", "sub": ["dp", "sr"], "meta": ["dl"], "chips": ["kd", "ac"]}, "filters": ["kd", "ac", "kb"]}
+                  | ({} if rows else {"empty": f"{y}년 RFP·RFI가 아직 없습니다."}))
     return blocks
 
 
@@ -1112,9 +1307,15 @@ def v_roadshow(s, ctx):
     h = s.find(lambda x: x.strip() == "행사내용", 1, 60)
     if not h: raise ValueError("머리글 '행사내용' 없음")
     hr, cE = h
+    of, ys = rows_years(s, hr, cE + 1, cE + 4, lambda r: s.v(r, cE - 1) is not None, ctx)
+    return year_tabs(ctx, ys, lambda y: roadshow_year(s, hr, cE, y, (lambda r: of(r) == y) if len(ys) > 1 else (lambda r: True)))
+
+
+def roadshow_year(s, hr, cE, y, mine):
     cB = cE - 3
     secs = {}
     for r in s.rows(hr + 1):
+        if not mine(r): continue
         m, per, gp, kd = s.v(r, cB), s.t(r, cB + 1), s.t(r, cB + 2), s.t(r, cB + 3)
         if not gp: continue
         secs.setdefault(m, []).append({"c": {k: v for k, v in {"m": m, "pd": per, "gp": gp, "kd": kd}.items() if v is not None}})
@@ -1122,11 +1323,13 @@ def v_roadshow(s, ctx):
     mh = s.find(lambda x: x.strip() == "월", 1, hr - 1)
     if mh:
         r, c = mh
+        cm = c
+        c = next((x for x in range(c + 1, c + 12) if (s.t(r - 1, x) or "").strip() == f"{y}년"), c + 1) - 1                # 그 해 로드쇼·세미나·합계 열의 앞 칸
         labs = [s.t(r, c + i) for i in range(1, 4)]
         cats, ser = [], {l: [] for l in labs if l and l != "합계"}
         tot = None
         for rr in range(r + 1, r + 15):
-            mm = s.v(rr, c)
+            mm = s.v(rr, cm)
             if mm == "합계" or mm is None:
                 if mm == "합계": tot = {labs[i - 1]: s.n(rr, c + i) for i in range(1, 4)}
                 break
@@ -1135,11 +1338,12 @@ def v_roadshow(s, ctx):
                 if l in ser: ser[l].append(s.n(rr, c + i) or 0)
         if tot:
             blocks.append({"t": "kpis", "id": "k", "items": [kpi(k, v, "n0", "회") for k, v in tot.items() if v is not None]})
-        blocks.append({"t": "col", "id": "m", "title": "월별 행사", "sub": "회", "cats": cats, "series": [{"n": k, "v": v} for k, v in ser.items()], "stack": True, "f": "n0"})
+        if secs: blocks.append({"t": "col", "id": "m", "title": "월별 행사", "sub": "회", "cats": cats, "series": [{"n": k, "v": v} for k, v in ser.items()], "stack": True, "f": "n0"})
     src = s.find(lambda x: x.strip().startswith("출처"), 1, 5)
     out = [{"h": f"{m}월", "s": f"{len(v)}건", "rows": v} for m, v in secs.items()]
     blocks.append({"t": "table", "id": "rs", "title": "행사 일정", "cols": [col("pd", "기간"), col("gp", "GP"), col("kd", "행사", "tag", tone={"세미나": "info"})],
-                   "secs": out, "card": {"title": "gp", "sub": ["pd"], "chips": ["kd"]}, "filters": ["kd"]})
+                   "secs": out, "card": {"title": "gp", "sub": ["pd"], "chips": ["kd"]}, "filters": ["kd"]}
+                  | ({} if out else {"empty": f"{y}년 로드쇼·세미나가 아직 없습니다."}))
     if src: blocks.append({"t": "notes", "items": [s.t(*src)]})
     return blocks
 
@@ -1205,9 +1409,11 @@ def v_lp(s, ctx):
     if not h: raise ValueError("머리글 '기관명' 없음")
     hr, c = h
     ys = [(s.t(hr, cc)[:4], cc) for cc in range(c + 1, c + 8) if re.match(r"^\d{4}", s.t(hr, cc) or "")]
+    cn = ys[-1][1] + 1
+    ys = cut_years(s, ctx, hr, ys, c)
     rows = year_table(s, hr, c, ys)
     for r in rows:
-        note = s.t(next(x for x in s.rows(hr + 1) if s.t(x, c) == r["c"]["nm"]), ys[-1][1] + 1)
+        note = s.t(next(x for x in s.rows(hr + 1) if s.t(x, c) == r["c"]["nm"]), cn)
         if note: r["c"]["nt"] = note
     tot_r = next((x for x in range(1, hr) if s.t(x, c) == "합계"), None)
     foot = [{"l": "합계", "c": {f"y{y}": s.n(tot_r, cc) for y, cc in ys}}] if tot_r else []
@@ -1217,7 +1423,7 @@ def v_lp(s, ctx):
               ranking(lp_rank_rows(rows, yl), yl, "usdk", "연도별 수익 기여 Top 10", "USD천 · 발생기준 · 기타·Reporting fee·Annual Fee 제외, KPOST 합산", "rk")]
     cols = [col("nm", "기관명")] + [col(f"y{y}", f"{y}년", "usd", sum=1) for y in yl] + [col("nt", "비고")]
     blocks.append(drop_empty_cols({"t": "table", "id": "lp", "title": "기관별 수익 기여", "sub": "USD · 발생기준", "cols": cols, "rows": rows, "foot": foot,
-                                   "sort": {"k": f"y{yl[-1]}", "d": -1}, "card": {"title": "nm", "amt": f"y{yl[-1]}", "meta": [f"y{yl[-2]}"] if len(yl) > 1 else []}}))
+                                   "sort": {"k": f"y{last_year(rows, yl)}", "d": -1}, "card": {"title": "nm", "amt": f"y{yl[-1]}", "meta": [f"y{yl[-2]}"] if len(yl) > 1 else []}}))
     return blocks
 
 
@@ -1231,6 +1437,9 @@ def v_gp(s, ctx):
     cc, ca = h[0], h[1]
     ys_c = [(s.t(hr, x)[:4], x) for x in range(cc + 1, cc + 6) if re.match(r"^\d{4}", s.t(hr, x) or "")]
     ys_a = [(s.t(hr, x)[:4], x) for x in range(ca + 1, ca + 6) if re.match(r"^\d{4}", s.t(hr, x) or "")]
+    ys_c, ys_a = cut_years(s, ctx, hr, ys_c, cc), cut_years(s, ctx, hr, ys_a, ca)
+    yn = {y for y, _ in ys_c} | {y for y, _ in ys_a}                          # 두 표가 같은 해까지
+    ys_c = [(y, cc + i + 1) for i, y in enumerate(sorted(yn))]; ys_a = [(y, ca + i + 1) for i, y in enumerate(sorted(yn))]
     cash = {r["c"]["nm"]: r for r in year_table(s, hr, cc, ys_c)}
     accr = {r["c"]["nm"]: r for r in year_table(s, hr, ca, ys_a)}
     names = list(dict.fromkeys(list(cash) + list(accr)))
@@ -1259,7 +1468,7 @@ def v_gp(s, ctx):
     cols = [col("nm", "운용사")] + [col(f"c{y}", f"{y} Cash(억원)", "wk", sum=1) for y in yl] + [col(f"a{y}", f"{y} 발생(USD)", "usd", sum=1) for y in yl]
     blocks.append({"t": "table", "id": "gp", "title": "운용사별 수익", "sub": "Cash = 현금기준(억원) · 발생 = 발생기준(USD)", "cols": cols, "rows": rows, "foot": foot,
                    "pick": {"l": "기준", "opts": ["Cash", "발생"], "def": "Cash", "cols": {"Cash": [f"c{y}" for y in yl], "발생": [f"a{y}" for y in yl]}, "only": True},
-                   "sort": {"k": f"c{yl[-1]}", "d": -1}, "card": {"title": "nm", "amt": "@last", "meta": ["@prev"]}})
+                   "sort": {"k": f"c{last_year(rows, yl, 'c')}", "d": -1}, "card": {"title": "nm", "amt": "@last", "meta": ["@prev"]}})
     return blocks
 
 
@@ -1274,6 +1483,7 @@ def v_asset(s, ctx):
         ys, x = [], c + 1
         while re.match(r"^\d{4}", s.t(hr, x) or ""):   # 붙어 있는 연도 열만(옆 표의 연도는 제외)
             ys.append((s.t(hr, x)[:4], x)); x += 1
+        ys = cut_years(s, ctx, hr, ys, c, 15)
         extra = [(s.t(hr, x), x)] if (s.t(hr, x) or "").startswith(("합계", "자산군별 합계")) else []
         rows, foot = [], []
         for rr in range(hr + 1, hr + 16):
@@ -1294,12 +1504,12 @@ def v_asset(s, ctx):
     for t in tables: t.pop("_ys", None)
     blocks.append({"t": "row", "blocks": tables[:2]})
     blocks.append({"t": "row", "blocks": tables[2:]})
-    p = s.find(lambda x: x.strip().startswith("2026 Cash 기준"), 10)
+    p = s.find(lambda x: re.match(r"^20\d\d Cash 기준", x.strip()), 10)
     if p:
         r, c = p
         rr = r + 1
         while s.v(rr, c) is not None: rr += 1
-        b = generic_table(s, r, r + 1, rr - 1, c, c + 1, title=f"2026 Cash 기준 ({s.t(r, c + 1) or ''})".replace(" ()", ""), tid="c26")
+        b = generic_table(s, r, r + 1, rr - 1, c, c + 1, title=f"{s.t(r, c).strip()[:4]} Cash 기준 ({s.t(r, c + 1) or ''})".replace(" ()", ""), tid="c26")
         b["cols"][1]["f"] = "won"
         blocks.append(b)
     return blocks
@@ -1381,7 +1591,7 @@ def v_seed(s, ctx):
     blocks = []
     sm = s.find(lambda x: x.strip().startswith("요약"), starts[-1] if starts else 1)
     tot_ck = sum(r["c"].get("ck") or 0 for r in rows)
-    ytd = s.find(lambda x: x.strip().startswith("2026년 누적수익"))
+    ytd = s.find(lambda x: re.match(r"^20\d\d년 누적수익", x.strip()))
     kp = [kpi("시딩 펀드", len(rows), "n0", "개"), kpi("약정금액(원화 환산)", tot_ck / 1e8, "n1", "억원"),
           kpi("누적 인출", sum(r["c"].get("dr") or 0 for r in rows) / 1e8, "n1", "억원",
               f"소진율 {sum(r['c'].get('dr') or 0 for r in rows) / tot_ck:.1%}" if tot_ck else None),
@@ -1389,7 +1599,7 @@ def v_seed(s, ctx):
           kpi("누적 분배", sum(r["c"].get("td") or 0 for r in rows) / 1e8, "n1", "억원")]
     if ytd:
         r, c = ytd
-        kp.append(kpi("2026년 누적수익", (s.n(r, c + 2) or 0) / 1e8, "n2", "억원", f"{s.v(r, c + 1)} 기준", tone="ok"))
+        kp.append(kpi(f"{s.t(r, c).strip()[:4]}년 누적수익", (s.n(r, c + 2) or 0) / 1e8, "n2", "억원", f"{s.v(r, c + 1)} 기준", tone="ok"))
     blocks.append({"t": "kpis", "id": "k", "items": kp})
     cols = [col("no", "No", "n0"), col("fd", "펀드명"), col("ac", "자산군", "tag"), col("sr", "세부전략", d=1), col("tg1", "투자대상"),
             col("ck", "약정(억원)", "wk", sum=1), col("cfx", "약정(외화)", d=1), col("dr", "누적 인출(억원)", "wk", sum=1), col("drfx", "누적 인출(외화)", d=1), col("bu", "소진율", "bar"),
@@ -1655,6 +1865,8 @@ def v_stats(s, ctx):
         r0, tt, e = x2
         h = hdr_row(r0, e, "약정연도")
         t2 = stat_table(s, h, 2, e, tt[3:], "s2", note(r0))
+        Y = base_year(ctx)   # 기준연도 뒤의 해는 약정이 있을 때만(미리 만들어 둔 빈 줄은 뺌)
+        t2["rows"] = [r for r in t2["rows"] if not (Y and re.match(r"^\d{4}$", r["c"].get("B") or "") and int(r["c"]["B"]) > Y and not r["c"].get("H"))]
         yr = [r for r in t2["rows"] if re.match(r"^\d{4}$", r["c"].get("B", ""))]
         if yr:
             blocks.append({"t": "col", "id": "yc", "title": "연도별 약정", "sub": "USD M · 2010~2021 시트 + 2022~현재 시트", "cats": [r["c"]["B"] for r in yr],
@@ -1987,26 +2199,29 @@ def v_cash_history(wb, ctx):
         kpi("가장 많이 받은 해", data[best]["tot"] / 1e8, "n1", "억원", f"{best}년"),
         kpi(f"{last} 수익", data[last]["tot"] / 1e8, "n1", "억원", f"글로벌상품영업부 {data[last]['own'] / 1e8:,.2f}억 · RM 배분 {data[last]['oth'] / 1e8:,.2f}억"),
     ]}]
-    # 2026(진행 중): '2026 현금기준 수익' 시트의 월별 부서별 수익
-    cur = None
+    # 그 뒤의 해(2026~): '2026 현금기준 수익' 시트의 해마다 월별 부서별 수익. 기준연도는 진행 중이라 '1~N월'을 붙인다
+    Y = base_year(ctx); curs = []
     if "2026 현금기준 수익" in wb.sheetnames:
-        c = wb["2026 현금기준 수익"]; H = _hdr(c)
-        kO, kX = H.get("글로벌상품영업부"), H.get("금융상품영업부")
-        o = x = 0.0; last_m = None
-        for r in range(2, c.max_row + 1):
-            mm = re.match(r"^(\d{1,2})월 부서별 수익", str(c.cell(r, 1).value or ""))
-            if mm and kO:
-                vo, vx = num(c.cell(r, kO).value) or 0, (num(c.cell(r, kX).value) or 0) if kX else 0
-                o += vo; x += vx
-                if vo or vx: last_m = int(mm.group(1))
-        if o or x: cur = {"y": "2026", "own": o, "oth": x, "m": last_m}
-    cats = [str(y) for y in ys] + (["2026"] if cur else [])
-    s_own = [data[y]["own"] / 1e8 if data[y]["split"] else 0 for y in ys] + ([cur["own"] / 1e8] if cur else [])
-    s_oth = [data[y]["oth"] / 1e8 if data[y]["split"] else 0 for y in ys] + ([cur["oth"] / 1e8] if cur else [])
-    s_pre = [0 if data[y]["split"] else data[y]["tot"] / 1e8 for y in ys] + ([0] if cur else [])
+        for y, p in sorted(year_parts(Sh(wb["2026 현금기준 수익"]), CASH_T).items()):
+            hr = next((r for r in range(1, 6) if p.t(r, 1) == "입금결의일"), 1)
+            H = {p.t(hr, c): c for c in range(1, p.maxc + 1) if p.t(hr, c)}
+            kO, kX = H.get("글로벌상품영업부"), H.get("금융상품영업부")
+            o = x = 0.0; last_m = None
+            for r in range(hr + 1, p.maxr + 1):
+                mm = CASH_M.match(p.t(r, 1) or "")
+                if mm and kO:
+                    vo, vx = p.n(r, kO) or 0, (p.n(r, kX) or 0) if kX else 0
+                    o += vo; x += vx
+                    if vo or vx: last_m = int(mm.group(1))
+            if o or x: curs.append({"y": str(y), "own": o, "oth": x, "m": last_m, "now": Y is None or y >= Y})
+    now = next((c for c in curs if c["now"]), None)
+    cats = [str(y) for y in ys] + [c["y"] for c in curs]
+    s_own = [data[y]["own"] / 1e8 if data[y]["split"] else 0 for y in ys] + [c["own"] / 1e8 for c in curs]
+    s_oth = [data[y]["oth"] / 1e8 if data[y]["split"] else 0 for y in ys] + [c["oth"] / 1e8 for c in curs]
+    s_pre = [0 if data[y]["split"] else data[y]["tot"] / 1e8 for y in ys] + [0] * len(curs)
     series = [{"n": "글로벌상품영업부", "v": s_own}, {"n": "RM 부서 배분", "v": s_oth}]
     if any(s_pre): series.insert(0, {"n": "부서 구분 전", "v": s_pre})
-    blocks.append({"t": "col", "id": "yr", "title": "연도별 수익 (현금기준)", "sub": "억원 · 부서 배분 전 합계" + (f" · 2026은 1~{cur['m']}월" if cur and cur["m"] else ""),
+    blocks.append({"t": "col", "id": "yr", "title": "연도별 수익 (현금기준)", "sub": "억원 · 부서 배분 전 합계" + (f" · {now['y']}은 1~{now['m']}월" if now and now["m"] else ""),
                    "cats": cats, "series": series, "stack": True, "f": "eok1"})
     # 연도별 요약 표
     yrows = []
@@ -2025,9 +2240,9 @@ def v_cash_history(wb, ctx):
             "y": str(y), "t": d["tot"], "o": d["own"] if d["split"] else None, "x": d["oth"] if d["split"] else None,
             "pa": fk.get("판매"), "mg": fk.get("관리"), "et": fk.get("그 외"), "n": len(rs),
             "dn": " → ".join(d["dept"]) if d["split"] else "1부·2부 등 (영업부서별 배분)", "tp": t3}.items() if v2 is not None}})
-    if cur:
-        yrows.insert(0, {"c": {"y": f"2026 (~{cur['m']}월)", "t": cur["own"] + cur["oth"], "o": cur["own"], "x": cur["oth"],
-                               "dn": "글로벌상품영업부 · '수익 (현금기준)' 쪽"}, "st": "now"})
+    for cur in curs:
+        yrows.insert(0, {"c": {"y": f"{cur['y']} (~{cur['m']}월)" if cur["now"] else cur["y"], "t": cur["own"] + cur["oth"], "o": cur["own"], "x": cur["oth"],
+                               "dn": "글로벌상품영업부 · '수익 (현금기준)' 쪽"}} | ({"st": "now"} if cur["now"] else {}))
     blocks.append({"t": "table", "id": "ys", "title": "연도별 요약", "sub": "단위 원 · 판매·관리는 보수 유형이 적힌 해(2021~)만", "compact": True,
                    "cols": [col("y", "연도"), col("t", "수익 합계", "won"), col("o", "글로벌상품영업부", "won"), col("x", "RM 부서 배분", "won"),
                             col("pa", "판매", "won"), col("mg", "관리", "won"), col("et", "그 외", "won"), col("n", "건수", "n0"),
@@ -2152,8 +2367,8 @@ def build_history(wb, ctx):
 BUILDERS = {
     "대시보드(Demo)": v_demo,
     "검증": v_check,
-    "2026 현금기준 수익": v_cash,
-    "2026년 월별 실적": v_monthly,
+    "2026 현금기준 수익": by_year(CASH_T, v_cash),
+    "2026년 월별 실적": by_year(MON_T, v_monthly),
     "(총정리) 연도별 CF": v_cf,
     "약정내역(2022~현재)": lambda s, c: v_commit(s, c, False),
     "약정내역&수수료": lambda s, c: v_commit(s, c, False),   # 예전 이름(2026-11-09 전 파일)
@@ -2163,7 +2378,7 @@ BUILDERS = {
     "약정 통계": v_stats,
     "기관별 약정(2010~현재)": v_orgs,
     "2026년 계약서": v_contract,
-    "2026년 주요 마케팅 펀드 리스트": v_marketing,
+    "2026년 주요 마케팅 펀드 리스트": by_year(MK_T, v_marketing),
     "2026 RFP·RFI": v_rfp,
     "2026 로드쇼·세미나": v_roadshow,
     "(발생기준) 국내 LP별": v_lp,
